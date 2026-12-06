@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises'
+import type { LookupAddress } from 'node:dns'
 import { isIP } from 'node:net'
 
 type CollectionErrorCode =
@@ -77,8 +78,10 @@ const isBlockedAddress = (ip: string) => {
 }
 
 async function assertPublicHostname(hostname: string) {
-  let addresses: Awaited<ReturnType<typeof lookup>>
-  try { addresses = await lookup(hostname, { all: true, verbatim: true }) } catch {
+  let addresses: LookupAddress[]
+  try {
+    addresses = await lookup(hostname, { all: true, verbatim: true })
+  } catch {
     throw { code: 'DNS_FAILURE', message: 'Ottimo could not resolve the target hostname.' } satisfies CollectionError
   }
   if (!addresses.length || addresses.some(address => isBlockedAddress(address.address))) {
