@@ -5,6 +5,7 @@ export interface ClientAuthSession {
   userId?: string
   tenantId?: string
   expiresAt?: string
+  role?: 'admin' | 'client'
 }
 
 interface AuthContextValue {

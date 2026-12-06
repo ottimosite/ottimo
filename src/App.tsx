@@ -9,6 +9,7 @@ import { AuditOverview } from './features/audits/AuditOverview'
 import { Recommendations } from './features/recommendations/Recommendations'
 import { CategoryPage, HistoryPage, InsightsPage, ReportsPage, SettingsPage, WebsiteDetail } from './features/platform/PlatformPages'
 import { AuditOnboarding } from './features/audits/AuditOnboarding'
+import { AdminConsole, AdminGate } from './features/admin/AdminConsole'
 import { AuthProvider, ProtectedWorkspace } from './features/auth/AuthBoundary'
 export default function App() {
 	return <Routes>
@@ -56,8 +57,9 @@ export default function App() {
 			<Route path="ai" element={<CategoryPage category="ai" />} />
 			<Route path="recommendations" element={<Recommendations />} />
 			<Route path="reports" element={<ReportsPage />} />
-			<Route path="history" element={<HistoryPage />} />
-			<Route path="settings" element={<SettingsPage />} />
+							<Route path="history" element={<HistoryPage />} />
+							<Route path="admin" element={<AdminGate><AdminConsole /></AdminGate>} />
+							<Route path="settings" element={<SettingsPage />} />
 		</Route>
 	</Routes>
 }

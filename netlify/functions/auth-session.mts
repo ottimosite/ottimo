@@ -1,5 +1,6 @@
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
+import { SupabaseAccountRepository } from '../../src/services/supabase-accounts'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -26,6 +27,10 @@ export default async (request: Request) => {
     url: supabaseUrl,
     secretKey: supabaseSecretKey,
   })
+  const accountRepository = new SupabaseAccountRepository({
+    url: supabaseUrl,
+    secretKey: supabaseSecretKey,
+  })
 
   const authenticator = new SupabaseRequestAuthenticator(
     {
@@ -38,10 +43,13 @@ export default async (request: Request) => {
   const session = await authenticator.verify(request)
   if (!session) return json(401, { authenticated: false })
 
+  const role = await accountRepository.getRole(session.userId).catch(() => null)
+
   return json(200, {
     authenticated: true,
     userId: session.userId,
     tenantId: session.tenantId,
     expiresAt: session.expiresAt,
+    role: role ?? 'client',
   })
 }
