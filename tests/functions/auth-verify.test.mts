@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import handler from './auth-verify'
+import handler from '../../netlify/functions/auth-verify'
 import { completeVerifiedLifecycle } from '../../src/services/verification-lifecycle'
 
 vi.mock('../../src/services/verification-lifecycle', () => ({

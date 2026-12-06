@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import handler from './auth-start'
+import handler from '../../netlify/functions/auth-start'
 
 describe('auth-start function', () => {
   afterEach(() => {

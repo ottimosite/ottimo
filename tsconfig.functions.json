@@ -13,6 +13,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["netlify/functions/**/*.mts", "netlify/functions/**/*.ts"],
-  "exclude": ["netlify/functions/**/*.test.*", "netlify/functions/**/*.test.ts"]
+  "include": ["netlify/functions/**/*.mts", "netlify/functions/**/*.ts"]
 }
