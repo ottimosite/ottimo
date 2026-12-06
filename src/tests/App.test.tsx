@@ -8,7 +8,7 @@ describe('app', () => {
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: /make your website work better\. know what to fix next\./i })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /analyse your website/i }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: /six lenses\. one website/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /four live audit lenses\. two planned domains/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /turn website evidence into verified improvement/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /a report you can understand/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /see how ottimo turns evidence into the next action/i })).toBeInTheDocument()
@@ -29,7 +29,7 @@ describe('app', () => {
   })
 
   it.each([
-    ['/services', /one website\. one improvement system/i, /six lenses\. one website/i],
+    ['/services', /one website\. one improvement system/i, /four live audit lenses\. two planned domains/i],
     ['/example-audit', /see the evidence before you analyse your own website/i, /finding → evidence → action/i],
     ['/methodology', /measure first\. explain clearly\. improve progressively/i, /evidence has a state/i],
     ['/pricing', /start with evidence\. scale when the work demands it/i, /explore/i],
