@@ -43,6 +43,28 @@ describe('acquisition integration boundary', () => {
     expect(snapshot.availability.find(item => item.metric === 'clicks')?.status).toBe('measured')
   })
 
+  it('treats observations older than the snapshot generation window as stale', () => {
+    const snapshot = createAcquisitionSnapshot({
+      generatedAt: '2026-10-10T08:05:00Z',
+      statuses: [{ provider: 'search-console', state: 'connected', lastSuccessfulSyncAt: '2026-10-10T08:05:00Z' }],
+      auditedUrls: ['https://example.com/'],
+      observations: [{
+        id: 'sc-old',
+        provider: 'search-console',
+        metric: 'clicks',
+        value: 42,
+        unit: 'count',
+        periodStart: '2026-09-01',
+        periodEnd: '2026-09-07',
+        pageUrl: 'https://example.com/',
+        provenance: { ...provenance, observedAt: '2026-09-20T08:00:00Z', retrievedAt: '2026-10-10T08:00:00Z' },
+        confidence: 'high',
+      }],
+    })
+
+    expect(snapshot.availability.find(item => item.metric === 'clicks')).toMatchObject({ status: 'stale' })
+  })
+
   it('does not turn missing provider data into zero', () => {
     const snapshot = createAcquisitionSnapshot({
       generatedAt: '2026-09-20T08:05:00Z',
