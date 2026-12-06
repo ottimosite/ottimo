@@ -114,7 +114,8 @@ export function createAcquisitionSnapshot(input: {
   const availability = (['impressions', 'clicks', 'ctr', 'sessions', 'conversions', 'reach', 'social-clicks'] as AcquisitionMetric[]).map(metric => {
     const relevant = input.observations.filter(observation => observation.metric === metric)
     if (!relevant.length) return { metric, status: 'unavailable' as const, reason: 'No imported provider observation exists for this metric.' }
-    const stale = relevant.some(observation => Date.now() - new Date(observation.provenance.observedAt).getTime() > 1000 * 60 * 60 * 24 * 7)
+    const generatedAtTime = new Date(input.generatedAt).getTime()
+    const stale = relevant.some(observation => generatedAtTime - new Date(observation.provenance.observedAt).getTime() > 1000 * 60 * 60 * 24 * 7)
     return stale
       ? { metric, status: 'stale' as const, reason: 'Imported observation is older than the seven-day freshness window.', provenance: relevant[0].provenance }
       : { metric, status: relevant.length > 1 ? 'partial' as const : 'measured' as const, provenance: relevant[0].provenance }
