@@ -30,6 +30,16 @@ test.describe('generated public rendering', () => {
     })
   }
 
+  test('generated home and services pages distinguish live and planned audit domains', async ({ request }) => {
+    for (const path of ['/', '/services/']) {
+      const response = await request.get(path)
+      const html = await response.text()
+
+      expect(html).toContain('Live audits currently measure performance, search visibility, accessibility and technical quality.')
+      expect(html).toContain('Usability and AI readiness are planned for live measurement and are not included in current live results.')
+    }
+  })
+
   test('public content remains available with JavaScript disabled', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()

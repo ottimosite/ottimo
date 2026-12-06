@@ -2,8 +2,23 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { PublicServicePage } from '../pages/PublicServicePages'
+import { Home } from '../pages/PublicPages'
 
 describe('public service pages', () => {
+  it('marks current and planned live audit coverage on the home page', () => {
+    render(<MemoryRouter><Home /></MemoryRouter>)
+
+    expect(screen.getByRole('heading', { name: /Four live audit lenses. Two planned domains./i })).toBeInTheDocument()
+    expect(screen.getAllByText('Live audit')).toHaveLength(4)
+    expect(screen.getAllByText('Planned for live audit')).toHaveLength(2)
+  })
+
+  it.each(['usability', 'ai'])('marks %s as planned for live audit measurement', slug => {
+    render(<MemoryRouter><PublicServicePage slug={slug} /></MemoryRouter>)
+
+    expect(screen.getByRole('note')).toHaveTextContent(/is planned and is not included in current results/i)
+  })
+
   it.each([
     ['performance', /make important pages faster/i, /resource and asset analysis/i],
     ['seo', /help search systems understand/i, /search console integration boundary/i],

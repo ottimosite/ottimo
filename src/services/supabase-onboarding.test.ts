@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startOnboarding } from './supabase-onboarding'
+import { defaultAuthRateLimiter } from './supabase-email-auth'
 import { SupabaseWorkspaceRepository } from './supabase-tenant-repository'
 import type { ServerStorageAdapter } from './persistence'
 
@@ -69,6 +70,20 @@ describe('startOnboarding', () => {
       'https://example.supabase.co/auth/v1/otp',
       expect.any(Object),
     )
+  })
+
+  it('uses the default limiter before making privileged provider requests', async () => {
+    const limiter = vi.spyOn(defaultAuthRateLimiter, 'allow').mockReturnValue(false)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+
+    await expect(startOnboarding(
+      { url: 'https://example.supabase.co', publishableKey: 'publishable', secretKey: 'secret' },
+      { email: 'person@example.com', websiteUrl: 'https://example.com', rateLimitKey: 'ip-default-limit' },
+      storage(),
+    )).rejects.toThrow('ONBOARDING_RATE_LIMITED')
+
+    expect(limiter).toHaveBeenCalledWith('ip-default-limit')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('fails closed when the authentication provider is unavailable', async () => {

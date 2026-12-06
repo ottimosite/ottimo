@@ -38,9 +38,9 @@ The import order remains an explicit contract, but ownership and specificity sho
 
 ## Current inventory
 
-Measured from the current stylesheet source on 24 September 2026.
+Measured from the current stylesheet source on 21 November 2026.
 
-| Stylesheet | Bytes | Selector occurrences | Media queries | !important | Current role |
+| Stylesheet | Source units | Selector occurrences | Media queries | !important | Current role |
 |---|---:|---:|---:|---:|---|
 | `tokens.css` | 2,578 | 1 | 0 | 0 | Design tokens |
 | `base.css` | 1,534 | 40 | 1 | 0 | Browser/base foundation |
@@ -57,12 +57,12 @@ Measured from the current stylesheet source on 24 September 2026.
 | `audit.css` | 26,531 | 338 | 22 | 0 | Audit feature |
 | `standards.css` | 695 | 7 | 1 | 0 | Standards feature |
 | `performance-metrics.css` | 1,550 | 19 | 1 | 0 | Performance feature |
-| `onboarding.css` | 5,629 | 73 | 2 | 0 | Onboarding feature |
+| `onboarding.css` | 6,342 | 84 | 3 | 0 | Onboarding feature |
 | `quality.css` | 545 | 11 | 2 | 4 | Focus/reduced-motion/forced-colour contracts |
 
-**Measured total:** 112,369 source bytes, 1,358 selector occurrences, 84 media-query occurrences and 4 `!important` declarations.
+**Measured total:** 113,082 source units, 1,369 selector occurrences, 85 media-query occurrences and 4 `!important` declarations.
 
-These are source-level architecture metrics, not compressed production bundle measurements.
+The architecture check measures source length with JavaScript `String.length` (UTF-16 code units); despite the check's internal `bytes` field name, this is not an encoded byte count. These are source-level architecture metrics, not compressed production bundle measurements.
 
 ## Ownership model
 

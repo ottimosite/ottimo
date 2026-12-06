@@ -2,7 +2,7 @@
 
 > **Status:** Living roadmap  
 > **Planning issue:** #146  
-> **Last updated:** 2026-09-20
+> **Last updated:** 2026-11-21
 
 ## 1. North-star outcome
 
@@ -308,20 +308,22 @@ A changed roadmap is not a failure. An undocumented change of direction is.
 
 ## 9. Current priority sequence
 
+The public product foundation has been delivered and the master quality gate has passed. Phase 2 has also landed incrementally, including the durable asynchronous audit workflow in PR #315, but its acceptance criteria are not complete: issues #151–154 and #274–276 remain open.
+
+The live audit engine currently measures four categories: performance, search/SEO, accessibility and technical quality. Experience/usability and AI readiness remain product direction until their live evidence collectors are implemented. The onboarding in-memory rate limiter is per runtime instance; a shared or provider-level abuse-control decision remains open under #154. CSS architecture issue #167 remains open for evidence-based final reassessment.
+
 Unless new evidence changes the plan:
 
-1. Perfect the five active public pages: Home, Services, Sample Audit, Methodology and Plans.
-2. Finish the public rendering, accessibility, performance, SEO and security release gate for those five pages.
-3. Activate Phase 2: account creation, verification, sign-in, sessions and authorization.
-4. Complete secure onboarding and audit gating.
-5. Strengthen the audit engine across Ottimo's core domains.
-6. Build the easy-to-digest but technically thorough audit report.
-7. Connect findings to prioritised recommendations.
-8. Build re-audit and verification.
-9. Strengthen website history and intelligence.
-10. Build evidence-led educational/growth content.
-11. Introduce payment and commercial entitlements.
-12. Expand automation, reporting and advanced capabilities.
+1. Complete and verify the remaining Phase 2 account, verification, session, audit-gating and authorization criteria in #151–154 and #274–276.
+2. Resolve the durable/distributed onboarding abuse-control approach under #154 before claiming production-wide rate limiting.
+3. Expand live audit measurement only when evidence contracts and collectors are ready for usability and AI readiness; preserve explicit unavailable and inferred states.
+4. Improve audit reporting so customers can move from findings to evidence, affected pages and prioritized actions.
+5. Connect findings to action lifecycle, re-audit and verification.
+6. Strengthen website history, comparisons and recurring-issue intelligence.
+7. Complete the evidence-based CSS architecture reassessment in #167 after the full quality gate and rendered QA.
+8. Build evidence-led education and growth content.
+9. Introduce payment and commercial entitlements after the audit and improvement loop gives customers a reason to return.
+10. Expand automation, reporting and advanced capabilities.
 
 This ordering can change, but the roadmap must be updated before a new direction becomes the development path.
 

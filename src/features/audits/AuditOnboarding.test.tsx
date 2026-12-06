@@ -15,6 +15,16 @@ describe('AuditOnboarding', () => {
     expect(screen.getByRole('button', { name: /Continue to audit/ })).toBeInTheDocument()
   })
 
+  it('shows only live audit domains as selectable focus areas', () => {
+    renderOnboarding()
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced options' }))
+
+    expect(screen.getByRole('button', { name: /Full live audit/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /User experience/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /AI readiness/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Live audits currently measure performance, search visibility, accessibility and technical quality/)).toBeInTheDocument()
+  })
+
   it('rejects invalid URLs before starting the audit', () => {
     renderOnboarding()
     fireEvent.change(screen.getByLabelText('Website URL'), { target: { value: 'not a url' } })

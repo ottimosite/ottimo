@@ -21,15 +21,29 @@ The audit engine is an internal bounded module. Ottimo remains a monolithic prod
 
 React code must not import Playwright, Node DNS APIs or collectors. Server-side code invokes the engine and translates its AuditReport into Ottimo's domain model.
 
+## Active live audit scope
+
+The live engine currently accepts four categories: performance, accessibility, SEO and technical quality. Usability/experience and AI readiness remain part of the product direction, but the live audit engine does not collect those categories yet. Do not present them as measured in an individual live audit or convert their absence into a score.
+
+The audit category contract is shared by the onboarding controls and server-side job normalisation. Requests with no supported category selection default to the four active categories.
+
 ## Runtime boundary
 
-The React application calls /.netlify/functions/audit-site. That function owns browser execution and returns an AuditReport. The function uses Playwright with a serverless Chromium binary so target websites are never fetched directly by the user's browser.
+Audit execution is asynchronous and tenant-authenticated:
 
-Netlify Functions currently provide configurable memory up to 4096 MB and a synchronous execution limit of 60 seconds. The audit function is configured for 2048 MB and a 55-second function timeout, leaving a small platform margin for the engine's 50-second navigation cap.
+1. The React application posts a website ID and optional category selection to `/.netlify/functions/audit-start`.
+2. `audit-start` verifies the Supabase session, resolves the tenant, checks website ownership and persists a queued job through the Netlify Blobs storage adapter.
+3. It invokes `/.netlify/functions/audit-site-background` with the job identity and the server-side `OTTIMO_AUDIT_WORKER_SECRET`. The background worker checks that secret, reloads the tenant-scoped job and website, and updates job and account lifecycle state.
+4. The worker calls `runSiteAudit` with a maximum of 10 pages, stores the resulting report and marks the job ready. Retryable failures are retained as job state.
+5. Authenticated status and report routes expose only records belonging to the requesting tenant. `audit-status` reads job state; `audits-list` and `audit-get` serve history and report detail.
+
+The start request returns HTTP 202 with a job ID; the browser follows the status flow instead of waiting for Chromium to finish in one synchronous request. The worker secret and Supabase service-role key remain server-side.
 
 ## Measurement policy
 
-Unknown measurements remain unavailable. The engine does not manufacture Core Web Vitals, scores or performance values from HTML size or other proxies.
+Unknown measurements remain unavailable. The engine does not manufacture Core Web Vitals, scores or performance values from HTML size or other proxies. Findings distinguish direct evidence, inference and unavailable evidence.
+
+Automated accessibility findings are observations, not proof of full WCAG conformance. Search and technical signals are not rankings, organic traffic or conversion outcomes. AI readiness signals, when introduced, must not imply guaranteed visibility in AI systems.
 
 ## Security
 
@@ -37,4 +51,4 @@ User-controlled targets are validated before navigation. Credentials, non-HTTP(S
 
 ## Growth path
 
-The module can later be extracted into @ottimo/audit-engine without changing the product-facing contract if independent deployment becomes useful.
+The module can later be extracted into `@ottimo/audit-engine` without changing the product-facing contract if independent deployment becomes useful.

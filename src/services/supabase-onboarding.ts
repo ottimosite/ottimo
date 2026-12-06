@@ -1,4 +1,4 @@
-import { sendEmailVerification, type AuthRateLimiter } from './supabase-email-auth'
+import { defaultAuthRateLimiter, sendEmailVerification, type AuthRateLimiter } from './supabase-email-auth'
 import { TenantRepository, type TenantPrincipal } from './persistence'
 import { SupabaseWorkspaceRepository } from './supabase-tenant-repository'
 import { transitionLifecycle, type LifecycleState } from './account-lifecycle'
@@ -76,7 +76,8 @@ export async function startOnboarding(
   if (!validEmail(email)) throw new Error('ONBOARDING_EMAIL_INVALID')
   if (!validWebsiteUrl(websiteUrl)) throw new Error('ONBOARDING_WEBSITE_INVALID')
 
-  const limiter = rateLimiter ?? { allow: () => true }
+  // This process-local guard complements provider limits before account/workspace writes.
+  const limiter = rateLimiter ?? defaultAuthRateLimiter
   if (!limiter.allow(input.rateLimitKey)) throw new Error('ONBOARDING_RATE_LIMITED')
 
   const createdUser = await createUnconfirmedUser(config, email)

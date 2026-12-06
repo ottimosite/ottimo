@@ -3,17 +3,15 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card } from '../../components/ui'
 import { isValidUrl, normaliseUrl } from '../../lib/validation'
 import { localRepository } from '../../services/local-repository'
-import type { Category } from '../../types/domain'
+import type { AuditCategory } from '../../audit-engine'
 
-type Goal = Category | 'everything'
+type Goal = AuditCategory | 'everything'
 const goalOptions: { id: Goal; label: string; description: string }[] = [
   { id: 'performance', label: 'Website speed', description: 'Loading, responsiveness and Core Web Vitals.' },
   { id: 'seo', label: 'Search visibility', description: 'Crawlability, metadata, structure and indexability.' },
   { id: 'accessibility', label: 'Accessibility', description: 'Inclusive structure, navigation and content.' },
-  { id: 'usability', label: 'User experience', description: 'Clear journeys, mobile behaviour and interaction signals.' },
   { id: 'technical', label: 'Technical health', description: 'Links, resources, redirects and site integrity.' },
-  { id: 'ai', label: 'AI readiness', description: 'Structured information, page identity and machine-readable context.' },
-  { id: 'everything', label: 'Full audit', description: 'Run the broadest audit across every available domain.' },
+  { id: 'everything', label: 'Full live audit', description: 'Measure every audit area currently supported by the live engine.' },
 ]
 
 export function AuditOnboarding() {
@@ -38,8 +36,8 @@ export function AuditOnboarding() {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [error, setError] = useState('')
 
-  const selectedCategories = useMemo<Category[] | undefined>(
-    () => goals.includes('everything') ? undefined : goals as Category[],
+  const selectedCategories = useMemo<AuditCategory[] | undefined>(
+    () => goals.includes('everything') ? undefined : goals.filter((goal): goal is AuditCategory => goal !== 'everything'),
     [goals],
   )
 
@@ -68,7 +66,7 @@ export function AuditOnboarding() {
     <div className="onboarding-intro">
       <span className="eyebrow">{resolvedWebsite ? 'Website audit' : 'New audit'} · 1 of 2</span>
       <h1>{resolvedWebsite ? 'Check this website again.' : 'Start with your website.'}</h1>
-      <p>{resolvedWebsite ? 'Confirm the website and choose what you want to investigate.' : 'Give Ottimo a public URL. You can run the full audit or focus it on the area you care about most.'}</p>
+      <p>{resolvedWebsite ? 'Confirm the website and choose what you want to investigate.' : 'Give Ottimo a public URL. You can run the full live audit or focus on one area currently measured.'}</p>
       <div className="onboarding-progress" aria-label="Audit setup progress"><span className="active">1 <b>Website</b></span><i aria-hidden="true" /><span>2 <b>Focus</b></span></div>
     </div>
 
@@ -90,7 +88,8 @@ export function AuditOnboarding() {
           <div><span className="eyebrow">Step 2 · optional</span><h2>What do you want to investigate?</h2></div>
           <button type="button" className="btn btn-ghost" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(value => !value)}>{showAdvanced ? 'Hide options' : 'Advanced options'}</button>
         </div>
-        <p className="muted onboarding-future">The full audit is the simplest starting point. Choose a focus only when you already know what you want to investigate.</p>
+        <p className="muted onboarding-future">The full live audit covers all four areas currently supported. Choose a focus only when you already know what you want to investigate.</p>
+        <p className="muted onboarding-future">Live audits currently measure performance, search visibility, accessibility and technical quality. Usability and AI readiness are planned for future live measurement.</p>
         {showAdvanced && <fieldset className="goal-grid">
           <legend className="sr-only">Audit priorities</legend>
           {goalOptions.map(goal => {
@@ -103,7 +102,7 @@ export function AuditOnboarding() {
       </div>
 
       <div className="onboarding-summary">
-        <strong>{goals.includes('everything') ? 'Full website audit' : goals.length + ' focus ' + (goals.length === 1 ? 'area' : 'areas')}</strong>
+        <strong>{goals.includes('everything') ? 'Full live website audit' : goals.length + ' focus ' + (goals.length === 1 ? 'area' : 'areas')}</strong>
         <span>{resolvedWebsite ? 'The result will be added to this website’s history.' : 'A website record will be created automatically when you run the audit.'}</span>
       </div>
       <div className="onboarding-reassurance" role="note"><strong>What happens next</strong><span>Ottimo validates the URL, discovers what it can access, analyses the available evidence and shows you the findings and recommended next actions.</span></div>
