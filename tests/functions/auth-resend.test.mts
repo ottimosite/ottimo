@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import handler from './auth-resend'
+import handler from '../../netlify/functions/auth-resend'
 
 describe('auth-resend function', () => {
   afterEach(() => {

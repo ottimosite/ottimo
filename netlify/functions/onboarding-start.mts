@@ -1,4 +1,5 @@
-import { clientIp, startOnboarding } from '../../src/services/supabase-onboarding'
+import { clientIp } from '../../src/services/supabase-email-auth'
+import { startOnboarding } from '../../src/services/supabase-onboarding'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
 
 const json = (status: number, body: unknown) =>
