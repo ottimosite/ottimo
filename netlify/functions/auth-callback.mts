@@ -1,7 +1,7 @@
 import { authCookieHeader, verifyAccessToken } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
-import { completeVerifiedLifecycle } from '../../src/services/verification-lifecycle'
+import { completeVerifiedLifecycle, type LifecycleStep } from '../../src/services/verification-lifecycle'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -52,18 +52,42 @@ export default async (request: Request) => {
       { url: supabaseUrl, publishableKey: supabasePublishableKey },
       accessToken,
     )
-    if (!verified) return json(401, { error: 'Your session is missing or has expired.' })
+    if (!verified) {
+      console.error('auth-callback: token verification failed')
+      return json(401, { error: 'Your session is missing or has expired.', code: 'verify-failed' })
+    }
+    console.log('auth-callback: token verified userId=' + verified.userId)
 
     const workspaceRepository = new SupabaseWorkspaceRepository({
       url: supabaseUrl,
       secretKey: supabaseSecretKey,
     })
 
-    await completeVerifiedLifecycle(
-      verified.userId,
-      workspaceRepository,
-      createNetlifyStorageAdapter(),
-    )
+    // Like auth-verify, a workspace failure and a storage failure (for
+    // example a Netlify Blobs error while reading/saving the lifecycle) get
+    // different codes instead of one catch-all 401, so the function log and
+    // the response say which step broke. The token itself is never logged.
+    let lastStep: LifecycleStep | undefined
+    try {
+      await completeVerifiedLifecycle(
+        verified.userId,
+        workspaceRepository,
+        createNetlifyStorageAdapter(),
+        undefined,
+        (step) => {
+          lastStep = step
+          console.log(`auth-callback: lifecycle step=${step} userId=${verified.userId}`)
+        },
+      )
+    } catch (error) {
+      const code = lastStep === undefined ? 'workspace-failed' : 'storage-failed'
+      console.error(
+        `auth-callback: completing verified lifecycle failed at step=${lastStep ?? 'workspace'}`,
+        error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+      )
+      return json(401, { error: 'Your session is missing or has expired.', code })
+    }
+    console.log('auth-callback: lifecycle complete userId=' + verified.userId)
 
     const maxAgeSeconds = Math.max(
       0,
@@ -73,7 +97,11 @@ export default async (request: Request) => {
     return json(200, { authenticated: true }, {
       'set-cookie': authCookieHeader(accessToken, maxAgeSeconds),
     })
-  } catch {
+  } catch (error) {
+    console.error(
+      'auth-callback: unexpected failure',
+      error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+    )
     return json(401, { error: 'Your session is missing or has expired.' })
   }
 }

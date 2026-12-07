@@ -108,6 +108,8 @@ describe('auth-verify function', () => {
       'user-1',
       expect.anything(),
       expect.anything(),
+      undefined,
+      expect.any(Function),
     )
   })
 
@@ -134,6 +136,8 @@ describe('auth-verify function', () => {
       'user-1',
       expect.anything(),
       expect.anything(),
+      undefined,
+      expect.any(Function),
     )
   })
 
@@ -144,7 +148,7 @@ describe('auth-verify function', () => {
     const response = await handler(formPost('secret-hash', 'email'))
 
     expect(response.status).toBe(303)
-    expect(response.headers.get('location')).toBe('/auth/error?code=invalid-or-expired')
+    expect(response.headers.get('location')).toBe('/auth/error?code=verify-failed')
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(completeVerifiedLifecycle).not.toHaveBeenCalled()
   })
@@ -161,28 +165,48 @@ describe('auth-verify function', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('reports a lifecycle failure distinctly from an invalid token', async () => {
+  it('reports a workspace failure with its own code instead of the token error', async () => {
+    stubEnv()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
+    vi.mocked(completeVerifiedLifecycle).mockRejectedValueOnce(new Error('WORKSPACE_NOT_FOUND'))
+
+    const response = await handler(formPost('secret-hash', 'signup'))
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/auth/error?code=workspace-failed')
+    expect(response.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('reports a lifecycle storage failure distinctly from an invalid token', async () => {
     // Regression test for the live failure where Supabase accepted the
     // token but completing verification threw (the blob store could not be
     // read or written), and the user only ever saw "invalid or expired".
-    // The token step and the lifecycle step must not share an error code.
+    // The token step and the lifecycle step must not share an error code,
+    // and the lifecycle step must say whether the workspace or the storage
+    // is what broke.
     stubEnv()
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
     const lifecycleError = new Error(
       "Netlify Blobs has failed to perform a read using strong consistency because the environment has not been configured with a 'uncachedEdgeURL' property",
     )
     lifecycleError.name = 'BlobsConsistencyError'
-    vi.mocked(completeVerifiedLifecycle).mockRejectedValueOnce(lifecycleError)
+    vi.mocked(completeVerifiedLifecycle).mockImplementationOnce(async (_userId, _repository, _storage, _now, onStep) => {
+      onStep?.('workspace')
+      onStep?.('lifecycle-read')
+      throw lifecycleError
+    })
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const response = await handler(formPost('secret-hash', 'email'))
+    const response = await handler(formPost('secret-hash', 'signup'))
 
     expect(response.status).toBe(303)
-    expect(response.headers.get('location')).toBe('/auth/error?code=lifecycle-error')
+    expect(response.headers.get('location')).toBe('/auth/error?code=storage-failed')
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(consoleSpy).toHaveBeenCalledWith(
-      'auth-verify: completing verified lifecycle failed',
+      'auth-verify: completing verified lifecycle failed at step=lifecycle-read',
       expect.stringContaining('BlobsConsistencyError'),
     )
+    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('secret-hash'))
+    consoleSpy.mockRestore()
   })
 })

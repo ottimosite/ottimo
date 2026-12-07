@@ -74,7 +74,7 @@ describe('auth-callback function', () => {
     expect(fetchMock).toHaveBeenCalledWith('https://example.supabase.co/auth/v1/user', expect.objectContaining({
       headers: expect.objectContaining({ authorization: 'Bearer ' + accessToken }),
     }))
-    expect(completeVerifiedLifecycle).toHaveBeenCalledWith('user-1', expect.anything(), expect.anything())
+    expect(completeVerifiedLifecycle).toHaveBeenCalledWith('user-1', expect.anything(), expect.anything(), undefined, expect.any(Function))
     const cookie = response.headers.get('set-cookie') ?? ''
     expect(cookie).toContain('ottimo_auth=' + encodeURIComponent(accessToken))
     expect(cookie).toContain('HttpOnly')
@@ -115,5 +115,30 @@ describe('auth-callback function', () => {
 
     expect(response.status).toBe(401)
     expect(response.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('reports a lifecycle storage failure with its own code instead of the token error', async () => {
+    stubEnv()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: '2026-09-24T22:00:00Z' }), { status: 200 }),
+    )
+    vi.mocked(completeVerifiedLifecycle).mockImplementationOnce(async (_userId, _repository, _storage, _now, onStep) => {
+      onStep?.('workspace')
+      onStep?.('lifecycle-read')
+      throw new Error('BlobsConsistencyError: strong consistency needs uncachedEdgeURL')
+    })
+
+    const response = await handler(new Request('https://ottimo.test/auth-callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ accessToken: token({ sub: 'user-1', exp: futureExpiry }) }),
+    }))
+
+    expect(response.status).toBe(401)
+    expect(response.headers.get('set-cookie')).toBeNull()
+    expect(await response.json()).toEqual({
+      error: 'Your session is missing or has expired.',
+      code: 'storage-failed',
+    })
   })
 })

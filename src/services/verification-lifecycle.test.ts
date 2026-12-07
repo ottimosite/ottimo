@@ -109,4 +109,27 @@ describe('completeVerifiedLifecycle', () => {
 		await expect(completeVerifiedLifecycle('user-1', repository, storage()))
 			.rejects.toThrow('WORKSPACE_CREATE_FAILED')
 	})
+
+	it('reports each step in order while provisioning a missing lifecycle', async () => {
+		const adapter = storage()
+		const steps: string[] = []
+
+		await completeVerifiedLifecycle('user-1', workspaceRepository(), adapter, '2026-09-25T20:01:00Z', (step) => {
+			steps.push(step)
+		})
+
+		expect(steps).toEqual(['workspace', 'lifecycle-read', 'lifecycle-saved'])
+	})
+
+	it('reports the steps reached for an already verified account', async () => {
+		const adapter = storage()
+		adapter.values.set(tenantKey({ userId: 'user-1', tenantId: 'workspace-1' }, 'lifecycle'), lifecycleEnvelope('verified'))
+		const steps: string[] = []
+
+		await completeVerifiedLifecycle('user-1', workspaceRepository(), adapter, undefined, (step) => {
+			steps.push(step)
+		})
+
+		expect(steps).toEqual(['workspace', 'lifecycle-read'])
+	})
 })
