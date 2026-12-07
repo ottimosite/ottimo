@@ -108,6 +108,8 @@ describe('auth-verify function', () => {
       'user-1',
       expect.anything(),
       expect.anything(),
+      undefined,
+      expect.any(Function),
     )
   })
 
@@ -134,6 +136,8 @@ describe('auth-verify function', () => {
       'user-1',
       expect.anything(),
       expect.anything(),
+      undefined,
+      expect.any(Function),
     )
   })
 
@@ -144,7 +148,7 @@ describe('auth-verify function', () => {
     const response = await handler(formPost('secret-hash', 'email'))
 
     expect(response.status).toBe(303)
-    expect(response.headers.get('location')).toBe('/auth/error?code=invalid-or-expired')
+    expect(response.headers.get('location')).toBe('/auth/error?code=verify-failed')
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(completeVerifiedLifecycle).not.toHaveBeenCalled()
   })
@@ -159,5 +163,37 @@ describe('auth-verify function', () => {
     expect(response.headers.get('location')).toBe('/auth/error?code=invalid-or-expired')
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reports a workspace failure with its own code instead of the token error', async () => {
+    stubEnv()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
+    vi.mocked(completeVerifiedLifecycle).mockRejectedValueOnce(new Error('WORKSPACE_NOT_FOUND'))
+
+    const response = await handler(formPost('secret-hash', 'signup'))
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/auth/error?code=workspace-failed')
+    expect(response.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('reports a lifecycle storage failure with its own code and logs the error', async () => {
+    stubEnv()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
+    vi.mocked(completeVerifiedLifecycle).mockImplementationOnce(async (_userId, _repository, _storage, _now, onStep) => {
+      onStep?.('workspace')
+      onStep?.('lifecycle-read')
+      throw new Error('BlobsConsistencyError: strong consistency needs uncachedEdgeURL')
+    })
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    const response = await handler(formPost('secret-hash', 'signup'))
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/auth/error?code=storage-failed')
+    expect(response.headers.get('set-cookie')).toBeNull()
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('BlobsConsistencyError'))
+    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('secret-hash'))
+    logSpy.mockRestore()
   })
 })

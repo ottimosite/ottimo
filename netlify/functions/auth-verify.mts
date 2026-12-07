@@ -1,8 +1,9 @@
 import { authCookieHeader } from '../../src/services/supabase-auth'
-import { verifyEmailToken } from '../../src/services/supabase-email-auth'
+import { verifyEmailToken, type VerifiedSession } from '../../src/services/supabase-email-auth'
+import { describeError, serverLog } from '../../src/services/server-logging'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
-import { completeVerifiedLifecycle } from '../../src/services/verification-lifecycle'
+import { completeVerifiedLifecycle, type LifecycleStep } from '../../src/services/verification-lifecycle'
 
 const errorRedirect = '/auth/error?code=invalid-or-expired'
 const successRedirect = '/app/dashboard'
@@ -66,24 +67,54 @@ export default async (request: Request) => {
     return redirect(confirmRedirect(tokenHash, type))
   }
 
+  // Each stage fails with its own error code instead of one catch-all:
+  // a rejected token is verify-failed, a workspace lookup/creation failure
+  // is workspace-failed, and a lifecycle read/write failure (for example a
+  // Netlify Blobs error) is storage-failed. Previously every failure landed
+  // on invalid-or-expired, which hid a storage failure behind a message
+  // about an expired token. The token itself is never logged.
   try {
     const { tokenHash, type } = await parseVerificationParams(request)
-    const session = await verifyEmailToken(
-      { url: supabaseUrl, publishableKey: supabasePublishableKey },
-      tokenHash,
-      type,
-    )
+    if (!isValidTokenHash(tokenHash) || !validTypes.includes(type)) return redirect(errorRedirect)
+
+    let userId: string
+    let session: VerifiedSession
+    try {
+      session = await verifyEmailToken(
+        { url: supabaseUrl, publishableKey: supabasePublishableKey },
+        tokenHash,
+        type,
+      )
+      userId = session.userId
+    } catch (error) {
+      serverLog('auth-verify', `verify failed: ${describeError(error)}`)
+      return redirect('/auth/error?code=verify-failed')
+    }
+    serverLog('auth-verify', `verify ok userId=${userId}`)
 
     const workspaceRepository = new SupabaseWorkspaceRepository({
       url: supabaseUrl,
       secretKey: supabaseSecretKey,
     })
 
-    await completeVerifiedLifecycle(
-      session.userId,
-      workspaceRepository,
-      createNetlifyStorageAdapter(),
-    )
+    let lastStep: LifecycleStep | undefined
+    try {
+      await completeVerifiedLifecycle(
+        userId,
+        workspaceRepository,
+        createNetlifyStorageAdapter(),
+        undefined,
+        (step) => {
+          lastStep = step
+          serverLog('auth-verify', `lifecycle step=${step} userId=${userId}`)
+        },
+      )
+    } catch (error) {
+      const code = lastStep === undefined ? 'workspace-failed' : 'storage-failed'
+      serverLog('auth-verify', `lifecycle failed step=${lastStep ?? 'workspace'}: ${describeError(error)}`)
+      return redirect(`/auth/error?code=${code}`)
+    }
+    serverLog('auth-verify', `lifecycle complete userId=${userId}`)
 
     return new Response(null, {
       status: 303,

@@ -1,4 +1,5 @@
 import { clientIp } from '../../src/services/supabase-email-auth'
+import { describeError, serverLog } from '../../src/services/server-logging'
 import { startOnboarding } from '../../src/services/supabase-onboarding'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
 
@@ -56,6 +57,10 @@ export default async (request: Request) => {
     if (error instanceof Error && error.message === 'ONBOARDING_WEBSITE_INVALID') {
       return json(400, { error: 'Enter a valid public website address.' })
     }
+    // Log the unexpected failure (for example a Netlify Blobs error while
+    // recording the lifecycle) instead of swallowing it: the generic 503
+    // above says nothing about which step broke.
+    serverLog('onboarding-start', `start failed: ${describeError(error)}`)
     return json(503, { error: 'We could not start onboarding. Please try again.' })
   }
 }
