@@ -5,6 +5,7 @@ import {
   readAuthCookie,
   SupabaseRequestAuthenticator,
   supabaseAuthCookieName,
+  verifyAccessToken,
 } from './supabase-auth'
 
 const futureExpiry = Math.floor(Date.now() / 1000) + 3600
@@ -124,6 +125,55 @@ describe('Supabase server authentication boundary', () => {
     expect(fetchMock).toHaveBeenCalledWith('https://example.supabase.co/auth/v1/logout', expect.objectContaining({
       method: 'POST',
     }))
+    fetchMock.mockRestore()
+  })
+
+  it('validates a browser-presented access token against Supabase', async () => {
+    const accessToken = token({ sub: 'user-1', exp: futureExpiry })
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: '2026-09-23T19:00:00Z' }), { status: 200 }),
+    )
+
+    const result = await verifyAccessToken(
+      { url: 'https://example.supabase.co', publishableKey: 'public-key' },
+      accessToken,
+    )
+
+    expect(result).toEqual({
+      userId: 'user-1',
+      emailConfirmedAt: '2026-09-23T19:00:00Z',
+      expiresAt: new Date(futureExpiry * 1000).toISOString(),
+    })
+    expect(fetchMock).toHaveBeenCalledWith('https://example.supabase.co/auth/v1/user', expect.objectContaining({
+      headers: expect.objectContaining({
+        apikey: 'public-key',
+        authorization: 'Bearer ' + accessToken,
+      }),
+    }))
+    fetchMock.mockRestore()
+  })
+
+  it('rejects malformed, expired, unconfirmed or revoked browser tokens', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: '2026-09-23T19:00:00Z' }), { status: 200 }),
+    )
+    const config = { url: 'https://example.supabase.co', publishableKey: 'public-key' }
+
+    await expect(verifyAccessToken(config, '')).resolves.toBeUndefined()
+    await expect(verifyAccessToken(config, 'not-a-jwt')).resolves.toBeUndefined()
+    await expect(verifyAccessToken(config, 'x'.repeat(12_001))).resolves.toBeUndefined()
+
+    const expired = token({ sub: 'user-1', exp: Math.floor(Date.now() / 1000) - 1 })
+    await expect(verifyAccessToken(config, expired)).resolves.toBeUndefined()
+
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: null, confirmed_at: null }), { status: 200 }),
+    )
+    await expect(verifyAccessToken(config, token({ sub: 'user-1', exp: futureExpiry }))).resolves.toBeUndefined()
+
+    fetchMock.mockResolvedValue(new Response('unauthorized', { status: 401 }))
+    await expect(verifyAccessToken(config, token({ sub: 'user-1', exp: futureExpiry }))).resolves.toBeUndefined()
+
     fetchMock.mockRestore()
   })
 })
