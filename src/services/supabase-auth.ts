@@ -81,6 +81,39 @@ export class SupabaseRequestAuthenticator implements SessionVerifier {
   }
 }
 
+export interface SupabaseUserSession {
+  userId: string
+  emailConfirmedAt: string
+  expiresAt: string
+  accessToken: string
+}
+
+export async function verifySupabaseUserSession(
+  config: SupabaseAuthConfig,
+  request: Request,
+): Promise<SupabaseUserSession | undefined> {
+  const accessToken = readAuthCookie(request)
+  if (!accessToken) return undefined
+
+  const expiresAt = readJwtExpiry(accessToken)
+  if (!expiresAt || Date.parse(expiresAt) <= Date.now()) return undefined
+
+  const response = await fetch(normaliseUrl(config.url) + '/auth/v1/user', {
+    headers: {
+      apikey: config.publishableKey,
+      authorization: 'Bearer ' + accessToken,
+      accept: 'application/json',
+    },
+  })
+  if (!response.ok) return undefined
+
+  const user = await response.json() as SupabaseUser
+  const emailConfirmedAt = user.email_confirmed_at ?? user.confirmed_at
+  if (!user.id || !emailConfirmedAt) return undefined
+
+  return { userId: user.id, emailConfirmedAt, expiresAt, accessToken }
+}
+
 export async function revokeSupabaseSession(config: SupabaseAuthConfig, request: Request): Promise<void> {
   const accessToken = readAuthCookie(request)
   if (!accessToken) return
