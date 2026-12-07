@@ -302,4 +302,21 @@ export class ServerAuditProvider {
   async getAudit(auditId: string): Promise<import('../types/domain').Audit> {
     return this.request('/.netlify/functions/audit-get?id=' + encodeURIComponent(auditId))
   }
+
+  /**
+   * Persist an action edit (lifecycle transition and/or work context) to
+   * the server copy of the audit. Action edits used to write to browser
+   * localStorage only, so they never survived a different browser and
+   * were invisible to anything reading the server audit.
+   */
+  async updateAction(
+    auditId: string,
+    actionId: string,
+    changes: { lifecycleStatus?: string; owner?: string; implementationNotes?: string },
+  ): Promise<{ audit: import('../types/domain').Audit }> {
+    return this.request('/.netlify/functions/audit-action-update', {
+      method: 'POST',
+      body: JSON.stringify({ auditId, actionId, ...changes }),
+    })
+  }
 }

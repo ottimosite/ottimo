@@ -1,18 +1,26 @@
 import { Link } from 'react-router-dom'
-import { auditScores, categoryLabels } from '../../data/mock'
-import { localRepository } from '../../services/local-repository'
+import { categoryLabels } from '../../data/mock'
+import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { Card, PageHeading, Score, Progress } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 
 export function Dashboard() {
-  const audits = localRepository.audits()
-  const websites = localRepository.websites()
-  const audit = audits[audits.length - 1]!
-  const website = websites.find(item => item.id === audit.websiteId) ?? websites[0]
+  const { audits, websites, loading, error } = useWorkspaceData()
+  const audit = audits[audits.length - 1]
+  const website = audit ? websites.find(item => item.id === audit.websiteId) ?? websites[0] : undefined
 
   return <div className="stack">
     <PageHeading eyebrow="Overview" title="Your digital presence at a glance." description="See what matters most, fix the highest-impact issues and track progress over time." action={<Link className="btn btn-primary" to="/app/audits/new">Run an audit</Link>} />
 
+    {loading ? <Card><p className="muted">Loading your workspace…</p></Card>
+      : error ? <Card><p className="error" role="alert">{error}</p></Card>
+      : !audit ? <Card className="empty-state">
+        <span className="eyebrow">No audits yet</span>
+        <h2>Run your first audit to see your website&rsquo;s health here.</h2>
+        <p>{websites.length ? `You have ${websites.length === 1 ? '1 property' : `${websites.length} properties`} in your workspace and no completed audits yet.` : 'Add a website and run an audit — this overview shows your own measured results, never sample data.'}</p>
+        <Link className="btn btn-primary" to="/app/audits/new">Run your first audit</Link>
+      </Card>
+      : <>
     <div className="hero-metrics">
       <Card className="score-card">
         <div><span className="muted">Overall health</span>{audit.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.score} label="Measured" />}</div>
@@ -32,5 +40,6 @@ export function Dashboard() {
         <div className="action-list">{audit.issues.filter(i => i.status !== 'resolved').sort((a, b) => b.priority - a.priority).slice(0, 4).map(i => <Link className="action" key={i.id} to="/app/recommendations"><span className={`dot ${i.severity}`} /><span><strong>{i.title}</strong><small>{i.category} · {i.effort} effort · priority {i.priority}</small></span><span>→</span></Link>)}</div>
       </Card>
     </div>
+  </>}
   </div>
 }
