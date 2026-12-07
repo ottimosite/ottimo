@@ -68,6 +68,15 @@ describe('AuthErrorPage', () => {
     expect(screen.getByRole('button', { name: /Send a new sign-in link/i })).toBeInTheDocument()
   })
 
+  it('explains a lifecycle failure after a valid token without blaming the link', () => {
+    for (const code of ['lifecycle-error', 'workspace-failed', 'storage-failed']) {
+      const { unmount } = renderErrorPage(code)
+      expect(screen.getByRole('heading', { name: /Your email was verified, but sign-in could not be finished/i })).toBeInTheDocument()
+      expect(screen.getByText(/Your sign-in link was valid/i)).toBeInTheDocument()
+      unmount()
+    }
+  })
+
   it('sends a new link to the entered address and confirms it', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ accepted: true }), { status: 202 }))
     renderErrorPage('expired')

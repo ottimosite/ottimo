@@ -56,6 +56,13 @@ export default async (request: Request) => {
     if (error instanceof Error && error.message === 'ONBOARDING_WEBSITE_INVALID') {
       return json(400, { error: 'Enter a valid public website address.' })
     }
+    // Log the unexpected failure (for example a Netlify Blobs error while
+    // recording the lifecycle) instead of swallowing it: the generic 503
+    // above says nothing about which step broke.
+    console.error(
+      'onboarding-start: start failed',
+      error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+    )
     return json(503, { error: 'We could not start onboarding. Please try again.' })
   }
 }

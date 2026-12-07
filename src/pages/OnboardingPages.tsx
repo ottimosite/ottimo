@@ -144,7 +144,11 @@ export function AuthErrorPage() {
   const location = useLocation()
   const code = new URLSearchParams(location.search).get('code') ?? ''
   const expired = code === 'expired'
-  const lifecycleError = code === 'lifecycle-error'
+  // The lifecycle step failed after the token was verified: the workspace
+  // could not be set up, so the user was not signed in. workspace-failed
+  // and storage-failed are the finer-grained codes auth-verify now returns
+  // for the same failure; lifecycle-error is kept for the earlier form.
+  const lifecycleError = code === 'lifecycle-error' || code === 'workspace-failed' || code === 'storage-failed'
   const [email, setEmail] = useState('')
   const [sentEmail, setSentEmail] = useState('')
   const [error, setError] = useState('')
