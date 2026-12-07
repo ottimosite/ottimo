@@ -44,6 +44,20 @@ export interface ServerStorageAdapter {
   write<T>(key: string, value: PersistedEnvelope<T>): Promise<void>
 }
 
+/**
+ * The source of workspace websites. The durable `tenant/<id>/websites`
+ * envelope in `tenant_state` is never written in production (onboarding
+ * writes the registered website only to the SQL `public.websites` table and
+ * nothing else ever writes the envelope), so every server-backed account
+ * listed zero websites and the audit check could never pass. Workspace
+ * websites are therefore read from the SQL table; the envelope read below
+ * remains only as the fallback for callers without a source (tests and the
+ * legacy authenticated repository).
+ */
+export interface WebsiteSource {
+  listWebsites(principal: TenantPrincipal): Promise<Website[]>
+}
+
 export function tenantKey(principal: TenantPrincipal, resource: 'websites' | 'audits' | 'audit-jobs' | 'lifecycle', id?: string): string {
   const suffix = id ? `/${id}` : ''
   return `tenant/${principal.tenantId}/${resource}${suffix}`
@@ -62,10 +76,14 @@ export function assertTenantOwnership<T extends { websiteId?: string }>(
 }
 
 export class TenantRepository implements PersistentRepository {
-  constructor(private readonly adapter: ServerStorageAdapter) {}
+  constructor(
+    private readonly adapter: ServerStorageAdapter,
+    private readonly websiteSource?: WebsiteSource,
+  ) {}
 
   async listWebsites(principal: TenantPrincipal): Promise<Website[]> {
     requirePrincipal(principal)
+    if (this.websiteSource) return this.websiteSource.listWebsites(principal)
     const envelope = await this.adapter.read<Website[]>(tenantKey(principal, 'websites'))
     return envelope?.tenantId === principal.tenantId ? envelope.data : []
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SupabaseWorkspaceRepository, assertServiceRoleKey } from './supabase-tenant-repository'
+import { SupabaseWorkspaceRepository, assertServiceRoleKey, sqlWebsiteSource } from './supabase-tenant-repository'
 
 function fakeKey(role: string): string {
   return 'header.' + Buffer.from(JSON.stringify({ role })).toString('base64url') + '.signature'
@@ -115,25 +115,35 @@ describe('Supabase workspace repository', () => {
     fetchMock.mockRestore()
   })
 
-  it('lists the earliest website for a workspace', async () => {
+  it('lists every website for a workspace', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(JSON.stringify([{
-        id: 'website-1',
-        workspace_id: 'workspace-1',
-        name: 'Example',
-        url: 'https://example.com',
-        created_by: 'user-1',
-        created_at: '2026-09-20T00:00:00Z',
-      }]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        {
+          id: 'website-1',
+          workspace_id: 'workspace-1',
+          name: 'Example',
+          url: 'https://example.com',
+          created_by: 'user-1',
+          created_at: '2026-09-20T00:00:00Z',
+        },
+        {
+          id: 'website-2',
+          workspace_id: 'workspace-1',
+          name: 'Second',
+          url: 'https://second.test',
+          created_by: 'user-1',
+          created_at: '2026-09-21T00:00:00Z',
+        },
+      ]), { status: 200 }))
 
     const repository = new SupabaseWorkspaceRepository({
       url: 'https://example.supabase.co',
       secretKey: 'server-secret',
     })
 
-    await expect(repository.listWebsites('workspace-1')).resolves.toHaveLength(1)
+    await expect(repository.listWebsites('workspace-1')).resolves.toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://example.supabase.co/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.workspace-1&order=created_at.asc&limit=1',
+      'https://example.supabase.co/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.workspace-1&order=created_at.asc',
       expect.any(Object),
     )
 
@@ -266,6 +276,91 @@ describe('Supabase workspace repository', () => {
     await expect(repository.findWorkspaceForUser('user-1')).rejects.toThrow(
       'SUPABASE_DATABASE_REQUEST_FAILED: GET /rest/v1/workspace_members -> 404 {"code":"PGRST205","message":"table not found"}',
     )
+
+    fetchMock.mockRestore()
+  })
+
+  it('stores one canonical URL spelling per website and dedupes on it', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([{
+        id: 'website-1',
+        workspace_id: 'workspace-1',
+        name: 'Example',
+        url: 'https://example.com',
+        created_by: 'user-1',
+        created_at: '2026-09-20T00:00:00Z',
+      }]), { status: 201 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.createWebsite('workspace-1', 'user-1', 'Example', 'HTTPS://Example.COM:443/'))
+      .resolves.toMatchObject({ id: 'website-1', url: 'https://example.com' })
+    // The dedupe lookup and the insert both use the canonical URL.
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('url=eq.https%3A%2F%2Fexample.com'),
+      expect.any(Object),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://example.supabase.co/rest/v1/websites',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: 'workspace-1',
+          name: 'Example',
+          url: 'https://example.com',
+          created_by: 'user-1',
+        }),
+      }),
+    )
+
+    fetchMock.mockRestore()
+  })
+
+  it('rejects an unparseable website URL without contacting the provider', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('unused', { status: 400 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.createWebsite('workspace-1', 'user-1', 'Example', 'not a url'))
+      .rejects.toThrow('WEBSITE_URL_INVALID')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockRestore()
+  })
+
+  it('exposes SQL websites as the durable repository website source', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([{
+        id: 'website-1',
+        workspace_id: 'workspace-1',
+        name: 'Example',
+        url: 'https://example.com',
+        created_by: 'user-1',
+        created_at: '2026-09-20T00:00:00Z',
+      }]), { status: 200 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(sqlWebsiteSource(repository).listWebsites({ userId: 'user-1', tenantId: 'workspace-1' }))
+      .resolves.toEqual([{
+        id: 'website-1',
+        name: 'Example',
+        url: 'https://example.com',
+        createdAt: '2026-09-20T00:00:00Z',
+      }])
 
     fetchMock.mockRestore()
   })

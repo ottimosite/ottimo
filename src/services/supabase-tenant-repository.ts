@@ -1,3 +1,7 @@
+import type { Website } from '../types/domain'
+import type { TenantPrincipal, WebsiteSource } from './persistence'
+import { canonicaliseUrl } from '../lib/validation'
+
 export interface WorkspaceRecord {
   id: string
   name: string
@@ -17,6 +21,32 @@ export interface WebsiteRecord {
 export interface SupabaseTenantRepositoryConfig {
   url: string
   secretKey: string
+}
+
+/** A PostgREST row from `public.websites` (snake_case column names). */
+interface WebsiteRow {
+  id: string
+  workspace_id: string
+  name: string
+  url: string
+  created_by: string
+  created_at: string
+}
+
+/**
+ * Maps a PostgREST row to the domain record. The raw rows are snake_case;
+ * returning them cast as `WebsiteRecord` left `createdAt` (and
+ * `workspaceId`/`createdBy`) undefined at runtime.
+ */
+function toWebsiteRecord(row: WebsiteRow): WebsiteRecord {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    name: row.name,
+    url: row.url,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+  }
 }
 
 /**
@@ -97,18 +127,21 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   async listWebsites(workspaceId: string): Promise<WebsiteRecord[]> {
-    return this.request<WebsiteRecord[]>(
+    // No limit: the audit flow lists every website in the workspace, and a
+    // limit=1 here silently hid every website after the first.
+    const rows = await this.request<WebsiteRow[]>(
       '/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.' +
-      encodeURIComponent(workspaceId) + '&order=created_at.asc&limit=1',
+      encodeURIComponent(workspaceId) + '&order=created_at.asc',
     )
+    return rows.map(toWebsiteRecord)
   }
 
   async findWebsite(workspaceId: string, websiteId: string): Promise<WebsiteRecord | undefined> {
-    const websites = await this.request<WebsiteRecord[]>(
+    const rows = await this.request<WebsiteRow[]>(
       '/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&id=eq.' +
       encodeURIComponent(websiteId) + '&workspace_id=eq.' + encodeURIComponent(workspaceId) + '&limit=1',
     )
-    return websites[0]
+    return rows[0] ? toWebsiteRecord(rows[0]) : undefined
   }
 
   async createWorkspace(userId: string, name: string): Promise<WorkspaceRecord> {
@@ -187,32 +220,35 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   async createWebsite(workspaceId: string, userId: string, name: string, url: string): Promise<WebsiteRecord> {
-    const existing = await this.request<WebsiteRecord[]>(
+    // Store one canonical spelling per website so onboarding, add-website
+    // and audit matching all dedupe against the same URL.
+    const canonicalUrl = canonicaliseUrl(url)
+    if (!canonicalUrl) throw new Error('WEBSITE_URL_INVALID')
+    const existing = await this.request<WebsiteRow[]>(
       '/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.' +
-      encodeURIComponent(workspaceId) + '&url=eq.' + encodeURIComponent(url) + '&limit=1',
+      encodeURIComponent(workspaceId) + '&url=eq.' + encodeURIComponent(canonicalUrl) + '&limit=1',
     )
-    if (existing[0]) return existing[0]
+    if (existing[0]) return toWebsiteRecord(existing[0])
 
-    const created = await this.request<WebsiteRecord[]>('/rest/v1/websites', {
+    const created = await this.request<WebsiteRow[]>('/rest/v1/websites', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
       body: JSON.stringify({
         workspace_id: workspaceId,
         name: name.trim(),
-        url,
+        url: canonicalUrl,
         created_by: userId,
       }),
     })
     const website = created[0]
     if (!website) throw new Error('WEBSITE_CREATE_FAILED')
-    return website
+    return toWebsiteRecord(website)
   }
 
   async resolveTenant(userId: string): Promise<string | undefined> {
     const workspace = await this.findWorkspaceForUser(userId)
     return workspace?.id
   }
-
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     // Include the request and the provider's answer in the error: a bare
     // SUPABASE_DATABASE_REQUEST_FAILED hid the failing workspace request for
@@ -236,5 +272,26 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
       )
     }
     return await response.json() as T
+  }
+}
+
+/**
+ * The SQL `public.websites` table as the website source for the durable
+ * repository: workspace websites are listed from the table, mapped to the
+ * domain shape. Use this wherever the audit flow reads websites, so the
+ * check and the save both see the same records onboarding and add-website
+ * create.
+ */
+export function sqlWebsiteSource(repository: SupabaseWorkspaceRepository): WebsiteSource {
+  return {
+    async listWebsites(principal: TenantPrincipal): Promise<Website[]> {
+      const records = await repository.listWebsites(principal.tenantId)
+      return records.map(record => ({
+        id: record.id,
+        name: record.name,
+        url: record.url,
+        createdAt: record.createdAt,
+      }))
+    },
   }
 }
