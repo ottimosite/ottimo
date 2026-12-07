@@ -5,6 +5,8 @@
 - Related: #152, #154, #273
 - Scope: Phase 2 account creation, email confirmation, session establishment and tenant authorization
 
+> **Status note (Dec 2026):** this record is kept as written — it documents the decision as made. Two of its premises have since changed: Netlify Blobs is no longer used anywhere in the application (durable tenant state moved to the `public.tenant_state` Supabase table in PR #330), and sessions are provider-managed Supabase sessions rather than the custom HMAC sessions discussed in option A. The abuse-prevention direction (provider throttling plus the in-memory per-instance rate limiter) still stands; a shared/provider-level decision remains open under #154.
+
 ## Context
 
 Ottimo currently has a lightweight authentication boundary in the React client and a server-side HMAC session-token verifier. The existing token is useful as a foundation, but it is not sufficient as the production account/session system.

@@ -1,5 +1,7 @@
 # Phase 2: Supabase tenant persistence
 
+> **Current state (Dec 2026):** durable tenant state lives in the `public.tenant_state` table in Supabase, written by the Netlify functions with the service-role key (PR #330). Netlify Blobs is no longer used anywhere in the application. The `service_role` table grants the functions need live in `supabase/migrations/20261207195000_grant_service_role_data_access.sql` (PR #331): `service_role` bypasses row-level security but still requires table-level grants, and no earlier migration had granted it any.
+
 Issue #281 establishes the authoritative relational boundary for Ottimo's account and tenant metadata.
 
 ## Model
@@ -18,8 +20,10 @@ workspaces
        +--> websites
                 |
                 v
-          audit_records
+          audits
 ```
+
+Durable tenant state (lifecycle, audits, audit jobs) is stored alongside these tables in `public.tenant_state` — one row per storage key, `tenant/<id>/…`, with the value as a versioned JSON envelope. Website records themselves live in the `websites` table, not in the envelope.
 
 Supabase Auth remains the identity authority. The public schema stores the application relationships and lifecycle state Ottimo needs.
 

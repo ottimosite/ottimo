@@ -2,7 +2,7 @@
 
 > **Status:** Living roadmap  
 > **Planning issue:** #146  
-> **Last updated:** 2026-11-21
+> **Last updated:** 2026-12-07
 
 ## 1. North-star outcome
 
@@ -308,7 +308,9 @@ A changed roadmap is not a failure. An undocumented change of direction is.
 
 ## 9. Current priority sequence
 
-The public product foundation has been delivered and the master quality gate has passed. Phase 2 has also landed incrementally, including the durable asynchronous audit workflow in PR #315, but its acceptance criteria are not complete: issues #151–154 and #274–276 remain open.
+The public product foundation has been delivered and the master quality gate has passed. Phase 2 has also landed incrementally, including the durable asynchronous audit workflow in PR #315 — and since then the account lifecycle itself: onboarding is implemented and returning-user sign-in exists at `/signin` (PR #322), the token-hash confirm flow (PR #326) and the move of durable tenant state from Netlify Blobs to Supabase (PR #330, with service-role table grants in PR #331). Sign-in was verified end to end on the live site on 2026-12-07. A fresh `/start` onboarding retest for a brand-new user is still pending, and a fix is in flight to wire website management to the server so any workspace owner can add websites and audit them (the audit currently checks a website list that is never populated server-side).
+
+Issues #151–154 and #274–276 remain open; they are not closed by this update.
 
 The live audit engine currently measures four categories: performance, search/SEO, accessibility and technical quality. Experience/usability and AI readiness remain product direction until their live evidence collectors are implemented. The onboarding in-memory rate limiter is per runtime instance; a shared or provider-level abuse-control decision remains open under #154. CSS architecture issue #167 remains open for evidence-based final reassessment.
 

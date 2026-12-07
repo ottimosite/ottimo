@@ -38,7 +38,7 @@ Use `npx supabase status` to inspect local service URLs and keys.
 
 Local Supabase is disposable and isolated from the hosted project. Use `npx supabase db reset` to reconstruct the database from the migrations in Git.
 
-The current application still has local/demo persistence and authentication boundaries that are being evolved toward the Supabase-backed application path. Do not assume every current UI operation is already using local Supabase.
+Authentication and durable tenant state are Supabase-backed in production. The dashboard and websites pages still render local demo data; server-backed website listing is in progress. Do not assume every current UI operation is already using local Supabase.
 
 ## Schema changes
 
