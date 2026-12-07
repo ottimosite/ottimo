@@ -5,7 +5,7 @@ export interface DurableObjectStore {
 	set<T>(key: string, value: T): Promise<void>
 }
 
-const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|audit-jobs\/[^/]+)$/
+const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|audit-jobs\/(latest\/[^/]+|[^/]+))$/
 
 export class DurableServerStorageAdapter implements ServerStorageAdapter {
 	constructor(private readonly store: DurableObjectStore) {}
@@ -25,7 +25,10 @@ export class DurableServerStorageAdapter implements ServerStorageAdapter {
 }
 
 function assertStorageKey(key: string): void {
-	if (!KEY_PATTERN.test(key)) throw new Error('INVALID_STORAGE_KEY')
+	// Name the offending key: the log line is the only trace when a new key
+	// shape is rejected, and without it the failure cannot be diagnosed
+	// from the function logs alone.
+	if (!KEY_PATTERN.test(key)) throw new Error(`INVALID_STORAGE_KEY: ${key}`)
 }
 
 function validateEnvelope<T>(value: PersistedEnvelope<T>): PersistedEnvelope<T> {
