@@ -144,6 +144,11 @@ export function AuthErrorPage() {
   const location = useLocation()
   const code = new URLSearchParams(location.search).get('code') ?? ''
   const expired = code === 'expired'
+  // The lifecycle step failed after the token was verified: the workspace
+  // could not be set up, so the user was not signed in. workspace-failed
+  // and storage-failed are the finer-grained codes auth-verify now returns
+  // for the same failure; lifecycle-error is kept for the earlier form.
+  const lifecycleError = code === 'lifecycle-error' || code === 'workspace-failed' || code === 'storage-failed'
   const [email, setEmail] = useState('')
   const [sentEmail, setSentEmail] = useState('')
   const [error, setError] = useState('')
@@ -179,10 +184,12 @@ export function AuthErrorPage() {
 
   return <main className="auth-state">
     <span className="eyebrow">Email verification</span>
-    <h1>{expired ? 'That sign-in link has expired.' : 'That verification link could not be completed.'}</h1>
+    <h1>{expired ? 'That sign-in link has expired.' : lifecycleError ? 'Your email was verified, but sign-in could not be finished.' : 'That verification link could not be completed.'}</h1>
     <p>{expired
       ? 'Sign-in links last one hour and can only be used once — and every new email replaces the one before it, so an older link stops working even inside the hour. Use the most recent email we sent, or request a new link below.'
-      : 'The link may be invalid, expired, or already used. Start again or request another verification email from the onboarding screen.'}</p>
+      : lifecycleError
+        ? 'Your sign-in link was valid. Something went wrong while setting up your workspace after verification, so you were not signed in. Please try again — if it keeps happening, contact support.'
+        : 'The link may be invalid, expired, or already used. Start again or request another verification email from the onboarding screen.'}</p>
     {sentEmail ? <div role="status" aria-live="polite">
       <p>We sent a new sign-in link to <strong>{sentEmail}</strong>. It lasts one hour and can only be used once — open the newest email to sign in.</p>
       <div className="hero-actions">

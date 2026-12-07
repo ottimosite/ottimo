@@ -177,23 +177,36 @@ describe('auth-verify function', () => {
     expect(response.headers.get('set-cookie')).toBeNull()
   })
 
-  it('reports a lifecycle storage failure with its own code and logs the error', async () => {
+  it('reports a lifecycle storage failure distinctly from an invalid token', async () => {
+    // Regression test for the live failure where Supabase accepted the
+    // token but completing verification threw (the blob store could not be
+    // read or written), and the user only ever saw "invalid or expired".
+    // The token step and the lifecycle step must not share an error code,
+    // and the lifecycle step must say whether the workspace or the storage
+    // is what broke.
     stubEnv()
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
+    const lifecycleError = new Error(
+      "Netlify Blobs has failed to perform a read using strong consistency because the environment has not been configured with a 'uncachedEdgeURL' property",
+    )
+    lifecycleError.name = 'BlobsConsistencyError'
     vi.mocked(completeVerifiedLifecycle).mockImplementationOnce(async (_userId, _repository, _storage, _now, onStep) => {
       onStep?.('workspace')
       onStep?.('lifecycle-read')
-      throw new Error('BlobsConsistencyError: strong consistency needs uncachedEdgeURL')
+      throw lifecycleError
     })
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const response = await handler(formPost('secret-hash', 'signup'))
 
     expect(response.status).toBe(303)
     expect(response.headers.get('location')).toBe('/auth/error?code=storage-failed')
     expect(response.headers.get('set-cookie')).toBeNull()
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('BlobsConsistencyError'))
-    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('secret-hash'))
-    logSpy.mockRestore()
+    expect(consoleSpy).toHaveBeenCalledWith(
+      'auth-verify: completing verified lifecycle failed at step=lifecycle-read',
+      expect.stringContaining('BlobsConsistencyError'),
+    )
+    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('secret-hash'))
+    consoleSpy.mockRestore()
   })
 })

@@ -1,5 +1,4 @@
 import { authCookieHeader, verifyAccessToken } from '../../src/services/supabase-auth'
-import { describeError, serverLog } from '../../src/services/server-logging'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
 import { completeVerifiedLifecycle, type LifecycleStep } from '../../src/services/verification-lifecycle'
@@ -54,10 +53,10 @@ export default async (request: Request) => {
       accessToken,
     )
     if (!verified) {
-      serverLog('auth-callback', 'verify failed: token not verified')
+      console.error('auth-callback: token verification failed')
       return json(401, { error: 'Your session is missing or has expired.', code: 'verify-failed' })
     }
-    serverLog('auth-callback', `verify ok userId=${verified.userId}`)
+    console.log('auth-callback: token verified userId=' + verified.userId)
 
     const workspaceRepository = new SupabaseWorkspaceRepository({
       url: supabaseUrl,
@@ -77,15 +76,18 @@ export default async (request: Request) => {
         undefined,
         (step) => {
           lastStep = step
-          serverLog('auth-callback', `lifecycle step=${step} userId=${verified.userId}`)
+          console.log(`auth-callback: lifecycle step=${step} userId=${verified.userId}`)
         },
       )
     } catch (error) {
       const code = lastStep === undefined ? 'workspace-failed' : 'storage-failed'
-      serverLog('auth-callback', `lifecycle failed step=${lastStep ?? 'workspace'}: ${describeError(error)}`)
+      console.error(
+        `auth-callback: completing verified lifecycle failed at step=${lastStep ?? 'workspace'}`,
+        error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+      )
       return json(401, { error: 'Your session is missing or has expired.', code })
     }
-    serverLog('auth-callback', `lifecycle complete userId=${verified.userId}`)
+    console.log('auth-callback: lifecycle complete userId=' + verified.userId)
 
     const maxAgeSeconds = Math.max(
       0,
@@ -96,7 +98,10 @@ export default async (request: Request) => {
       'set-cookie': authCookieHeader(accessToken, maxAgeSeconds),
     })
   } catch (error) {
-    serverLog('auth-callback', `unexpected failure: ${describeError(error)}`)
+    console.error(
+      'auth-callback: unexpected failure',
+      error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+    )
     return json(401, { error: 'Your session is missing or has expired.' })
   }
 }

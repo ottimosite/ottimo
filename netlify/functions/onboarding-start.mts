@@ -1,5 +1,4 @@
 import { clientIp } from '../../src/services/supabase-email-auth'
-import { describeError, serverLog } from '../../src/services/server-logging'
 import { startOnboarding } from '../../src/services/supabase-onboarding'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
 
@@ -60,7 +59,10 @@ export default async (request: Request) => {
     // Log the unexpected failure (for example a Netlify Blobs error while
     // recording the lifecycle) instead of swallowing it: the generic 503
     // above says nothing about which step broke.
-    serverLog('onboarding-start', `start failed: ${describeError(error)}`)
+    console.error(
+      'onboarding-start: start failed',
+      error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+    )
     return json(503, { error: 'We could not start onboarding. Please try again.' })
   }
 }
