@@ -1,7 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { AuthErrorPage } from './OnboardingPages'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { AuthConfirmPage, AuthErrorPage } from './OnboardingPages'
+
+function renderConfirmPage(entry: string) {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/auth/confirm" element={<AuthConfirmPage />} />
+        <Route path="/auth/error" element={<div>Error page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
 
 function renderErrorPage(code: string) {
   return render(
@@ -10,6 +21,33 @@ function renderErrorPage(code: string) {
     </MemoryRouter>,
   )
 }
+
+describe('AuthConfirmPage', () => {
+  it('renders a plain form post carrying the token hash and type', () => {
+    const { container } = renderConfirmPage('/auth/confirm?token_hash=secret-hash&type=signup')
+
+    expect(screen.getByRole('heading', { name: /Confirm sign-in/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Sign me in/i })).toBeInTheDocument()
+
+    const form = container.querySelector('form')
+    expect(form?.getAttribute('method')).toBe('post')
+    expect(form?.getAttribute('action')).toBe('/.netlify/functions/auth-verify')
+    expect((container.querySelector('input[name="token_hash"]') as HTMLInputElement | null)?.value).toBe('secret-hash')
+    expect((container.querySelector('input[name="type"]') as HTMLInputElement | null)?.value).toBe('signup')
+  })
+
+  it('navigates to the error page when the params are missing or invalid', () => {
+    for (const entry of [
+      '/auth/confirm',
+      '/auth/confirm?token_hash=secret-hash',
+      '/auth/confirm?token_hash=secret-hash&type=password',
+    ]) {
+      const { unmount } = renderConfirmPage(entry)
+      expect(screen.getByText('Error page')).toBeInTheDocument()
+      unmount()
+    }
+  })
+})
 
 describe('AuthErrorPage', () => {
   afterEach(() => {

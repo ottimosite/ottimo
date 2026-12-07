@@ -172,6 +172,28 @@ test.describe('public landing page', () => {
     expect(layout.buttonBottom).toBeLessThanOrEqual(layout.viewportHeight)
   })
 
+  test('shows the sign-in confirmation step before spending an emailed link', async ({ page }) => {
+    await page.goto('/auth/confirm?token_hash=test-token&type=magiclink')
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toBeVisible()
+    await expect(heading).toHaveText('Confirm sign-in')
+    const button = page.getByRole('button', { name: 'Sign me in' })
+    await expect(button).toBeVisible()
+
+    const layout = await page.evaluate(() => {
+      const heading = document.querySelector('.auth-state h1')
+      const button = document.querySelector('.auth-state .btn')
+      return {
+        headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        buttonBottom: button?.getBoundingClientRect().bottom ?? 0,
+        viewportHeight: window.innerHeight,
+      }
+    })
+
+    expect(layout.headingSize).toBeLessThanOrEqual(64)
+    expect(layout.buttonBottom).toBeLessThanOrEqual(layout.viewportHeight)
+  })
+
   test('uses the authoritative sans-serif family on public and application routes', async ({ page }) => {
     for (const route of ['/', '/app/audits']) {
       await page.goto(route)

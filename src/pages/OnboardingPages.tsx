@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Card } from '../components/ui'
 import { isValidUrl, normaliseUrl } from '../lib/validation'
 
@@ -105,6 +105,38 @@ export function OnboardingPage() {
         <button className="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Starting…' : 'Create my workspace'} <span aria-hidden="true">→</span></button>
       </form>
     </Card>
+  </main>
+}
+
+const validAuthTypes = ['email', 'signup', 'magiclink']
+
+export function AuthConfirmPage() {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  const tokenHash = params.get('token_hash') ?? ''
+  const type = params.get('type') ?? ''
+
+  if (!tokenHash || tokenHash.length > 2048 || !validAuthTypes.includes(type)) {
+    return <Navigate to="/auth/error?code=invalid-or-expired" replace />
+  }
+
+  // A plain HTML form post (not fetch) so the endpoint's 303 redirect and
+  // Set-Cookie header work natively. Nothing is verified by rendering this
+  // page: the token is only spent when the user submits the form, so a link
+  // preview, prefetcher or scanner that fetched the emailed URL cannot
+  // consume it first.
+  return <main className="auth-state">
+    <span className="eyebrow">Email verification</span>
+    <h1>Confirm sign-in</h1>
+    <p>This link signs you into your Ottimo workspace. Confirm below to finish signing in — the link stays valid until you do, and it can only be used once.</p>
+    <form method="post" action="/.netlify/functions/auth-verify">
+      <input type="hidden" name="token_hash" defaultValue={tokenHash} />
+      <input type="hidden" name="type" defaultValue={type} />
+      <div className="hero-actions">
+        <button className="btn btn-primary" type="submit">Sign me in</button>
+        <Link className="btn btn-ghost" to="/start">Return to onboarding</Link>
+      </div>
+    </form>
   </main>
 }
 

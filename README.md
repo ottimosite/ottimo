@@ -152,7 +152,7 @@ Production authentication is provider-managed through Supabase Auth:
 - `OTTIMO_AUDIT_WORKER_SECRET`: server-only shared secret used to authenticate the internal background audit worker invocation.
 - `/.netlify/functions/auth-start`: accepts an email and requests a provider-managed passwordless email.
 - `/.netlify/functions/auth-resend`: repeats the provider-managed email request through the same enumeration-resistant boundary.
-- `/.netlify/functions/auth-verify?token_hash=...&type=email`: verifies the provider token server-side and establishes the `ottimo_auth` HttpOnly session cookie.
+- `/.netlify/functions/auth-verify?token_hash=...&type=email`: a GET only redirects to `/auth/confirm` without verifying anything; the confirm form POSTs back to `auth-verify`, which verifies the provider token server-side, establishes the `ottimo_auth` HttpOnly session cookie and lands on `/app/dashboard`. The token is spent only by that explicit submit, so a link preview, prefetcher or scanner cannot consume it first. The implicit-flow hash callback remains as a fallback for links that still carry `#access_token`.
 - `/.netlify/functions/auth-session`: verifies the provider session and requires a confirmed email plus an Ottimo workspace.
 - `/.netlify/functions/auth-signout`: revokes the provider session and clears the local HttpOnly cookie.
 - `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job.
@@ -160,7 +160,7 @@ Production authentication is provider-managed through Supabase Auth:
 - `/.netlify/functions/audits-list` and `/.netlify/functions/audit-get?id=...`: expose only released tenant-owned audit data.
 - The audit worker runs as a Netlify Background Function; its initial HTTP invocation returns immediately while the crawl can continue within the background execution limit.
 
-The Supabase Confirm signup / Magic Link email template must send its `TokenHash` to the Ottimo verification endpoint rather than exposing a provider session in a URL fragment. Supabase's provider-managed token lifecycle remains authoritative; Ottimo does not create, persist or log verification tokens.
+The Supabase Confirm signup / Magic Link email template must send its `TokenHash` to the Ottimo verification endpoint (`{{ .SiteURL }}/.netlify/functions/auth-verify?token_hash={{ .TokenHash }}&type=signup` for Confirm signup, `&type=magiclink` for Magic Link) rather than exposing a provider session in a URL fragment. The endpoint redirects to `/auth/confirm`, where the token is only spent when the user submits the sign-in form. Supabase's provider-managed token lifecycle remains authoritative; Ottimo does not create, persist or log verification tokens.
 
 The start/resend boundary intentionally returns an opaque accepted response for provider account-state errors, while Supabase and the server boundary enforce request throttling. No real email delivery or provider credentials are required by the automated tests.
 
