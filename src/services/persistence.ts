@@ -135,6 +135,30 @@ export class TenantRepository implements PersistentRepository {
     return envelope?.tenantId === principal.tenantId ? envelope.data : undefined
   }
 
+  /**
+   * The most recent job queued for a website, used to make audit-start
+   * idempotent: a resubmitted audit (for example after the run page
+   * remounts) returns the active job instead of queueing a duplicate.
+   * Stored as a pointer rather than a list because the adapter has no
+   * key listing; a job queued before this pointer existed simply has
+   * none, and audit-start falls back to the lifecycle's age instead.
+   */
+  async getLatestAuditJobId(principal: TenantPrincipal, websiteId: string): Promise<string | undefined> {
+    requirePrincipal(principal)
+    const envelope = await this.adapter.read<string>(tenantKey(principal, 'audit-jobs', `latest/${websiteId}`))
+    return envelope?.tenantId === principal.tenantId ? envelope.data : undefined
+  }
+
+  async saveLatestAuditJobId(principal: TenantPrincipal, websiteId: string, jobId: string): Promise<void> {
+    requirePrincipal(principal)
+    await this.adapter.write(tenantKey(principal, 'audit-jobs', `latest/${websiteId}`), {
+      schemaVersion: STORAGE_SCHEMA_VERSION,
+      tenantId: principal.tenantId,
+      updatedAt: new Date().toISOString(),
+      data: jobId,
+    })
+  }
+
   async saveAuditJob(principal: TenantPrincipal, job: AuditJob): Promise<void> {
     requirePrincipal(principal)
     await this.adapter.write(tenantKey(principal, 'audit-jobs', job.id), {

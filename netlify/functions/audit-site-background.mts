@@ -21,12 +21,16 @@ export default async (request: Request) => {
 
   const workerSecret = process.env.OTTIMO_AUDIT_WORKER_SECRET
   if (!workerSecret || !sameSecret(request.headers.get('x-ottimo-worker-secret'), workerSecret)) {
+    console.warn('[audit-site-background] rejected invocation: worker secret mismatch')
     return new Response('Not found.', { status: 404 })
   }
 
   const supabaseUrl = process.env.SUPABASE_URL
   const secretKey = process.env.SUPABASE_SECRET_KEY
-  if (!supabaseUrl || !secretKey) return new Response('Audit worker is not configured.', { status: 503 })
+  if (!supabaseUrl || !secretKey) {
+    console.error('[audit-site-background] audit worker is not configured')
+    return new Response('Audit worker is not configured.', { status: 503 })
+  }
 
   let input: {
     jobId?: string
@@ -55,12 +59,28 @@ export default async (request: Request) => {
     createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }),
     sqlWebsiteSource(workspaceRepository),
   )
+  console.log(`[audit-site-background] starting job ${input.jobId} for website ${input.websiteId}`)
   const job = await repository.getAuditJob(principal, input.jobId)
-  if (!job || job.websiteId !== input.websiteId) return new Response('Not found.', { status: 404 })
-  if (job.state === 'audit_ready') return new Response(null, { status: 202 })
+  if (!job || job.websiteId !== input.websiteId) {
+    console.warn(`[audit-site-background] job ${input.jobId} not found or website mismatch`)
+    return new Response('Not found.', { status: 404 })
+  }
+  if (job.state === 'audit_ready') {
+    console.log(`[audit-site-background] job ${job.id} already complete; ignoring duplicate invocation`)
+    return new Response(null, { status: 202 })
+  }
+  if (job.state === 'audit_running') {
+    // A duplicate invocation (for example a second audit-start while the
+    // first worker is still running) must not re-run the start_audit
+    // transition — from audit_running it would throw and mark the live
+    // job as failed.
+    console.log(`[audit-site-background] job ${job.id} already running; ignoring duplicate invocation`)
+    return new Response(null, { status: 202 })
+  }
 
   const website = await workspaceRepository.findWebsite(input.tenantId, input.websiteId)
   if (!website) {
+    console.warn(`[audit-site-background] website ${input.websiteId} not found for job ${job.id}`)
     const failed = { ...job, ...auditJobError(new Error('WEBSITE_NOT_FOUND')) }
     await repository.saveAuditJob(principal, failed)
     return new Response(null, { status: 202 })
@@ -80,15 +100,27 @@ export default async (request: Request) => {
       await repository.saveLifecycle(principal, lifecycle)
     }
 
-    lifecycle = transitionLifecycle(lifecycle, 'start_audit')
-    await repository.saveLifecycle(principal, lifecycle)
-    const running: AuditJob = { ...job, state: 'audit_running', updatedAt: lifecycle.updatedAt }
-    await repository.saveAuditJob(principal, running)
+    let runningJob: AuditJob
+    if (lifecycle.audit === 'audit_running') {
+      // A previous invocation already moved the lifecycle to running but
+      // its job write did not land; resume the engine instead of failing
+      // the start_audit transition.
+      console.log(`[audit-site-background] job ${job.id} resuming: lifecycle already running`)
+      runningJob = { ...job, state: 'audit_running', updatedAt: lifecycle.updatedAt }
+      await repository.saveAuditJob(principal, runningJob)
+    } else {
+      lifecycle = transitionLifecycle(lifecycle, 'start_audit')
+      await repository.saveLifecycle(principal, lifecycle)
+      runningJob = { ...job, state: 'audit_running', updatedAt: lifecycle.updatedAt }
+      await repository.saveAuditJob(principal, runningJob)
+    }
+    console.log(`[audit-site-background] job ${job.id} running`)
 
     const categories = Array.isArray(input.categories) && input.categories.length
       ? input.categories.filter(category => auditCategories.includes(category))
       : auditCategories
     const report = await runSiteAudit(website.url, categories, { maxPages: 10 })
+    console.log(`[audit-site-background] job ${job.id} engine finished: status ${report.run.status}, duration ${report.run.durationMs}ms`)
     if (report.run.status !== 'completed') {
       throw new Error(report.error?.message ?? 'The audit engine could not complete the audit.')
     }
@@ -105,22 +137,32 @@ export default async (request: Request) => {
     const completedLifecycle = transitionLifecycle(lifecycle, 'complete_audit')
     await repository.saveLifecycle(principal, completedLifecycle)
     await repository.saveAuditJob(principal, {
-      ...running,
+      ...runningJob,
       state: 'audit_ready',
       updatedAt: completedLifecycle.updatedAt,
       auditId: job.id,
       error: undefined,
     })
+    console.log(`[audit-site-background] job ${job.id} completed, audit ${job.id} saved`)
 
     return new Response(null, { status: 202 })
   } catch (error) {
+    // Marking the job failed must not mask the original error: if the
+    // failure write itself fails (as happened in the 21:05 retest, where
+    // the job stayed queued after the worker crashed), log it and still
+    // surface the original error.
+    console.error(`[audit-site-background] job ${job.id} failed`, error)
     const failedAt = new Date().toISOString()
-    const failed = { ...job, ...auditJobError(error, failedAt) }
-    await repository.saveAuditJob(principal, failed)
+    try {
+      const failed = { ...job, ...auditJobError(error, failedAt) }
+      await repository.saveAuditJob(principal, failed)
 
-    const lifecycle = await repository.getLifecycle(principal)
-    if (lifecycle?.audit === 'audit_running') {
-      await repository.saveLifecycle(principal, transitionLifecycle(lifecycle, 'fail_audit_retryable', failedAt))
+      const lifecycle = await repository.getLifecycle(principal)
+      if (lifecycle?.audit === 'audit_running') {
+        await repository.saveLifecycle(principal, transitionLifecycle(lifecycle, 'fail_audit_retryable', failedAt))
+      }
+    } catch (markError) {
+      console.error(`[audit-site-background] job ${job.id} could not be marked failed`, markError)
     }
 
     throw error

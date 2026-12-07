@@ -29,7 +29,10 @@ export default async (request: Request) => {
     const job = await new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })).getAuditJob(session, jobId)
     if (!job) return json(404, { error: { code: 'AUDIT_JOB_NOT_FOUND', message: 'The audit job was not found.' } })
     return json(200, job)
-  } catch {
+  } catch (error) {
+    // audit-status is polled every 2 s while an audit runs, so only
+    // unexpected failures are logged — a missing job is a plain 404 above.
+    console.error('[audit-status] failed to retrieve audit job', error)
     return json(500, { error: { code: 'AUDIT_STATUS_FAILED', message: 'The audit status could not be retrieved.' } })
   }
 }

@@ -39,9 +39,17 @@
   node_bundler = "esbuild"
   external_node_modules = ["playwright", "@sparticuz/chromium"]
 
-[functions."audit-site"]
-  timeout = 55
-  memory = 2048
+[functions."audit-site-background"]
+  # The audit worker runs on the Netlify free plan's 1024 MB default:
+  # configuring function memory needs a Pro plan or higher, so no memory
+  # value may be set here — deploy 6b172861 failed on `memory = 2048`
+  # with "Configuring function memory requires a Pro plan or higher".
+  # The worker must therefore stay light enough for 1024 MB: see the
+  # low-memory Chromium launch in src/services/site-audit-runner.ts.
+  # The timeout covers a cold start plus a full multi-page audit;
+  # background functions allow up to 900 s on all plans. The function
+  # name must match netlify/functions/audit-site-background.mts.
+  timeout = 300
 
 [[headers]]
   for = "/*"
