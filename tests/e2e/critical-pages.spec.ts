@@ -266,7 +266,9 @@ test.describe('onboarding and audit workspace', () => {
       await page.goto('/app/audits/new?url=example.com')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review this website.')
       await expect(page.getByLabel('Website URL')).toHaveValue('https://example.com')
-      await expect(page.getByText('This website is already in your workspace.')).toBeVisible()
+      // A bare URL is not claimed to be in the workspace: the record is
+      // created automatically when the audit runs.
+      await expect(page.getByText('A website record will be created automatically when you run the audit.')).toBeVisible()
       errors.assertClean()
     })
 

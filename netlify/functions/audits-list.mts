@@ -1,6 +1,6 @@
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
-import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
+import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository } from '../../src/services/persistence'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
@@ -24,7 +24,15 @@ export default async (request: Request) => {
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
 
-    const repository = new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
+    // Websites come from the SQL table, not the tenant_state websites
+    // envelope: the envelope is never written in production, so listing
+    // from it returned [] for every server account and the audit check
+    // could never pass. The same source backs the save-time check in
+    // TenantRepository.saveAudit.
+    const repository = new TenantRepository(
+      createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }),
+      sqlWebsiteSource(workspaceRepository),
+    )
     const [audits, websites] = await Promise.all([
       repository.listAuditsForListing(session),
       repository.listWebsites(session),

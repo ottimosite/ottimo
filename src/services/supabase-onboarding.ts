@@ -2,6 +2,7 @@ import { defaultAuthRateLimiter, sendEmailVerification, type AuthRateLimiter } f
 import { TenantRepository, type TenantPrincipal } from './persistence'
 import { SupabaseWorkspaceRepository, assertServiceRoleKey } from './supabase-tenant-repository'
 import { transitionLifecycle, type LifecycleState } from './account-lifecycle'
+import { canonicaliseUrl } from '../lib/validation'
 
 export interface OnboardingConfig {
   url: string
@@ -21,13 +22,6 @@ export interface OnboardingResult {
   created: boolean
   tenantId?: string
   websiteId?: string
-}
-
-function normaliseUrl(value: string): string {
-  const trimmed = value.trim()
-  if (!trimmed) return ''
-  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-  return withProtocol.replace(/\/+$/, '')
 }
 
 function validWebsiteUrl(value: string): boolean {
@@ -71,7 +65,9 @@ export async function startOnboarding(
   rateLimiter?: AuthRateLimiter,
 ): Promise<OnboardingResult> {
   const email = input.email.trim().toLowerCase()
-  const websiteUrl = normaliseUrl(input.websiteUrl)
+  // The shared canonical form: onboarding, add-website and audit matching
+  // all store and compare the same spelling of a URL.
+  const websiteUrl = canonicaliseUrl(input.websiteUrl)
 
   if (!validEmail(email)) throw new Error('ONBOARDING_EMAIL_INVALID')
   if (!validWebsiteUrl(websiteUrl)) throw new Error('ONBOARDING_WEBSITE_INVALID')

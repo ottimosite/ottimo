@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card } from '../../components/ui'
 import { isValidUrl, normaliseUrl } from '../../lib/validation'
 import { localRepository } from '../../services/local-repository'
+import { ServerAuditProvider } from '../../services/server-audit'
+import type { Audit, Website } from '../../types/domain'
 import type { AuditCategory } from '../../audit-engine'
 
 type Goal = AuditCategory | 'everything'
@@ -21,17 +23,58 @@ export function AuditOnboarding() {
   const requestedUrl = params.get('url') ?? ''
   const requestedWebsiteId = params.get('website') ?? ''
   const requestedAuditId = params.get('audit') ?? ''
+  const e2eMode = import.meta.env.MODE === 'e2e'
+
+  // The website list comes from the server: pre-filling from the local demo
+  // repository sent users to audit URLs the server had never heard of, and
+  // the audit then failed with "not part of your workspace".
+  const [serverData, setServerData] = useState<{ audits: Audit[]; websites: Website[] } | null>(null)
+
+  useEffect(() => {
+    if (e2eMode) return
+    let cancelled = false
+    void new ServerAuditProvider().listAudits()
+      .then(result => { if (!cancelled) setServerData(result) })
+      .catch(() => { if (!cancelled) setServerData({ audits: [], websites: [] }) })
+    return () => { cancelled = true }
+  }, [e2eMode])
 
   const resolvedWebsite = useMemo(() => {
-    if (requestedWebsiteId) return localRepository.findWebsite(requestedWebsiteId)
+    if (e2eMode) {
+      if (requestedWebsiteId) return localRepository.findWebsite(requestedWebsiteId)
+      if (requestedAuditId) {
+        const audit = localRepository.findAudit(requestedAuditId)
+        return audit ? localRepository.websiteForAudit(audit) : undefined
+      }
+      return undefined
+    }
+    if (!serverData) return undefined
+    if (requestedWebsiteId) return serverData.websites.find(item => item.id === requestedWebsiteId)
     if (requestedAuditId) {
-      const audit = localRepository.findAudit(requestedAuditId)
-      return audit ? localRepository.websiteForAudit(audit) : undefined
+      const audit = serverData.audits.find(item => item.id === requestedAuditId)
+      return audit ? serverData.websites.find(item => item.id === audit.websiteId) : undefined
     }
     return undefined
-  }, [requestedAuditId, requestedWebsiteId])
+  }, [e2eMode, requestedAuditId, requestedWebsiteId, serverData])
 
-  const [url, setUrl] = useState(() => normaliseUrl(resolvedWebsite?.url ?? requestedUrl))
+  // A re-audit link carries the audit id: prefill its URL even when the
+  // website record itself is not in the list (the run step creates it).
+  const resolvedAuditUrl = useMemo(() => {
+    if (!requestedAuditId || resolvedWebsite) return ''
+    const audit = e2eMode
+      ? localRepository.findAudit(requestedAuditId)
+      : serverData?.audits.find(item => item.id === requestedAuditId)
+    return audit ? normaliseUrl(audit.url) : ''
+  }, [e2eMode, requestedAuditId, resolvedWebsite, serverData])
+
+  const [url, setUrl] = useState(() => normaliseUrl(requestedUrl))
+  const initialUrlRef = useRef(normaliseUrl(requestedUrl))
+  const prefillUrl = resolvedWebsite ? normaliseUrl(resolvedWebsite.url) : resolvedAuditUrl
+  useEffect(() => {
+    // Adopt the resolved website once the server list arrives, unless the
+    // user has already typed a different URL.
+    if (prefillUrl && url === initialUrlRef.current) setUrl(prefillUrl)
+  }, [prefillUrl, url])
   const [goals, setGoals] = useState<Goal[]>(['everything'])
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [error, setError] = useState('')
@@ -81,7 +124,7 @@ export function AuditOnboarding() {
       <div className="onboarding-section">
         <div className="onboarding-section-heading">
           <div><span className="eyebrow">Step 1</span><h2>Which website should we inspect?</h2></div>
-          {isSavedWebsite ? <span className="optional-tag">Saved website</span> : hasRequestedWebsite ? <span className="optional-tag">Already in your workspace</span> : null}
+          {isSavedWebsite ? <span className="optional-tag">Saved website</span> : null}
         </div>
         <label htmlFor="website-url" className="sr-only">Website URL</label>
         <input id="website-url" autoFocus={!resolvedWebsite} inputMode="url" autoComplete="url" placeholder="https://example.com" value={url} onChange={event => { setUrl(event.target.value); setError('') }} onKeyDown={event => { if (event.key === 'Enter') startAudit() }} aria-invalid={Boolean(error)} aria-describedby={error ? 'url-error' : 'url-help'} />
@@ -110,7 +153,7 @@ export function AuditOnboarding() {
 
       <div className="onboarding-summary">
         <strong>{goals.includes('everything') ? 'Full live website audit' : goals.length + ' focus ' + (goals.length === 1 ? 'area' : 'areas')}</strong>
-        <span>{isSavedWebsite ? 'The result will be added to this website’s history.' : hasRequestedWebsite ? 'This website is already in your workspace.' : 'A website record will be created automatically when you run the audit.'}</span>
+        <span>{isSavedWebsite ? 'The result will be added to this website’s history.' : 'A website record will be created automatically when you run the audit.'}</span>
       </div>
       <div className="onboarding-reassurance" role="note"><strong>What happens next</strong><span>Ottimo validates the URL, discovers what it can access, analyses the available evidence and shows you the findings and recommended next actions.</span></div>
 

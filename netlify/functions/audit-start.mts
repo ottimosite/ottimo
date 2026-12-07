@@ -3,6 +3,7 @@ import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { queueAuditJob, normaliseAuditCategories, createAuditRepository } from '../../src/services/audit-jobs'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
+import { canonicaliseUrl } from '../../src/lib/validation'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status,
@@ -21,9 +22,11 @@ export default async (request: Request) => {
   }
 
   try {
-    const input = await request.json() as { websiteId?: string; categories?: unknown }
-    if (typeof input.websiteId !== 'string' || !input.websiteId.trim()) {
-      return json(400, { error: { code: 'INVALID_WEBSITE', message: 'A websiteId is required.' } })
+    const input = await request.json() as { websiteId?: string; url?: string; categories?: unknown }
+    const hasWebsiteId = typeof input.websiteId === 'string' && input.websiteId.trim()
+    const hasUrl = typeof input.url === 'string' && input.url.trim()
+    if (!hasWebsiteId && !hasUrl) {
+      return json(400, { error: { code: 'INVALID_WEBSITE', message: 'A websiteId or a URL is required.' } })
     }
 
     const workspaceRepository = new SupabaseWorkspaceRepository({ url: supabaseUrl, secretKey })
@@ -33,8 +36,26 @@ export default async (request: Request) => {
     )
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
-    const website = await workspaceRepository.findWebsite(session.tenantId, input.websiteId)
-    if (!website) return json(404, { error: { code: 'WEBSITE_NOT_FOUND', message: 'The requested website is not available.' } })
+
+    // A website id must already belong to the workspace. A bare URL honours
+    // the audit setup promise — "A website record will be created
+    // automatically when you run the audit" — by creating the record for
+    // this workspace when no website with that canonical URL exists yet
+    // (createWebsite dedupes by canonical URL, so a re-audit reuses it).
+    let website: Awaited<ReturnType<typeof workspaceRepository.findWebsite>>
+    if (hasWebsiteId) {
+      website = await workspaceRepository.findWebsite(session.tenantId, input.websiteId as string)
+      if (!website) return json(404, { error: { code: 'WEBSITE_NOT_FOUND', message: 'The requested website is not available.' } })
+    } else {
+      const canonicalUrl = canonicaliseUrl(input.url as string)
+      if (!canonicalUrl) return json(400, { error: { code: 'INVALID_WEBSITE', message: 'A valid http(s) URL is required.' } })
+      website = await workspaceRepository.createWebsite(
+        session.tenantId,
+        session.userId,
+        new URL(canonicalUrl).hostname.slice(0, 160),
+        canonicalUrl,
+      )
+    }
 
     const repository = createAuditRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
     const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories))

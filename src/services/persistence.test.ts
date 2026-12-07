@@ -125,4 +125,37 @@ describe('tenant-safe persistence boundary', () => {
     expect(await repository.getLifecycle(principal)).toMatchObject({ account: 'account_pending_verification' })
     await expect(repository.listAudits(principal)).rejects.toThrow('LIFECYCLE_ACCOUNT_NOT_VERIFIED')
   })
+
+  it('lists websites from the SQL source when one is provided, ignoring the never-written envelope', async () => {
+    // The tenant_state websites envelope is never written in production, so
+    // listing from it returned [] for every server account and the audit
+    // check could never pass. With a SQL source, the onboarding website is
+    // listable and auditable.
+    const storage = adapter()
+    const sqlWebsites = [{
+      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+    }]
+    const repository = new TenantRepository(storage, {
+      async listWebsites() { return sqlWebsites },
+    })
+    expect(await repository.listWebsites(principal)).toEqual(sqlWebsites)
+    expect(storage.values.has(tenantKey(principal, 'websites'))).toBe(false)
+  })
+
+  it('checks audit saves against the SQL source when one is provided', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage, {
+      async listWebsites() {
+        return [{ id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }]
+      },
+    })
+    await expect(repository.saveAudit(principal, {
+      id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+      durationMs: 100, scores: [], issues: [], actions: [],
+    })).resolves.toBeUndefined()
+    await expect(repository.saveAudit(principal, {
+      id: 'audit-2', websiteId: 'site-unknown', url: 'https://unknown.test', createdAt: '2026-09-20T00:00:00Z',
+      durationMs: 100, scores: [], issues: [], actions: [],
+    })).rejects.toThrow('WEBSITE_ACCESS_DENIED')
+  })
 })

@@ -1,7 +1,7 @@
 import { runSiteAudit } from '../../src/services/site-audit-runner'
 import { toResult } from '../../src/services/server-audit'
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
-import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
+import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository, type AuditJob } from '../../src/services/persistence'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { auditCategories, auditJobError } from '../../src/services/audit-jobs'
@@ -46,12 +46,19 @@ export default async (request: Request) => {
   }
 
   const principal = { userId: input.userId, tenantId: input.tenantId }
-  const repository = new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
+  const workspaceRepository = new SupabaseWorkspaceRepository({ url: supabaseUrl, secretKey })
+  // The save-time WEBSITE_ACCESS_DENIED check in TenantRepository.saveAudit
+  // reads the same SQL website source as audits-list: the tenant_state
+  // websites envelope is never written, so checking against it rejected
+  // every completed audit.
+  const repository = new TenantRepository(
+    createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }),
+    sqlWebsiteSource(workspaceRepository),
+  )
   const job = await repository.getAuditJob(principal, input.jobId)
   if (!job || job.websiteId !== input.websiteId) return new Response('Not found.', { status: 404 })
   if (job.state === 'audit_ready') return new Response(null, { status: 202 })
 
-  const workspaceRepository = new SupabaseWorkspaceRepository({ url: supabaseUrl, secretKey })
   const website = await workspaceRepository.findWebsite(input.tenantId, input.websiteId)
   if (!website) {
     const failed = { ...job, ...auditJobError(new Error('WEBSITE_NOT_FOUND')) }

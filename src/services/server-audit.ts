@@ -276,6 +276,25 @@ export class ServerAuditProvider {
     })
   }
 
+  /**
+   * Start an audit for a URL that may not have a website record yet. The
+   * server creates the record for this workspace when no website with that
+   * canonical URL exists, honouring the audit setup promise.
+   */
+  async startAuditForUrl(url: string, selectedCategories: string[] = []): Promise<{ jobId: string; state: AuditJobResponse['state']; websiteId: string }> {
+    return this.request('/.netlify/functions/audit-start', {
+      method: 'POST',
+      body: JSON.stringify({ url, categories: selectedCategories }),
+    })
+  }
+
+  async addWebsite(name: string, url: string): Promise<{ website: import('../types/domain').Website }> {
+    return this.request('/.netlify/functions/websites-add', {
+      method: 'POST',
+      body: JSON.stringify({ name, url }),
+    })
+  }
+
   async getAuditStatus(jobId: string): Promise<AuditJobResponse> {
     return this.request('/.netlify/functions/audit-status?jobId=' + encodeURIComponent(jobId))
   }

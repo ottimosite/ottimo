@@ -6,7 +6,7 @@ import { localRepository } from '../../services/local-repository'
 import type { Audit, Category, Severity, Status } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress } from '../../components/ui'
 import { formatDate } from '../../lib/format'
-import { isValidUrl, normaliseUrl } from '../../lib/validation'
+import { isValidUrl, normaliseUrl, canonicaliseUrl } from '../../lib/validation'
 import { compareAudits } from '../../audit-engine/audit-comparison'
 import { verifyActions } from '../../audit-engine/verification'
 
@@ -87,15 +87,24 @@ export function NewAudit() {
         const targetUrl = requestedAuditId && !requestedUrl ? matchedAudit?.url ?? '' : requestedUrl
         const website = requestedWebsiteId
           ? websites.find(item => item.id === requestedWebsiteId)
-          : websites.find(item => normaliseUrl(item.url) === normaliseUrl(targetUrl))
+          : websites.find(item => canonicaliseUrl(item.url) === canonicaliseUrl(targetUrl))
 
-        if (!website) throw new Error('The requested website is not part of your workspace.')
+        if (!website && (requestedWebsiteId || !targetUrl)) {
+          throw new Error('The requested website is not part of your workspace.')
+        }
+
+        const displayUrl = website?.url ?? targetUrl
         if (!cancelled) {
-          setUrl(website.url)
+          setUrl(displayUrl)
           setStatus('queued')
         }
 
-        const job = await provider.startAudit(website.id, categories)
+        // A URL with no matching website record is created for this
+        // workspace when the audit starts, so auditing a website that is
+        // not in the workspace yet works instead of failing the check.
+        const job = website
+          ? await provider.startAudit(website.id, categories)
+          : await provider.startAuditForUrl(targetUrl, categories)
         let current = await provider.getAuditStatus(job.jobId)
         while (!cancelled && current.state !== 'audit_ready' && current.state !== 'audit_failed_retryable') {
           setStatus(current.state === 'audit_running' ? 'running' : 'queued')
