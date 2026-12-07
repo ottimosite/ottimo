@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createNetlifyBlobStore, NetlifyBlobObjectStore, getNetlifyStorageScope } from './netlify-storage'
-import { getDeployStore, getStore } from '@netlify/blobs'
+
+const { getStoreMock, getDeployStoreMock } = vi.hoisted(() => ({
+  getStoreMock: vi.fn(() => ({ get: vi.fn(), setJSON: vi.fn() })),
+  getDeployStoreMock: vi.fn(() => ({ get: vi.fn(), setJSON: vi.fn() })),
+}))
 
 vi.mock('@netlify/blobs', () => ({
-  getStore: vi.fn().mockReturnValue({}),
-  getDeployStore: vi.fn().mockReturnValue({}),
+  getStore: getStoreMock,
+  getDeployStore: getDeployStoreMock,
 }))
 
 describe('Netlify storage integration', () => {
@@ -15,15 +19,18 @@ describe('Netlify storage integration', () => {
     expect(getNetlifyStorageScope(undefined)).toBe('deploy')
   })
 
-  it('creates both stores without strong consistency', () => {
-    // Strong consistency makes @netlify/blobs throw BlobsConsistencyError
-    // on every read/write in the Functions runtime, which has no
-    // uncachedEdgeURL — so neither store may request it.
+  it('opens blob stores without strong consistency', () => {
+    // Netlify Functions do not provide `uncachedEdgeURL`, so a store opened
+    // with `consistency: 'strong'` throws BlobsConsistencyError on every
+    // read and write. That was the live sign-in failure: the token verified
+    // fine, but the lifecycle could never be read or written, and no blob
+    // was ever persisted for the site. Eventual consistency is the default
+    // and works in Functions.
     createNetlifyBlobStore('production')
-    expect(getStore).toHaveBeenCalledWith({ name: 'ottimo-tenant-state' })
+    expect(getStoreMock).toHaveBeenCalledWith({ name: 'ottimo-tenant-state', consistency: 'eventual' })
 
     createNetlifyBlobStore('deploy-preview')
-    expect(getDeployStore).toHaveBeenCalledWith({ name: 'ottimo-tenant-state' })
+    expect(getDeployStoreMock).toHaveBeenCalledWith({ name: 'ottimo-tenant-state', consistency: 'eventual' })
   })
 
   it('maps the provider API to the provider-independent object store contract', async () => {
