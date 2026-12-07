@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSupabaseHashCallback } from './supabase-callback'
+import { parseSupabaseHashCallback, parseSupabaseHashError } from './supabase-callback'
 
 function token(): string {
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
@@ -41,5 +41,28 @@ describe('Supabase verification hash callback', () => {
   it('rejects malformed tokens instead of passing them to the server', () => {
     expect(parseSupabaseHashCallback('#access_token=not-a-jwt&token_type=bearer')).toBeNull()
     expect(parseSupabaseHashCallback('#access_token=two.parts&token_type=bearer')).toBeNull()
+  })
+})
+
+describe('Supabase verification hash error', () => {
+  it('parses the expired-link error Supabase appends to the Site URL', () => {
+    const result = parseSupabaseHashError('#error=access_denied&error_code=otp_expired&error_description=Email link is invalid or has expired.')
+    expect(result).not.toBeNull()
+    expect(result?.error).toBe('access_denied')
+    expect(result?.errorCode).toBe('otp_expired')
+    expect(result?.errorDescription).toBe('Email link is invalid or has expired.')
+  })
+
+  it('parses an error hash without an error code', () => {
+    const result = parseSupabaseHashError('#error=access_denied')
+    expect(result).not.toBeNull()
+    expect(result?.error).toBe('access_denied')
+    expect(result?.errorCode).toBe('')
+  })
+
+  it('ignores hashes without an error', () => {
+    expect(parseSupabaseHashError('')).toBeNull()
+    expect(parseSupabaseHashError('#start')).toBeNull()
+    expect(parseSupabaseHashError(`#access_token=${token()}&expires_in=3600&type=magiclink`)).toBeNull()
   })
 })

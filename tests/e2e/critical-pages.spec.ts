@@ -104,6 +104,74 @@ test.describe('public landing page', () => {
     }
   })
 
+  test('keeps the homepage readable without clipped text at desktop and phone widths', async ({ browser }) => {
+    const baseURL = test.info().project.use.baseURL as string
+
+    for (const viewport of [{ width: 1440, height: 1000 }, { width: 389, height: 844 }]) {
+      const context = await browser.newContext({ baseURL, viewport })
+      const page = await context.newPage()
+
+      try {
+        await page.goto('/')
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+        const layout = await page.evaluate(() => {
+          const main = document.querySelector('#main')
+          const leadHome = document.querySelector('.lead-home')
+          const heading = document.querySelector('.lead-hero h1')
+          const pill = document.querySelector('.preview-status')
+          const card = document.querySelector('.audit-preview')
+          const headingRect = heading?.getBoundingClientRect()
+          const leadHomeRect = leadHome?.getBoundingClientRect()
+          const pillRect = pill?.getBoundingClientRect()
+          const cardRect = card?.getBoundingClientRect()
+          return {
+            mainWidth: main?.getBoundingClientRect().width,
+            viewportWidth: window.innerWidth,
+            headingLeft: headingRect?.left,
+            leadHomeLeft: leadHomeRect?.left,
+            pillRight: pillRect?.right,
+            cardRight: cardRect?.right,
+            overflow: document.documentElement.scrollWidth > window.innerWidth,
+          }
+        })
+
+        expect(layout.overflow).toBe(false)
+        // The public shell main spans the viewport instead of squeezing the
+        // homepage into a centred column.
+        expect(layout.mainWidth).toBeCloseTo(layout.viewportWidth ?? 0, 0)
+        // The hero heading starts at or after the landing container edge, so
+        // its first letters are never clipped.
+        expect(layout.headingLeft).toBeGreaterThanOrEqual(layout.leadHomeLeft ?? 0)
+        // The MEASURED pill stays inside the rotated preview card.
+        expect(layout.pillRight).toBeLessThanOrEqual((layout.cardRight ?? 0) + 1)
+      } finally {
+        await context.close()
+      }
+    }
+  })
+
+  test('keeps the auth error headline and return action visible without scrolling', async ({ page }) => {
+    await page.goto('/auth/error?code=invalid-or-expired')
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toBeVisible()
+    const action = page.getByRole('link', { name: 'Return to onboarding' })
+    await expect(action).toBeVisible()
+
+    const layout = await page.evaluate(() => {
+      const heading = document.querySelector('.auth-state h1')
+      const button = document.querySelector('.auth-state .btn')
+      return {
+        headingSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        buttonBottom: button?.getBoundingClientRect().bottom ?? 0,
+        viewportHeight: window.innerHeight,
+      }
+    })
+
+    expect(layout.headingSize).toBeLessThanOrEqual(64)
+    expect(layout.buttonBottom).toBeLessThanOrEqual(layout.viewportHeight)
+  })
+
   test('uses the authoritative sans-serif family on public and application routes', async ({ page }) => {
     for (const route of ['/', '/app/audits']) {
       await page.goto(route)

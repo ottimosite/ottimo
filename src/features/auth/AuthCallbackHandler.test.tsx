@@ -50,9 +50,28 @@ describe('AuthCallbackHandler', () => {
 				body: JSON.stringify({ accessToken }),
 			}),
 		))
-		await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app/audits/new'))
+		await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app/dashboard'))
 		// The token must not linger in the address bar once it has been used.
 		expect(window.location.hash).toBe('')
+	})
+
+	it('sends a stale verification link to the auth error page without calling the server', async () => {
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+		renderHandler('#error=access_denied&error_code=otp_expired&error_description=Email link is invalid or has expired.')
+
+		await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/auth/error?code=expired'))
+		expect(fetchMock).not.toHaveBeenCalled()
+		// The error must not linger in the address bar once it has been handled.
+		expect(window.location.hash).toBe('')
+		// No signing-in overlay: there is no token to exchange.
+		expect(screen.queryByText(/Signing you in/i)).toBeNull()
+	})
+
+	it('sends an error hash without an expiry code to the generic auth error page', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+		renderHandler('#error=access_denied')
+
+		await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/auth/error?code=invalid-or-expired'))
 	})
 
 	it('sends an invalid token to the auth error page and clears the signing-in overlay', async () => {
