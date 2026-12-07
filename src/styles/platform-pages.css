@@ -78,8 +78,11 @@
 .capability-link-grid a:hover, .capability-link-grid a:focus-visible { border-color:var(--green); outline:none; }
 .capability-link-grid a > span { color:var(--muted); font-size:.76rem; line-height:1.45; }
 .website-capability-nav [id] { scroll-margin-top:24px; }
-.auth-state { min-height:100vh; display:grid; align-content:center; justify-items:start; gap:12px; max-width:620px; margin:auto; padding:40px 24px; }
-.auth-state h1 { margin:0; }
+/* Auth error state: a compact page, not a full-viewport centred poster.
+   The headline previously inherited a leaked 6.5rem shell rule (104px) and
+   the 100vh grid pushed the return action below the fold. */
+.auth-state { display:grid; align-content:start; justify-items:start; gap:14px; max-width:620px; margin:auto; padding:clamp(4rem,10vw,7rem) 24px 64px; }
+.auth-state h1 { margin:0; color:var(--forest); font:normal clamp(2.2rem,4.5vw,3.4rem)/1 var(--font-sans); letter-spacing:-.04em; }
 .auth-state p { color:var(--ink-soft); max-width:58ch; }
 @media(max-width:900px){ .capability-link-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:520px){ .capability-link-grid { grid-template-columns:1fr; } }

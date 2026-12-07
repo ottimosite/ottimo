@@ -1,5 +1,5 @@
 .lead-home{overflow:hidden}
-.lead-hero{display:block;width:100%;max-width:none;box-sizing:border-box;padding:0 max(30px,calc((100vw - 1220px)/2)) 92px}
+.lead-hero{display:block;width:100%;max-width:none;box-sizing:border-box;padding:0 max(30px,calc((100vw - 1220px)/2)) 72px}
 .lead-hero-grid{width:100%;max-width:1220px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:72px;align-items:center}
 .lead-hero h1{max-width:900px;font-size:clamp(3.5rem,7vw,7.4rem)}
 .lead-hero .hero-copy{max-width:650px}
@@ -14,14 +14,14 @@
 .preview-lines div{display:flex;align-items:center;justify-content:space-between;color:#e8f0e4;font-size:.9rem}
 .preview-lines b{color:var(--lime);font-size:1rem}
 .preview-note{margin:12px 0 0;color:#b9d1bf;font-size:.82rem}
-.education-strip{background:var(--lime);padding:88px max(30px,calc((100vw - 1160px)/2));display:grid;grid-template-columns:.8fr 1.2fr;gap:80px}
+.education-strip{background:var(--lime);padding:72px max(30px,calc((100vw - 1160px)/2));display:grid;grid-template-columns:.8fr 1.2fr;gap:80px}
 .education-strip h2,.case-study-lead h2,.section-intro h2{font:normal clamp(2.2rem,4vw,4.2rem)/.98 var(--font-sans);letter-spacing:-.05em;color:var(--forest);margin:18px 0}
 .education-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .education-steps article{border-left:2px solid var(--forest);padding-left:17px}
 .education-steps b{color:var(--green-dark)}
 .education-steps h3{font:normal 2rem/1 var(--font-sans);margin:25px 0 10px;color:var(--forest)}
 .education-steps p{color:var(--ink-soft)}
-.coverage-section{width:100%;max-width:none;margin:0;padding:112px max(30px,calc((100vw - 1220px)/2)) 100px}
+.coverage-section{width:100%;max-width:none;margin:0;padding:88px max(30px,calc((100vw - 1220px)/2)) 80px}
 .section-intro{max-width:720px}
 .section-intro p{max-width:580px;color:var(--ink-soft);font-size:1.08rem}
 .coverage-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin-top:58px;background:var(--line);border:1px solid var(--line)}
@@ -29,7 +29,7 @@
 .coverage-item>span{color:var(--green-dark);font-size:.76rem;font-weight:950;letter-spacing:.1em}
 .coverage-item h3{margin:28px 0 8px;color:var(--forest);font-size:1.15rem}
 .coverage-item p{margin:0;color:var(--ink-soft);font-size:.93rem}
-.case-study-lead{width:100%;max-width:none;margin:0;padding:25px max(30px,calc((100vw - 1220px)/2)) 115px;display:grid;grid-template-columns:1fr .65fr;gap:80px;align-items:center}
+.case-study-lead{width:100%;max-width:none;margin:0;padding:25px max(30px,calc((100vw - 1220px)/2)) 88px;display:grid;grid-template-columns:1fr .65fr;gap:80px;align-items:center}
 .case-study-lead p{max-width:620px;color:var(--ink-soft);font-size:1.08rem}
 .case-score{background:var(--forest);color:#fff;border-radius:28px;padding:34px;transform:rotate(-2deg);box-shadow:18px 18px 0 #ffd8ae}
 .case-score>span,.case-score>small{display:block;color:#b9d1bf;text-transform:uppercase;letter-spacing:.1em;font-size:.72rem;font-weight:900}
@@ -37,8 +37,8 @@
 .case-bars{display:grid;gap:10px;margin-top:28px}
 .case-bars div{display:grid;grid-template-columns:90px 1fr;gap:10px;align-items:center;font-size:.7rem;color:#d9e7d6;text-transform:capitalize}
 .case-bars i{display:block;height:8px;border-radius:99px;background:var(--lime)}
-.lead-start{padding:0 30px 125px;background:var(--orange)}
-.lead-form{max-width:1160px;margin:0 auto;padding:72px 0 0}
+.lead-start{padding:0 30px 96px;background:var(--orange)}
+.lead-form{max-width:1160px;margin:0 auto;padding:56px 0 0}
 .lead-form-heading{max-width:620px}
 .lead-form-heading h2{font:normal clamp(2.3rem,4vw,4rem)/.98 var(--font-sans);letter-spacing:-.05em;color:var(--forest);margin:16px 0}
 .lead-form-heading p{max-width:520px;color:var(--ink-soft);font-size:1.05rem}
@@ -82,7 +82,7 @@
 .proof-strip div:last-child{border-right:0}
 .proof-strip strong{font-size:.9rem;color:var(--forest);letter-spacing:.03em}
 .proof-strip span{font-size:.78rem;color:var(--ink-soft)}
-.method-section{width:100%;max-width:none;margin:0;padding:112px max(30px,calc((100vw - 1220px)/2));display:grid;grid-template-columns:.9fr 1.1fr;gap:90px;align-items:start}
+.method-section{width:100%;max-width:none;margin:0;padding:88px max(30px,calc((100vw - 1220px)/2));display:grid;grid-template-columns:.9fr 1.1fr;gap:90px;align-items:start}
 .method-lead{max-width:600px}
 .method-lead h2,.principles-section h2{font:normal clamp(2.4rem,4.5vw,4.7rem)/.95 var(--font-sans);letter-spacing:-.055em;color:var(--forest);margin:18px 0}
 .method-lead p{max-width:540px;color:var(--ink-soft);font-size:1.06rem;line-height:1.65}
@@ -91,7 +91,7 @@
 .method-steps li>span{font-weight:950;color:var(--green-dark);font-size:.78rem;letter-spacing:.08em}
 .method-steps h3{margin:0 0 7px;color:var(--forest);font-size:1.35rem}
 .method-steps p{margin:0;color:var(--ink-soft);max-width:620px;line-height:1.55}
-.principles-section{background:var(--forest);color:#fff;padding:105px max(30px,calc((100vw - 1160px)/2));display:grid;grid-template-columns:.8fr 1.2fr;gap:80px}
+.principles-section{background:var(--forest);color:#fff;padding:84px max(30px,calc((100vw - 1160px)/2));display:grid;grid-template-columns:.8fr 1.2fr;gap:80px}
 .principles-section h2{color:var(--lime);max-width:600px;margin-top:12px}
 .principles-section .eyebrow{color:#b9d1bf}
 .principles-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:rgba(255,255,255,.18)}
@@ -115,27 +115,15 @@
 }
 
 
-/* Full-bleed section primitives: backgrounds span the viewport while content stays readable. */
-.lead-home > .lead-hero,
-.lead-home > .proof-strip,
-.lead-home > .education-strip,
-.lead-home > .method-section,
-.lead-home > .coverage-section,
-.lead-home > .case-study-lead,
-.lead-home > .principles-section,
-.lead-home > .lead-start {
-  width: 100vw;
-  max-width: none;
-  margin-left: calc(50% - 50vw);
-  margin-right: 0;
-  box-sizing: border-box;
-}
-
+/* Landing sections are plain full-width blocks: the public shell's <main> is
+   unconstrained, so section backgrounds span the viewport and the existing
+   viewport-based padding centres the content. Do not reintroduce the old
+   `width: 100vw; margin-left: calc(50% - 50vw)` full-bleed trick here: when
+   the parent was narrower than the viewport it shifted every section left
+   and `.lead-home{overflow:hidden}` clipped the first letters of the text
+   (and the left edge of the lead-capture field) in every section. */
 .lead-home > .lead-hero {
   display: block;
-  width: 100vw;
-  max-width: none;
-  margin-left: calc(50% - 50vw);
   box-sizing: border-box;
   padding-left: max(30px, calc((100vw - 1220px) / 2));
   padding-right: max(30px, calc((100vw - 1220px) / 2));
@@ -354,16 +342,17 @@
 .public-trust-row span { color: var(--ink-soft); font-size: .76rem; line-height: 1.45; }
 .lead-home .audit-preview { box-shadow: 18px 18px 0 var(--lime); }
 .preview-link { display: inline-block; margin-top: 18px; color: var(--lime); font-size: .78rem; font-weight: 900; }
+.lead-home .education-strip > div:first-child { align-self: center; }
 .lead-home .education-strip > div:first-child p { max-width: 560px; color: var(--ink-soft); font-size: 1rem; line-height: 1.6; }
 .coverage-item { display: flex; flex-direction: column; }
 .coverage-item .text-link, .coverage-item > a { margin-top: auto; padding-top: 20px; color: var(--green-dark); font-size: .75rem; font-weight: 900; }
-.audit-output-section { padding: 80px 0; border-top: 1px solid var(--line); }
+.audit-output-section { padding: 64px 0; border-top: 1px solid var(--line); }
 .audit-output-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:34px; border-top:1px solid var(--line); border-left:1px solid var(--line); }
 .audit-output-grid article { min-height:220px; padding:28px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); background:#fff; }
 .audit-output-grid article > span { color:var(--green-dark); font-size:.7rem; font-weight:950; letter-spacing:.1em; }
 .audit-output-grid h3 { margin:38px 0 10px; color:var(--forest); font-size:1.35rem; }
 .audit-output-grid p { color:var(--ink-soft); line-height:1.55; }
-.faq-section { padding:80px 0; border-top:1px solid var(--line); }
+.faq-section { padding:64px 0; border-top:1px solid var(--line); }
 .faq-list { margin-top:30px; border-top:1px solid var(--line); }
 .faq-list details { border-bottom:1px solid var(--line); }
 .faq-list summary { cursor:pointer; padding:22px 0; color:var(--forest); font-weight:900; list-style-position:outside; }
@@ -371,14 +360,8 @@
 @media (max-width:900px) { .audit-output-grid { grid-template-columns:1fr 1fr; } }
 @media (max-width:600px) { .audit-output-section,.faq-section { padding:58px 0; } .audit-output-grid { grid-template-columns:1fr; } .audit-output-grid article { min-height:0; } }
 
-/* Constrain newly added full-bleed landing sections to the same reading grid. */
-.lead-home > .audit-output-section,
-.lead-home > .faq-section {
-  width: 100vw;
-  max-width: none;
-  margin-left: calc(50% - 50vw);
-  box-sizing: border-box;
-}
+/* The audit-output and FAQ sections use the same reading grid as the rest
+   of the landing page; they need no full-bleed treatment. */
 .landing-section-inner {
   width: min(1220px, calc(100% - 60px));
   margin-inline: auto;
