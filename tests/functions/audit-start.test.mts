@@ -5,16 +5,29 @@ import { STORAGE_SCHEMA_VERSION, tenantKey, type PersistedEnvelope, type ServerS
 
 const { storageValues } = vi.hoisted(() => ({ storageValues: new Map<string, unknown>() }))
 
-vi.mock('../../src/services/supabase-storage', () => ({
-  createSupabaseStorageAdapter: (): ServerStorageAdapter => ({
-    async read<T>(key: string) {
-      return storageValues.get(key) as PersistedEnvelope<T> | undefined
-    },
-    async write<T>(key: string, value: PersistedEnvelope<T>) {
-      storageValues.set(key, value)
-    },
-  }),
-}))
+/**
+ * The storage adapter is the REAL DurableServerStorageAdapter over the same
+ * in-memory map the seeds write to — not an unvalidating fake. PR #334's
+ * idempotency lookup reads `tenant/<id>/audit-jobs/latest/<websiteId>`,
+ * which the adapter's key pattern rejected, and the old Map fake never
+ * validated keys, so CI stayed green while every live audit failed with
+ * INVALID_STORAGE_KEY. Any key shape the repository builds must pass the
+ * adapter's own validation here, exactly as in production.
+ */
+vi.mock('../../src/services/supabase-storage', async () => {
+  const { DurableServerStorageAdapter } = await import('../../src/services/durable-storage')
+  return {
+    createSupabaseStorageAdapter: (): ServerStorageAdapter =>
+      new DurableServerStorageAdapter({
+        async get<T>(key: string): Promise<T | null> {
+          return (storageValues.get(key) as T | undefined) ?? null
+        },
+        async set<T>(key: string, value: T): Promise<void> {
+          storageValues.set(key, value)
+        },
+      }),
+  }
+})
 
 const principal = { userId: 'user-1', tenantId: 'workspace-1' }
 

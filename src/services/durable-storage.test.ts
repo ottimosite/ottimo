@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DurableServerStorageAdapter, type DurableObjectStore } from './durable-storage'
+import { tenantKey } from './persistence'
 
 class MemoryStore implements DurableObjectStore {
 	private readonly values = new Map<string, unknown>()
@@ -56,16 +57,61 @@ describe('DurableServerStorageAdapter', () => {
 		await expect(adapter.read('tenant/tenant-1/audit-jobs/job-1')).resolves.toEqual(envelope)
 	})
 
+	/**
+	 * Regression test for the retest #2 outage (2026-12-07): PR #334 added
+	 * a latest-job pointer at `tenant/<id>/audit-jobs/latest/<websiteId>`,
+	 * but the key pattern only allowed one segment after `audit-jobs/`, so
+	 * every audit-start idempotency lookup threw INVALID_STORAGE_KEY and no
+	 * audit could be queued. Every key shape the tenant repository builds
+	 * must round-trip through the real adapter — the audit-start tests
+	 * used an unvalidating fake store, which is why CI stayed green.
+	 */
+	it('accepts every key shape the tenant repository builds', async () => {
+		const adapter = new DurableServerStorageAdapter(new MemoryStore())
+		const principal = { userId: 'user-1', tenantId: 'tenant-1' }
+		const keys = [
+			tenantKey(principal, 'websites'),
+			tenantKey(principal, 'audits'),
+			tenantKey(principal, 'lifecycle'),
+			tenantKey(principal, 'audit-jobs', 'job-1'),
+			tenantKey(principal, 'audit-jobs', 'latest/website-1'),
+		]
+
+		for (const key of keys) {
+			const envelope = {
+				schemaVersion: 1 as const,
+				tenantId: 'tenant-1',
+				updatedAt: '2026-09-20T12:00:00.000Z',
+				data: { ok: true },
+			}
+			await adapter.write(key, envelope)
+			await expect(adapter.read(key)).resolves.toEqual(envelope)
+		}
+	})
+
 	it('rejects keys that do not belong to the tenant storage namespace', async () => {
 		const adapter = new DurableServerStorageAdapter(new MemoryStore())
 
-		await expect(adapter.read('tenant/tenant-1/../../other')).rejects.toThrow('INVALID_STORAGE_KEY')
+		await expect(adapter.read('tenant/tenant-1/../../other')).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/../../other')
 		await expect(adapter.write('audits', {
 			schemaVersion: 1,
 			tenantId: 'tenant-1',
 			updatedAt: '2026-09-20T12:00:00.000Z',
 			data: [],
-		})).rejects.toThrow('INVALID_STORAGE_KEY')
+		})).rejects.toThrow('INVALID_STORAGE_KEY: audits')
+	})
+
+	it('rejects a second segment after audit-jobs unless it is the latest-job pointer', async () => {
+		const adapter = new DurableServerStorageAdapter(new MemoryStore())
+		const envelope = {
+			schemaVersion: 1 as const,
+			tenantId: 'tenant-1',
+			updatedAt: '2026-09-20T12:00:00.000Z',
+			data: { ok: true },
+		}
+
+		await expect(adapter.write('tenant/tenant-1/audit-jobs/other/website-1', envelope))
+			.rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/audit-jobs/other/website-1')
 	})
 
 	it('rejects future schema versions and malformed envelopes', async () => {
