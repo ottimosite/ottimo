@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
- * Guards the audit worker's Netlify function config. The 21:05 retest
- * crashed the worker with ERR_INSUFFICIENT_RESOURCES because the memory
- * setting was attached to [functions."audit-site"] — a function that does
- * not exist — so the real background function ran on the 1024 MB default.
+ * Guards the audit worker's Netlify function config. The site is on the
+ * Netlify free plan, where configuring function memory needs a Pro plan:
+ * deploy 6b172861 failed on `memory = 2048` with "Configuring function
+ * memory requires a Pro plan or higher". The worker therefore runs on the
+ * 1024 MB default and must stay light — see the low-memory Chromium
+ * launch in src/services/site-audit-runner.ts.
  */
 function functionSection(config: string, name: string): Record<string, string> | undefined {
   const lines = config.split('\n')
@@ -24,11 +26,11 @@ function functionSection(config: string, name: string): Record<string, string> |
 }
 
 describe('netlify function config', () => {
-  it('gives the audit worker enough memory and time for Chromium', () => {
+  it('gives the audit worker time for Chromium without a plan-gated memory setting', () => {
     const config = readFileSync(join(__dirname, '..', 'netlify.toml'), 'utf-8')
     const worker = functionSection(config, 'audit-site-background')
     expect(worker).toBeDefined()
-    expect(Number(worker?.memory)).toBe(2048)
+    expect(worker?.memory).toBeUndefined()
     expect(Number(worker?.timeout)).toBeGreaterThanOrEqual(300)
   })
 
