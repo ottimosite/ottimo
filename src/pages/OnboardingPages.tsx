@@ -109,5 +109,64 @@ export function OnboardingPage() {
 }
 
 export function AuthErrorPage() {
-  return <main className="auth-state"><span className="eyebrow">Email verification</span><h1>That verification link could not be completed.</h1><p>The link may be invalid, expired, or already used. Start again or request another verification email from the onboarding screen.</p><div className="hero-actions"><Link className="btn btn-primary" to="/start">Return to onboarding</Link></div></main>
+  const location = useLocation()
+  const code = new URLSearchParams(location.search).get('code') ?? ''
+  const expired = code === 'expired'
+  const [email, setEmail] = useState('')
+  const [sentEmail, setSentEmail] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const requestLink = async (address: string) => {
+    const normalisedEmail = address.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalisedEmail)) {
+      setError('Enter a valid email address.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const response = await fetch('/.netlify/functions/auth-resend', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ email: normalisedEmail }),
+      })
+      if (!response.ok) throw new Error('We could not send a new link. Please try again shortly.')
+      setSentEmail(normalisedEmail)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'We could not send a new link.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void requestLink(email)
+  }
+
+  return <main className="auth-state">
+    <span className="eyebrow">Email verification</span>
+    <h1>{expired ? 'That sign-in link has expired.' : 'That verification link could not be completed.'}</h1>
+    <p>{expired
+      ? 'Sign-in links last one hour and can only be used once — and every new email replaces the one before it, so an older link stops working even inside the hour. Use the most recent email we sent, or request a new link below.'
+      : 'The link may be invalid, expired, or already used. Start again or request another verification email from the onboarding screen.'}</p>
+    {sentEmail ? <div role="status" aria-live="polite">
+      <p>We sent a new sign-in link to <strong>{sentEmail}</strong>. It lasts one hour and can only be used once — open the newest email to sign in.</p>
+      <div className="hero-actions">
+        <button className="btn btn-secondary" type="button" onClick={() => void requestLink(sentEmail)} disabled={loading}>{loading ? 'Sending…' : 'Resend link'}</button>
+        <Link className="btn btn-ghost" to="/start">Return to onboarding</Link>
+      </div>
+    </div> : <form onSubmit={submit} noValidate>
+      <div className="onboarding-section">
+        <label htmlFor="auth-error-email">Email address</label>
+        <input id="auth-error-email" type="email" autoComplete="email" value={email} onChange={event => { setEmail(event.target.value); setError('') }} placeholder="you@example.com" />
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="hero-actions">
+        <button className="btn btn-primary" type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send a new sign-in link'}</button>
+        <Link className="btn btn-ghost" to="/start">Return to onboarding</Link>
+      </div>
+    </form>}
+  </main>
 }

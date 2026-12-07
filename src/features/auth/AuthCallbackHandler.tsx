@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { parseSupabaseHashCallback } from '../../services/supabase-callback'
+import { parseSupabaseHashCallback, parseSupabaseHashError } from '../../services/supabase-callback'
 
 /**
  * Consumes the Supabase verification token the emailed links leave behind.
@@ -10,8 +10,14 @@ import { parseSupabaseHashCallback } from '../../services/supabase-callback'
  * unreachable even though the address was verified. This component runs on
  * every public page (it is mounted in PublicLayout, which wraps the landing
  * page the links land on), exchanges the token for the HttpOnly session
- * cookie via `auth-callback`, and then takes the user into the workspace.
- * When the URL carries no verification token it renders nothing.
+ * cookie via `auth-callback`, and then takes the user into their workspace —
+ * the account dashboard, where they can run a scan or see past scans.
+ *
+ * A stale link matters just as much: Supabase redirects an already-used or
+ * expired link to the Site URL with `#error=access_denied&error_code=otp_expired`
+ * instead of a token. That hash must route to the auth error page with a way
+ * to request a new link — never a silent signed-out homepage.
+ * When the URL carries neither a token nor an error it renders nothing.
  */
 export function AuthCallbackHandler() {
 	const navigate = useNavigate()
@@ -20,6 +26,20 @@ export function AuthCallbackHandler() {
 
 	useEffect(() => {
 		if (attempted.current) return
+
+		// A stale or already-used link: Supabase appends an error hash
+		// instead of a token. Route to the error page with a way to
+		// request a new link — never leave the user on the homepage
+		// signed out with no explanation.
+		const hashError = parseSupabaseHashError(window.location.hash)
+		if (hashError) {
+			attempted.current = true
+			window.history.replaceState(null, '', window.location.pathname + window.location.search)
+			const code = hashError.errorCode === 'otp_expired' ? 'expired' : 'invalid-or-expired'
+			navigate(`/auth/error?code=${code}`, { replace: true })
+			return
+		}
+
 		const callback = parseSupabaseHashCallback(window.location.hash)
 		if (!callback) return
 		attempted.current = true
@@ -39,7 +59,7 @@ export function AuthCallbackHandler() {
 				})
 				if (!response.ok) throw new Error('AUTH_CALLBACK_FAILED')
 				setSigningIn(false)
-				navigate('/app/audits/new', { replace: true })
+				navigate('/app/dashboard', { replace: true })
 			} catch {
 				// The error page is a public page, so this handler stays mounted
 				// there: clear the overlay or it would sit on top of the error.
