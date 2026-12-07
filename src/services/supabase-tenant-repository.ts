@@ -31,8 +31,15 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
   constructor(private readonly config: SupabaseTenantRepositoryConfig) {}
 
   async findWorkspaceForUser(userId: string): Promise<WorkspaceRecord | undefined> {
+    // A user can end up with more than one workspace (for example when an
+    // earlier onboarding attempt created one and a later verification ran
+    // before the first lifecycle was recorded). Returning undefined in that
+    // case made every later step provision yet another workspace, so the
+    // lifecycle was saved under a fresh empty tenant instead of the workspace
+    // that already holds the user's website. Resolve to the earliest-created
+    // workspace instead, so verification always lands on the original tenant.
     const workspaces = await this.findWorkspacesForUser(userId)
-    return workspaces.length === 1 ? workspaces[0] : undefined
+    return workspaces[0]
   }
 
   async findWorkspacesForUser(userId: string): Promise<WorkspaceRecord[]> {
@@ -44,7 +51,7 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
 
     const filter = workspaceIds.map(id => '"' + id.replaceAll('"', '""') + '"').join(',')
     return await this.request<WorkspaceRecord[]>(
-      '/rest/v1/workspaces?select=id,name,created_by,created_at&id=in.(' + encodeURIComponent(filter) + ')',
+      '/rest/v1/workspaces?select=id,name,created_by,created_at&id=in.(' + encodeURIComponent(filter) + ')&order=created_at.asc',
     )
   }
 

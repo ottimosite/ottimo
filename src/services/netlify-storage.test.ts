@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NetlifyBlobObjectStore, getNetlifyStorageScope } from './netlify-storage'
+import { createNetlifyBlobStore, NetlifyBlobObjectStore, getNetlifyStorageScope } from './netlify-storage'
+
+const { getStoreMock, getDeployStoreMock } = vi.hoisted(() => ({
+  getStoreMock: vi.fn(() => ({ get: vi.fn(), setJSON: vi.fn() })),
+  getDeployStoreMock: vi.fn(() => ({ get: vi.fn(), setJSON: vi.fn() })),
+}))
+
+vi.mock('@netlify/blobs', () => ({
+  getStore: getStoreMock,
+  getDeployStore: getDeployStoreMock,
+}))
 
 describe('Netlify storage integration', () => {
   it('isolates production and non-production storage scopes', () => {
@@ -7,6 +17,20 @@ describe('Netlify storage integration', () => {
     expect(getNetlifyStorageScope('deploy-preview')).toBe('deploy')
     expect(getNetlifyStorageScope('branch-deploy')).toBe('deploy')
     expect(getNetlifyStorageScope(undefined)).toBe('deploy')
+  })
+
+  it('opens blob stores without strong consistency', () => {
+    // Netlify Functions do not provide `uncachedEdgeURL`, so a store opened
+    // with `consistency: 'strong'` throws BlobsConsistencyError on every
+    // read and write. That was the live sign-in failure: the token verified
+    // fine, but the lifecycle could never be read or written, and no blob
+    // was ever persisted for the site. Eventual consistency is the default
+    // and works in Functions.
+    createNetlifyBlobStore('production')
+    expect(getStoreMock).toHaveBeenCalledWith({ name: 'ottimo-tenant-state', consistency: 'eventual' })
+
+    createNetlifyBlobStore('deploy-preview')
+    expect(getDeployStoreMock).toHaveBeenCalledWith({ name: 'ottimo-tenant-state', consistency: 'eventual' })
   })
 
   it('maps the provider API to the provider-independent object store contract', async () => {

@@ -1,10 +1,15 @@
 import { authCookieHeader } from '../../src/services/supabase-auth'
-import { verifyEmailToken } from '../../src/services/supabase-email-auth'
+import { verifyEmailToken, type VerifiedSession } from '../../src/services/supabase-email-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
 import { completeVerifiedLifecycle } from '../../src/services/verification-lifecycle'
 
 const errorRedirect = '/auth/error?code=invalid-or-expired'
+// A verified token whose workspace/lifecycle completion failed. Kept distinct
+// from invalid-or-expired on purpose: the two failures need different fixes,
+// and a single catch-all code hid a valid token being rejected by the
+// lifecycle step for a whole day.
+const lifecycleErrorRedirect = '/auth/error?code=lifecycle-error'
 const successRedirect = '/app/dashboard'
 const validTypes = ['email', 'signup', 'magiclink']
 
@@ -66,14 +71,29 @@ export default async (request: Request) => {
     return redirect(confirmRedirect(tokenHash, type))
   }
 
+  // The token verification and the workspace/lifecycle completion are
+  // separate steps with separate failure modes, so they are caught
+  // separately and logged with the step name. A bare catch-all here hid the
+  // real failure for a whole day: Supabase accepted the token, but the
+  // lifecycle step threw, and the user only ever saw "invalid or expired".
+  // Never log the token hash itself.
+  let session: VerifiedSession
   try {
     const { tokenHash, type } = await parseVerificationParams(request)
-    const session = await verifyEmailToken(
+    session = await verifyEmailToken(
       { url: supabaseUrl, publishableKey: supabasePublishableKey },
       tokenHash,
       type,
     )
+  } catch (error) {
+    console.error(
+      'auth-verify: token verification failed',
+      error instanceof Error ? error.message : 'unknown error',
+    )
+    return redirect(errorRedirect)
+  }
 
+  try {
     const workspaceRepository = new SupabaseWorkspaceRepository({
       url: supabaseUrl,
       secretKey: supabaseSecretKey,
@@ -84,16 +104,20 @@ export default async (request: Request) => {
       workspaceRepository,
       createNetlifyStorageAdapter(),
     )
-
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: successRedirect,
-        'cache-control': 'no-store',
-        'set-cookie': authCookieHeader(session.accessToken, session.expiresIn),
-      },
-    })
-  } catch {
-    return redirect(errorRedirect)
+  } catch (error) {
+    console.error(
+      'auth-verify: completing verified lifecycle failed',
+      error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error',
+    )
+    return redirect(lifecycleErrorRedirect)
   }
+
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: successRedirect,
+      'cache-control': 'no-store',
+      'set-cookie': authCookieHeader(session.accessToken, session.expiresIn),
+    },
+  })
 }

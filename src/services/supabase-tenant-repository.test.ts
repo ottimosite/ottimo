@@ -132,6 +132,85 @@ describe('Supabase workspace repository', () => {
     fetchMock.mockRestore()
   })
 
+  it('resolves a user with several workspaces to the earliest-created one', async () => {
+    // A user can end up with more than one workspace when an earlier
+    // onboarding attempt created one and a later verification ran before the
+    // first lifecycle was recorded. Resolving to undefined in that case made
+    // verification provision yet another workspace, so the lifecycle was
+    // saved under a fresh empty tenant instead of the workspace that already
+    // holds the user's website.
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        { workspace_id: 'workspace-new' },
+        { workspace_id: 'workspace-old' },
+      ]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        {
+          id: 'workspace-old',
+          name: 'Ottimo',
+          created_by: 'user-1',
+          created_at: '2026-09-23T20:00:00Z',
+        },
+        {
+          id: 'workspace-new',
+          name: 'Ottimo',
+          created_by: 'user-1',
+          created_at: '2026-09-25T20:00:00Z',
+        },
+      ]), { status: 200 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.findWorkspaceForUser('user-1')).resolves.toMatchObject({ id: 'workspace-old' })
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('order=created_at.asc'),
+      expect.any(Object),
+    )
+
+    fetchMock.mockRestore()
+  })
+
+  it('reuses the earliest workspace instead of provisioning another one', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        { workspace_id: 'workspace-new' },
+        { workspace_id: 'workspace-old' },
+      ]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([
+        {
+          id: 'workspace-old',
+          name: 'Ottimo',
+          created_by: 'user-1',
+          created_at: '2026-09-23T20:00:00Z',
+        },
+        {
+          id: 'workspace-new',
+          name: 'Ottimo',
+          created_by: 'user-1',
+          created_at: '2026-09-25T20:00:00Z',
+        },
+      ]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ role: 'owner' }]), { status: 200 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.createWorkspace('user-1', 'My Ottimo workspace')).resolves.toMatchObject({ id: 'workspace-old' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/rest/v1/workspaces'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    fetchMock.mockRestore()
+  })
+
   it('fails closed when Supabase rejects a request', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response('forbidden', { status: 403 }))
