@@ -6,8 +6,8 @@ vi.mock('../../src/services/verification-lifecycle', () => ({
   completeVerifiedLifecycle: vi.fn().mockResolvedValue({ userId: 'user-1', tenantId: 'workspace-1' }),
 }))
 
-vi.mock('../../src/services/netlify-storage', () => ({
-  createNetlifyStorageAdapter: vi.fn().mockReturnValue({}),
+vi.mock('../../src/services/supabase-storage', () => ({
+  createSupabaseStorageAdapter: vi.fn().mockReturnValue({}),
 }))
 
 function token(payload: Record<string, unknown>): string {

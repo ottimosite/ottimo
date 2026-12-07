@@ -1,5 +1,31 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SupabaseWorkspaceRepository } from './supabase-tenant-repository'
+import { SupabaseWorkspaceRepository, assertServiceRoleKey } from './supabase-tenant-repository'
+
+function fakeKey(role: string): string {
+  return 'header.' + Buffer.from(JSON.stringify({ role })).toString('base64url') + '.signature'
+}
+
+describe('Supabase service-role key check', () => {
+  it('rejects an anon key used as the secret key', () => {
+    expect(() => assertServiceRoleKey(fakeKey('anon'))).toThrow('SUPABASE_SECRET_KEY_NOT_SERVICE_ROLE')
+    expect(() => new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: fakeKey('anon'),
+    })).toThrow('SUPABASE_SECRET_KEY_NOT_SERVICE_ROLE')
+  })
+
+  it('accepts a service-role key', () => {
+    expect(() => assertServiceRoleKey(fakeKey('service_role'))).not.toThrow()
+    expect(() => new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: fakeKey('service_role'),
+    })).not.toThrow()
+  })
+
+  it('passes non-JWT values through untouched (test fakes)', () => {
+    expect(() => assertServiceRoleKey('server-secret')).not.toThrow()
+  })
+})
 
 describe('Supabase workspace repository', () => {
   it('resolves a tenant only when the user has exactly one workspace', async () => {
@@ -221,6 +247,25 @@ describe('Supabase workspace repository', () => {
     })
 
     await expect(repository.findWorkspaceForUser('user-1')).rejects.toThrow('SUPABASE_DATABASE_REQUEST_FAILED')
+
+    fetchMock.mockRestore()
+  })
+
+  it('names the failing request and the provider answer in the error', async () => {
+    // The 18:42 sign-in died on one of these requests and the log could not
+    // say which one or why, because the error carried neither the request
+    // nor the status. The next failure must name both.
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{"code":"PGRST205","message":"table not found"}', { status: 404 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.findWorkspaceForUser('user-1')).rejects.toThrow(
+      'SUPABASE_DATABASE_REQUEST_FAILED: GET /rest/v1/workspace_members -> 404 {"code":"PGRST205","message":"table not found"}',
+    )
 
     fetchMock.mockRestore()
   })

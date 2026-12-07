@@ -32,7 +32,7 @@ The audit category contract is shared by the onboarding controls and server-side
 Audit execution is asynchronous and tenant-authenticated:
 
 1. The React application posts a website ID and optional category selection to `/.netlify/functions/audit-start`.
-2. `audit-start` verifies the Supabase session, resolves the tenant, checks website ownership and persists a queued job through the Netlify Blobs storage adapter.
+2. `audit-start` verifies the Supabase session, resolves the tenant, checks website ownership and persists a queued job through the Supabase tenant-state table.
 3. It invokes `/.netlify/functions/audit-site-background` with the job identity and the server-side `OTTIMO_AUDIT_WORKER_SECRET`. The background worker checks that secret, reloads the tenant-scoped job and website, and updates job and account lifecycle state.
 4. The worker calls `runSiteAudit` with a maximum of 10 pages, stores the resulting report and marks the job ready. Retryable failures are retained as job state.
 5. Authenticated status and report routes expose only records belonging to the requesting tenant. `audit-status` reads job state; `audits-list` and `audit-get` serve history and report detail.

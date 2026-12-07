@@ -31,8 +31,8 @@ const { workspaceStore } = vi.hoisted(() => {
 	}
 })
 
-vi.mock('../../src/services/netlify-storage', () => ({
-	createNetlifyStorageAdapter: () => new DurableServerStorageAdapter(memoryStore),
+vi.mock('../../src/services/supabase-storage', () => ({
+	createSupabaseStorageAdapter: () => new DurableServerStorageAdapter(memoryStore),
 }))
 
 vi.mock('../../src/services/supabase-tenant-repository', () => ({

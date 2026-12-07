@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createProductionRepository, readProductionAuthConfig } from './production-repository'
 
-vi.mock('./netlify-storage', () => ({
-  createNetlifyStorageAdapter: () => ({ read: vi.fn(), write: vi.fn() }),
+vi.mock('./supabase-storage', () => ({
+  createSupabaseStorageAdapter: () => ({ read: vi.fn(), write: vi.fn() }),
 }))
 
 describe('production repository composition', () => {

@@ -38,7 +38,7 @@ The abandoned #283 implementation stored the workspace/user relationship inside 
 
 This migration moves identity/tenant metadata to relational PostgreSQL so uniqueness, foreign keys and ownership relationships are database-enforced.
 
-Netlify Blobs can continue to hold suitable unstructured audit output, but it must not become the source of truth for user/workspace ownership.
+Durable tenant state (lifecycle, websites, audits, audit jobs) now lives in the `public.tenant_state` table in Supabase as well, written by the Netlify functions with the service-role key; Netlify Blobs is no longer used anywhere in the application.
 
 ## Deployment
 

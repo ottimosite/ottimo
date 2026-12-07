@@ -1,7 +1,7 @@
 import { authCookieHeader } from '../../src/services/supabase-auth'
 import { verifyEmailToken, type VerifiedSession } from '../../src/services/supabase-email-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { completeVerifiedLifecycle, type LifecycleStep } from '../../src/services/verification-lifecycle'
 
 const errorRedirect = '/auth/error?code=invalid-or-expired'
@@ -77,7 +77,7 @@ export default async (request: Request) => {
   // code that names the step: verify-failed when Supabase rejects the token,
   // workspace-failed when the workspace cannot be looked up or created, and
   // storage-failed when the lifecycle cannot be read or written (for example
-  // a Netlify Blobs error). A malformed POST still uses invalid-or-expired.
+  // a Supabase storage error). A malformed POST still uses invalid-or-expired.
   let session: VerifiedSession
   try {
     const { tokenHash, type } = await parseVerificationParams(request)
@@ -107,7 +107,7 @@ export default async (request: Request) => {
     await completeVerifiedLifecycle(
       userId,
       workspaceRepository,
-      createNetlifyStorageAdapter(),
+      createSupabaseStorageAdapter({ url: supabaseUrl, secretKey: supabaseSecretKey }),
       undefined,
       (step) => {
         lastStep = step

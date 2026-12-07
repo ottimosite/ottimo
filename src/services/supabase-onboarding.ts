@@ -1,6 +1,6 @@
 import { defaultAuthRateLimiter, sendEmailVerification, type AuthRateLimiter } from './supabase-email-auth'
 import { TenantRepository, type TenantPrincipal } from './persistence'
-import { SupabaseWorkspaceRepository } from './supabase-tenant-repository'
+import { SupabaseWorkspaceRepository, assertServiceRoleKey } from './supabase-tenant-repository'
 import { transitionLifecycle, type LifecycleState } from './account-lifecycle'
 
 export interface OnboardingConfig {
@@ -79,6 +79,12 @@ export async function startOnboarding(
   // This process-local guard complements provider limits before account/workspace writes.
   const limiter = rateLimiter ?? defaultAuthRateLimiter
   if (!limiter.allow(input.rateLimitKey)) throw new Error('ONBOARDING_RATE_LIMITED')
+
+  // Fail fast on a misconfigured secret key instead of silently skipping
+  // workspace creation: with an anon key the admin user creation below 401s
+  // and the opaque existing-account path sends the email without ever
+  // creating a workspace, so the account can never sign in afterwards.
+  assertServiceRoleKey(config.secretKey)
 
   const createdUser = await createUnconfirmedUser(config, email)
   if (createdUser.status >= 500) throw new Error('ONBOARDING_PROVIDER_UNAVAILABLE')
