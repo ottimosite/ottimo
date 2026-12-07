@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { localRepository } from '../../services/local-repository'
+import { ServerAuditProvider } from '../../services/server-audit'
+import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import type { ActionLifecycleStatus, Audit, OptimizationAction } from '../../types/domain'
 import { buildOptimizationActions } from '../../audit-engine/actions'
 import { prioritiseAction, type RegressionRisk } from '../../audit-engine/action-prioritisation'
@@ -92,12 +94,23 @@ const verificationState = (audit: Audit | undefined, action: OptimizationAction)
 }
 
 export function Recommendations() {
-  const [audits, setAudits] = useState(() => {
-    return localRepository.audits().map(hydrateAuditActions)
-  })
+  const demoMode = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+  const { audits: serverAudits, websites, loading, error: loadError } = useWorkspaceData()
+  const [audits, setAudits] = useState<Audit[]>(() => (demoMode ? localRepository.audits().map(hydrateAuditActions) : []))
+  const [saveError, setSaveError] = useState('')
+  const workSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const websiteId = new URLSearchParams(useLocation().search).get('website') ?? undefined
-  const websites = localRepository.websites()
   const website = websiteId ? websites.find(item => item.id === websiteId) : undefined
+
+  useEffect(() => {
+    if (demoMode || loading) return
+    setAudits(serverAudits.map(hydrateAuditActions))
+  }, [demoMode, loading, serverAudits])
+
+  useEffect(() => () => {
+    if (workSaveTimer.current) clearTimeout(workSaveTimer.current)
+  }, [])
+
   const scopedAudits = websiteId ? audits.filter(audit => audit.websiteId === websiteId) : audits
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
@@ -137,31 +150,70 @@ export function Recommendations() {
       }),
     })
     setAudits(next)
-    localRepository.saveAudits(next)
+    if (demoMode) {
+      localRepository.saveAudits(next)
+      return
+    }
+    // Text fields fire on every keystroke: persist the work context to
+    // the server debounced, so typing does not spam the endpoint. The
+    // queue above already shows the typed value (optimistic update).
+    setSaveError('')
+    if (workSaveTimer.current) clearTimeout(workSaveTimer.current)
+    workSaveTimer.current = setTimeout(() => {
+      void new ServerAuditProvider().updateAction(auditId, actionId, changes)
+        .catch(cause => setSaveError(cause instanceof Error ? cause.message : 'The action could not be saved.'))
+    }, 600)
   }
 
   const updateLifecycle = (auditId: string, actionId: string, nextStatus: ActionLifecycleStatus) => {
-    const next = audits.map(audit => {
-      if (audit.id !== auditId) return audit
-      const action = audit.actions?.find(item => item.id === actionId)
-      if (!action || !transition(action.lifecycleStatus, nextStatus) || !canTransitionAction(action, nextStatus, audit.actions ?? [])) return audit
-      return {
-        ...audit,
-        actions: audit.actions?.map(item => item.id === actionId
-          ? {
-              ...item,
-              lifecycleStatus: nextStatus,
-              status: nextStatus === 'resolved' ? 'resolved' : nextStatus === 'in_progress' ? 'in_progress' : item.status,
-            }
-          : item),
-      }
+    const audit = audits.find(item => item.id === auditId)
+    const action = audit?.actions?.find(item => item.id === actionId)
+    if (!audit || !action || !transition(action.lifecycleStatus, nextStatus) || !canTransitionAction(action, nextStatus, audit.actions ?? [])) return
+    const previous = audits
+    const next = audits.map(item => item.id !== auditId ? item : {
+      ...item,
+      actions: item.actions?.map(candidate => candidate.id === actionId
+        ? {
+            ...candidate,
+            lifecycleStatus: nextStatus,
+            status: nextStatus === 'resolved' ? 'resolved' : nextStatus === 'in_progress' ? 'in_progress' : candidate.status,
+          }
+        : candidate),
     })
     setAudits(next)
-    localRepository.saveAudits(next)
+    if (demoMode) {
+      localRepository.saveAudits(next)
+      return
+    }
+    setSaveError('')
+    void new ServerAuditProvider().updateAction(auditId, actionId, { lifecycleStatus: nextStatus })
+      .catch(cause => {
+        // The server rejected the change: put the queue back the way it
+        // was instead of showing a state that was never saved.
+        setAudits(previous)
+        setSaveError(cause instanceof Error ? cause.message : 'The action could not be updated.')
+      })
   }
+
+  if (loading) return <div className="stack">
+    <PageHeading eyebrow="Actions" title="Fix the things that matter most." description="Prioritised actions turn evidence into a practical execution queue. Work is ordered by deterministic priority, while dependencies prevent unsafe transitions." />
+    <Card><p className="muted">Loading your workspace…</p></Card>
+  </div>
+
+  if (loadError) return <div className="stack">
+    <PageHeading eyebrow="Actions" title="Fix the things that matter most." description="Prioritised actions turn evidence into a practical execution queue. Work is ordered by deterministic priority, while dependencies prevent unsafe transitions." />
+    <Card><p className="error" role="alert">{loadError}</p></Card>
+  </div>
+
+  if (!audits.length) return <div className="stack">
+    <PageHeading eyebrow="Actions" title="Fix the things that matter most." description="Prioritised actions turn evidence into a practical execution queue. Work is ordered by deterministic priority, while dependencies prevent unsafe transitions." />
+    <Card className="empty-state"><span className="eyebrow">No recommendations yet</span><h2>Run an audit to generate prioritised actions.</h2><p>Recommendations are built from your own audit evidence. Nothing is shown until an audit exists.</p><Link className="btn btn-primary" to="/app/audits/new">Run an audit</Link></Card>
+  </div>
 
   return <div className="stack">
     <PageHeading eyebrow={website ? `Actions · ${website.name}` : 'Actions'} title="Fix the things that matter most." description={website ? 'A website-specific execution queue keeps each recommendation connected to the evidence that created it and the verification needed to prove the change.' : 'Prioritised actions turn evidence into a practical execution queue. Work is ordered by deterministic priority, while dependencies prevent unsafe transitions.'} />
+
+    {saveError ? <p className="error" role="alert">{saveError}</p> : null}
 
     <div className="action-summary" aria-label="Action queue summary">
       <Card className="action-summary-card"><strong>{all.length}</strong><span>Total actions</span></Card>

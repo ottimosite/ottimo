@@ -1,7 +1,6 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { auditScores, categoryLabels, seedAudits } from '../../data/mock'
-import { storage } from '../../services/storage'
-import { localRepository } from '../../services/local-repository'
+import { categoryLabels } from '../../data/mock'
+import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import type { Category } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
 import { formatDate, titleCase } from '../../lib/format'
@@ -15,31 +14,35 @@ const categoryCopy: Record<Category, { title: string; body: string; next: string
   ai: { title: 'AI readiness without the hype', body: 'Structure useful business knowledge so both people and machines can interpret it.', next: 'Start with consistent entities, semantic content and reliable source data.' },
 }
 
-function currentAudits() { return localRepository.audits() }
-
 function evidenceLabel(status: string) { return status === 'partial' ? 'Inferred' : titleCase(status) }
 
 export function CategoryPage({ category }: { category: Category }) {
   const location = useLocation()
   const websiteId = new URLSearchParams(location.search).get('website')
-  const audits = websiteId ? currentAudits().filter(item => item.websiteId === websiteId) : currentAudits()
-  const audit = audits.at(-1)!
-  const score = audit.scores.find(item => item.category === category) ?? auditScores.find(item => item.category === category)!
-  const issues = audit.issues.filter(issue => issue.category === category).sort((a, b) => b.priority - a.priority)
+  const { audits: allAudits, loading, error } = useWorkspaceData()
+  const audits = websiteId ? allAudits.filter(item => item.websiteId === websiteId) : allAudits
+  const audit = audits.at(-1)
   const copy = categoryCopy[category]
+  if (loading) return <div className="stack"><PageHeading eyebrow={categoryLabels[category]} title={copy.title} description={copy.body} /><Card><p className="muted">Loading your workspace…</p></Card></div>
+  if (error) return <div className="stack"><PageHeading eyebrow={categoryLabels[category]} title={copy.title} description={copy.body} /><Card><p className="error" role="alert">{error}</p></Card></div>
+  if (!audit) return <div className="stack"><PageHeading eyebrow={categoryLabels[category]} title={copy.title} description={copy.body} /><Card className="empty-state"><span className="eyebrow">No audit evidence yet</span><h2>Run an audit to see {categoryLabels[category].toLowerCase()} findings here.</h2><p>No completed audit is available for this context yet.</p><Link className="btn btn-primary" to="/app/audits/new">Run an audit</Link></Card></div>
+  const score = audit.scores.find(item => item.category === category)
+  const issues = audit.issues.filter(issue => issue.category === category).sort((a, b) => b.priority - a.priority)
   return <div className="stack">
     <PageHeading eyebrow={categoryLabels[category]} title={copy.title} description={copy.body} action={<Link className="btn btn-primary" to={`/app/audits/new/run?url=${encodeURIComponent(audit.url)}`}>Run another audit</Link>} />
-    <div className="grid-2"><Card className="score-card"><div><span className="muted">Latest score</span>{score.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={score.score} label={titleCase(category)} />}</div><div className="metric-copy"><span className="eyebrow">What next</span><p>{copy.next}</p><Link to="/app/recommendations">Open recommendations →</Link></div></Card><Card><span className="muted">Open findings</span><strong className="big-number">{issues.filter(issue => issue.status !== 'resolved').length}</strong><p>{issues.length} findings in the latest audit.</p></Card></div>
-    <Card><div className="section-head"><div><span className="eyebrow">Latest signals</span><h2>Issues in this domain</h2></div>{score.score === undefined ? <span className="muted">Not measured</span> : <Progress value={score.score} />}</div><div className="issue-list">{issues.length ? issues.map(issue => <article className="issue" key={issue.id}><div className="issue-top"><div><Badge tone={issue.severity}>{issue.severity}</Badge><h3>{issue.title}</h3></div><strong>#{issue.priority}</strong></div><p>{issue.summary}</p><div className="issue-foot"><span>{issue.effort} effort</span><Badge tone={issue.status}>{titleCase(issue.status)}</Badge></div></article>) : <p className="muted">No findings are recorded for this category yet.</p>}</div></Card>
+    <div className="grid-2"><Card className="score-card"><div><span className="muted">Latest score</span>{score?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={score.score} label={titleCase(category)} />}</div><div className="metric-copy"><span className="eyebrow">What next</span><p>{copy.next}</p><Link to="/app/recommendations">Open recommendations →</Link></div></Card><Card><span className="muted">Open findings</span><strong className="big-number">{issues.filter(issue => issue.status !== 'resolved').length}</strong><p>{issues.length} findings in the latest audit.</p></Card></div>
+    <Card><div className="section-head"><div><span className="eyebrow">Latest signals</span><h2>Issues in this domain</h2></div>{score?.score === undefined ? <span className="muted">Not measured</span> : <Progress value={score.score} />}</div><div className="issue-list">{issues.length ? issues.map(issue => <article className="issue" key={issue.id}><div className="issue-top"><div><Badge tone={issue.severity}>{issue.severity}</Badge><h3>{issue.title}</h3></div><strong>#{issue.priority}</strong></div><p>{issue.summary}</p><div className="issue-foot"><span>{issue.effort} effort</span><Badge tone={issue.status}>{titleCase(issue.status)}</Badge></div></article>) : <p className="muted">No findings are recorded for this category yet.</p>}</div></Card>
   </div>
 }
 
 export function WebsiteDetail() {
   const { id } = useParams()
-  const websites = localRepository.websites()
+  const { audits: allAudits, websites, loading, error } = useWorkspaceData()
   const website = websites.find(item => item.id === id)
-  const audits = currentAudits().filter(audit => audit.websiteId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  if (!website) return <Card><h1>Website not found</h1><p>The local demo could not find that property.</p><Link to="/app/websites">Back to websites</Link></Card>
+  const audits = allAudits.filter(audit => audit.websiteId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  if (loading) return <div className="stack"><Card><p className="muted">Loading your workspace…</p></Card></div>
+  if (error) return <div className="stack"><Card><p className="error" role="alert">{error}</p><Link to="/app/websites">Back to websites</Link></Card></div>
+  if (!website) return <Card><h1>Website not found</h1><p>This website is not in your workspace.</p><Link to="/app/websites">Back to websites</Link></Card>
 
   const latestAudit = audits.at(-1)
   const previousAudit = audits.at(-2)
@@ -166,9 +169,19 @@ export function WebsiteDetail() {
 export function InsightsPage() {
   const location = useLocation()
   const websiteId = new URLSearchParams(location.search).get('website')
-  const audits = websiteId ? currentAudits().filter(item => item.websiteId === websiteId) : currentAudits()
+  const { audits: allAudits, websites, loading, error } = useWorkspaceData()
+  const audits = websiteId ? allAudits.filter(item => item.websiteId === websiteId) : allAudits
   const audit = audits.at(-1)
-  const website = websiteId ? localRepository.findWebsite(websiteId) : undefined
+  const website = websiteId ? websites.find(item => item.id === websiteId) : undefined
+
+  if (loading) return <div className="stack">
+    <PageHeading eyebrow="Insights" title="Understand what matters." description="Insights need an audit baseline. Ottimo will keep observed evidence separate from inference and unavailable data." />
+    <Card><p className="muted">Loading your workspace…</p></Card>
+  </div>
+  if (error) return <div className="stack">
+    <PageHeading eyebrow="Insights" title="Understand what matters." description="Insights need an audit baseline. Ottimo will keep observed evidence separate from inference and unavailable data." />
+    <Card><p className="error" role="alert">{error}</p></Card>
+  </div>
 
   if (!audit) return <div className="stack">
     <PageHeading eyebrow="Insights" title="Understand what matters." description="Insights need an audit baseline. Ottimo will keep observed evidence separate from inference and unavailable data." />
@@ -241,17 +254,22 @@ export function InsightsPage() {
 }
 
 export function ReportsPage() {
-  const audit = currentAudits().at(-1) ?? seedAudits.at(-1)!
-  return <div className="stack"><PageHeading eyebrow="Reports" title="A clear briefing for the next decision." description="Summarise the latest audit for a business owner, product team or developer." action={<Button variant="secondary" onClick={() => window.print()}>Print report</Button>} /><Card className="report-header"><div><span className="eyebrow">Ottimo audit report</span><h2>{audit.url}</h2><p>Generated {formatDate(audit.createdAt)} from deterministic local demo data.</p></div>{audit.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.score} label="Overall health" />}</Card><div className="grid-3">{audit.scores.map(item => <Card key={item.category}><span className="muted">{categoryLabels[item.category]}</span><strong className="big-number">{item.score ?? "—"}</strong>{item.score === undefined ? <small>Not measured</small> : <Progress value={item.score} />}</Card>)}</div><Card><span className="eyebrow">Priority queue</span><h2>Three actions to take next</h2><div className="action-list">{audit.issues.filter(issue => issue.status !== 'resolved').sort((a, b) => b.priority - a.priority).slice(0, 3).map(issue => <Link className="action" to="/app/recommendations" key={issue.id}><span><strong>{issue.title}</strong><small>{issue.solution}</small></span><span>#{issue.priority} →</span></Link>)}</div></Card></div>
+  const { audits, loading, error } = useWorkspaceData()
+  const audit = audits.at(-1)
+  if (loading) return <div className="stack"><PageHeading eyebrow="Reports" title="A clear briefing for the next decision." description="Summarise the latest audit for a business owner, product team or developer." /><Card><p className="muted">Loading your workspace…</p></Card></div>
+  if (error) return <div className="stack"><PageHeading eyebrow="Reports" title="A clear briefing for the next decision." description="Summarise the latest audit for a business owner, product team or developer." /><Card><p className="error" role="alert">{error}</p></Card></div>
+  if (!audit) return <div className="stack"><PageHeading eyebrow="Reports" title="A clear briefing for the next decision." description="Summarise the latest audit for a business owner, product team or developer." /><Card className="empty-state"><span className="eyebrow">No report yet</span><h2>Run an audit to generate your first report.</h2><p>Reports summarise your own latest audit. Nothing is shown until one exists.</p><Link className="btn btn-primary" to="/app/audits/new">Run an audit</Link></Card></div>
+  return <div className="stack"><PageHeading eyebrow="Reports" title="A clear briefing for the next decision." description="Summarise the latest audit for a business owner, product team or developer." action={<Button variant="secondary" onClick={() => window.print()}>Print report</Button>} /><Card className="report-header"><div><span className="eyebrow">Ottimo audit report</span><h2>{audit.url}</h2><p>Generated {formatDate(audit.createdAt)} from your latest audit.</p></div>{audit.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.score} label="Overall health" />}</Card><div className="grid-3">{audit.scores.map(item => <Card key={item.category}><span className="muted">{categoryLabels[item.category]}</span><strong className="big-number">{item.score ?? "—"}</strong>{item.score === undefined ? <small>Not measured</small> : <Progress value={item.score} />}</Card>)}</div><Card><span className="eyebrow">Priority queue</span><h2>Three actions to take next</h2><div className="action-list">{audit.issues.filter(issue => issue.status !== 'resolved').sort((a, b) => b.priority - a.priority).slice(0, 3).map(issue => <Link className="action" to="/app/recommendations" key={issue.id}><span><strong>{issue.title}</strong><small>{issue.solution}</small></span><span>#{issue.priority} →</span></Link>)}</div></Card></div>
 }
 
 export function HistoryPage() {
-  const audits = currentAudits()
+  const { audits, loading, error } = useWorkspaceData()
+  if (loading) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><p className="muted">Loading your workspace…</p></Card></div>
+  if (error) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><p className="error" role="alert">{error}</p></Card></div>
+  if (!audits.length) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card className="empty-state"><span className="eyebrow">No history yet</span><h2>Your audit history will appear here.</h2><p>Each completed audit adds a point to the timeline, so progress can be compared over time.</p><Link className="btn btn-primary" to="/app/audits/new">Run your first audit</Link></Card></div>
   return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><div className="history-chart" aria-label="Audit score history">{audits.map((audit, index) => {
     const previous = index ? audits[index - 1] : undefined
     const delta = audit.score !== undefined && previous?.score !== undefined ? audit.score - previous.score : undefined
     return <div className="history-point" key={audit.id}><strong>{audit.score ?? '—'}</strong><span style={{ height: audit.score === undefined ? '20%' : `${Math.max(20, audit.score)}%` }} /><small>{formatDate(audit.createdAt)}</small><em>{delta === undefined ? (audit.score === undefined ? 'Not measured' : 'Baseline') : `${delta >= 0 ? '+' : ''}${delta}`}</em></div>
   })}</div></Card><Card><div className="section-head"><h2>Audit timeline</h2><span className="muted">{audits.length} audits</span></div><div className="audit-list">{audits.slice().reverse().map(audit => <Link className="audit-item" to={`/app/audits/${audit.id}`} key={audit.id}><span className="audit-score">{audit.score}</span><span><strong>{audit.url}</strong><small>{formatDate(audit.createdAt)} · {audit.issues.filter(issue => issue.status !== 'resolved').length} open issues</small></span><span>→</span></Link>)}</div></Card></div>
 }
-
-export function SettingsPage() { return <div className="narrow stack"><PageHeading eyebrow="Settings" title="Keep the demo aligned to your work." description="These controls stay in this browser. No account or external service is required." /><Card><h2>Workspace</h2><label>Workspace name<input defaultValue="Ottimo demo workspace" /></label><label>Default website<select defaultValue="example.com"><option>example.com</option><option>ottimo.test</option></select></label><p className="muted">Local audit data is stored in your browser and can be cleared through browser storage controls.</p><Button variant="secondary" onClick={() => window.alert('Demo settings are already saved locally.')}>Save settings</Button></Card></div> }
