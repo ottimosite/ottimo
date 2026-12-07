@@ -160,4 +160,29 @@ describe('auth-verify function', () => {
     expect(response.headers.get('set-cookie')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('reports a lifecycle failure distinctly from an invalid token', async () => {
+    // Regression test for the live failure where Supabase accepted the
+    // token but completing verification threw (the blob store could not be
+    // read or written), and the user only ever saw "invalid or expired".
+    // The token step and the lifecycle step must not share an error code.
+    stubEnv()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(verifyResponse())
+    const lifecycleError = new Error(
+      "Netlify Blobs has failed to perform a read using strong consistency because the environment has not been configured with a 'uncachedEdgeURL' property",
+    )
+    lifecycleError.name = 'BlobsConsistencyError'
+    vi.mocked(completeVerifiedLifecycle).mockRejectedValueOnce(lifecycleError)
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await handler(formPost('secret-hash', 'email'))
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/auth/error?code=lifecycle-error')
+    expect(response.headers.get('set-cookie')).toBeNull()
+    expect(consoleSpy).toHaveBeenCalledWith(
+      'auth-verify: completing verified lifecycle failed',
+      expect.stringContaining('BlobsConsistencyError'),
+    )
+  })
 })

@@ -4,12 +4,21 @@ import { DurableServerStorageAdapter } from './durable-storage'
 
 const STORE_NAME = 'ottimo-tenant-state'
 
+// Netlify Blobs must use eventual consistency here. Strong consistency
+// requires the runtime to provide an `uncachedEdgeURL`, which Netlify
+// Functions do not: @netlify/blobs throws `BlobsConsistencyError` on every
+// read and write of a strongly-consistent store in that environment, before
+// any network call. That made every lifecycle read/write fail, so completing
+// verification always failed even though the token itself was valid — and no
+// blob was ever persisted for the site. Eventual consistency is the default
+// and works in Functions; the dashboard reads that follow sign-in happen
+// after the redirect, by which time the write has propagated.
 export function createNetlifyBlobStore(context = process.env.CONTEXT): Store {
   if (context === 'production') {
-    return getStore({ name: STORE_NAME, consistency: 'strong' })
+    return getStore({ name: STORE_NAME, consistency: 'eventual' })
   }
 
-  return getDeployStore({ name: STORE_NAME, consistency: 'strong' })
+  return getDeployStore({ name: STORE_NAME, consistency: 'eventual' })
 }
 
 export class NetlifyBlobObjectStore implements DurableObjectStore {
