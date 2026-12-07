@@ -22,6 +22,7 @@ export interface SupabaseTenantRepositoryConfig {
 export interface WorkspaceRepository {
   findWorkspaceForUser(userId: string): Promise<WorkspaceRecord | undefined>
   findWebsite(workspaceId: string, websiteId: string): Promise<WebsiteRecord | undefined>
+  listWebsites(workspaceId: string): Promise<WebsiteRecord[]>
   createWorkspace(userId: string, name: string): Promise<WorkspaceRecord>
   createWebsite(workspaceId: string, userId: string, name: string, url: string): Promise<WebsiteRecord>
 }
@@ -44,6 +45,13 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
     const filter = workspaceIds.map(id => '"' + id.replaceAll('"', '""') + '"').join(',')
     return await this.request<WorkspaceRecord[]>(
       '/rest/v1/workspaces?select=id,name,created_by,created_at&id=in.(' + encodeURIComponent(filter) + ')',
+    )
+  }
+
+  async listWebsites(workspaceId: string): Promise<WebsiteRecord[]> {
+    return this.request<WebsiteRecord[]>(
+      '/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.' +
+      encodeURIComponent(workspaceId) + '&order=created_at.asc&limit=1',
     )
   }
 

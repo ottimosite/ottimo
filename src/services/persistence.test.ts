@@ -80,6 +80,23 @@ describe('tenant-safe persistence boundary', () => {
     expect(audits[0].websiteId).toBe('site-1')
   })
 
+  it('allows a verified account with no audit to list its workspace for onboarding', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    let lifecycle = initialLifecycle()
+    lifecycle = transitionLifecycle(lifecycle, 'start_onboarding')
+    lifecycle = transitionLifecycle(lifecycle, 'request_verification')
+    lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
+    await repository.saveLifecycle(principal, lifecycle)
+    await repository.saveWebsite(principal, {
+      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+    })
+
+    await expect(repository.listAuditsForListing(principal)).resolves.toEqual([])
+    expect(await repository.listWebsites(principal)).toHaveLength(1)
+    await expect(repository.listAudits(principal)).rejects.toThrow('AUDIT_NOT_RELEASED')
+  })
+
   it('rejects audits linked to a website outside the authenticated tenant', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)

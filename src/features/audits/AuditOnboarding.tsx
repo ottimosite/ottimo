@@ -62,11 +62,18 @@ export function AuditOnboarding() {
     navigate('/app/audits/new/run?' + query.toString())
   }
 
+  const isSavedWebsite = Boolean(resolvedWebsite)
+  const hasRequestedWebsite = Boolean(requestedUrl || requestedWebsiteId || requestedAuditId)
+  const websiteHeading = isSavedWebsite ? 'Check this website again.' : hasRequestedWebsite ? 'Review this website.' : 'Start with your website.'
+  const websiteCopy = isSavedWebsite || hasRequestedWebsite
+    ? 'Confirm the website and choose what you want to investigate.'
+    : 'Give Ottimo a public URL. You can run the full live audit or focus on one area currently measured.'
+
   return <div className="onboarding">
     <div className="onboarding-intro">
-      <span className="eyebrow">{resolvedWebsite ? 'Website audit' : 'New audit'} · 1 of 2</span>
-      <h1>{resolvedWebsite ? 'Check this website again.' : 'Start with your website.'}</h1>
-      <p>{resolvedWebsite ? 'Confirm the website and choose what you want to investigate.' : 'Give Ottimo a public URL. You can run the full live audit or focus on one area currently measured.'}</p>
+      <span className="eyebrow">{isSavedWebsite ? 'Website audit' : hasRequestedWebsite ? 'Audit setup' : 'New audit'} · 1 of 2</span>
+      <h1>{websiteHeading}</h1>
+      <p>{websiteCopy}</p>
       <div className="onboarding-progress" aria-label="Audit setup progress"><span className="active">1 <b>Website</b></span><i aria-hidden="true" /><span>2 <b>Focus</b></span></div>
     </div>
 
@@ -74,7 +81,7 @@ export function AuditOnboarding() {
       <div className="onboarding-section">
         <div className="onboarding-section-heading">
           <div><span className="eyebrow">Step 1</span><h2>Which website should we inspect?</h2></div>
-          {resolvedWebsite && <span className="optional-tag">Saved website</span>}
+          {isSavedWebsite ? <span className="optional-tag">Saved website</span> : hasRequestedWebsite ? <span className="optional-tag">Already in your workspace</span> : null}
         </div>
         <label htmlFor="website-url" className="sr-only">Website URL</label>
         <input id="website-url" autoFocus={!resolvedWebsite} inputMode="url" autoComplete="url" placeholder="https://example.com" value={url} onChange={event => { setUrl(event.target.value); setError('') }} onKeyDown={event => { if (event.key === 'Enter') startAudit() }} aria-invalid={Boolean(error)} aria-describedby={error ? 'url-error' : 'url-help'} />
@@ -103,7 +110,7 @@ export function AuditOnboarding() {
 
       <div className="onboarding-summary">
         <strong>{goals.includes('everything') ? 'Full live website audit' : goals.length + ' focus ' + (goals.length === 1 ? 'area' : 'areas')}</strong>
-        <span>{resolvedWebsite ? 'The result will be added to this website’s history.' : 'A website record will be created automatically when you run the audit.'}</span>
+        <span>{isSavedWebsite ? 'The result will be added to this website’s history.' : hasRequestedWebsite ? 'This website is already in your workspace.' : 'A website record will be created automatically when you run the audit.'}</span>
       </div>
       <div className="onboarding-reassurance" role="note"><strong>What happens next</strong><span>Ottimo validates the URL, discovers what it can access, analyses the available evidence and shows you the findings and recommended next actions.</span></div>
 

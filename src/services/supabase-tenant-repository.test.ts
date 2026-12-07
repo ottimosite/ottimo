@@ -89,6 +89,31 @@ describe('Supabase workspace repository', () => {
     fetchMock.mockRestore()
   })
 
+  it('lists the earliest website for a workspace', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify([{
+        id: 'website-1',
+        workspace_id: 'workspace-1',
+        name: 'Example',
+        url: 'https://example.com',
+        created_by: 'user-1',
+        created_at: '2026-09-20T00:00:00Z',
+      }]), { status: 200 }))
+
+    const repository = new SupabaseWorkspaceRepository({
+      url: 'https://example.supabase.co',
+      secretKey: 'server-secret',
+    })
+
+    await expect(repository.listWebsites('workspace-1')).resolves.toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.supabase.co/rest/v1/websites?select=id,workspace_id,name,url,created_by,created_at&workspace_id=eq.workspace-1&order=created_at.asc&limit=1',
+      expect.any(Object),
+    )
+
+    fetchMock.mockRestore()
+  })
+
   it('denies a website lookup outside the resolved workspace', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }))

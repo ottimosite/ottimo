@@ -116,7 +116,7 @@ function ActionPreview({ audit, actions }: { audit: Audit; actions: Optimization
   const active = actions.filter(action => action.lifecycleStatus === 'in_progress' || action.lifecycleStatus === 'verification').length
   const verified = audit.verifications?.filter(item => item.status === 'verified').length ?? 0
   return <Card className="audit-action-centre" id="audit-action-queue">
-    <div className="section-head"><div><span className="eyebrow">Act</span><h2>Your optimisation queue</h2></div><Link className="inline-action" to="/app/recommendations">Open full queue <span aria-hidden="true">→</span></Link></div>
+    <div className="section-head"><div><span className="eyebrow">Act</span><h2>Your optimisation queue</h2></div><span className="muted">This audit’s actions</span></div>
     <div className="audit-command-stats">
       <div><strong>{ready}</strong><span>Ready to act</span></div>
       <div><strong>{active}</strong><span>In progress</span></div>
@@ -214,12 +214,18 @@ export function AuditOverview() {
         </div>
         <div className="audit-actions">
           <AuditModeSwitch mode={mode} setMode={setMode} />
-          <Button onClick={() => navigate(`/app/audits/new?website=${encodeURIComponent(audit.websiteId)}`)}>Run again</Button>
+          <Button onClick={() => navigate(`/app/audits/new/run?audit=${encodeURIComponent(audit.id)}`)}>Run again</Button>
           <Button variant="secondary" onClick={() => downloadAuditReport(audit, website?.name)}>Export report</Button>
           <Button variant="ghost" onClick={() => window.print()}>Print</Button>
         </div>
       </div>
     </header>
+
+    {audit.partial && (audit.failedPages?.length ?? 0) > 0 && <Card className="partial-audit-banner">
+      <div className="section-head"><div><span className="eyebrow">Partial audit</span><h2>Some pages could not be measured.</h2></div><Badge tone="medium">{audit.failedPages?.length ?? 0} failed page{audit.failedPages?.length === 1 ? '' : 's'}</Badge></div>
+      <p>This report covers {audit.healthModel?.pages.length ?? 0} completed page{audit.healthModel?.pages.length === 1 ? '' : 's'}. Findings and scores reflect the pages that measured; failed pages are excluded from the result.</p>
+      <ul className="partial-audit-pages">{audit.failedPages?.map((page, index) => <li key={`${page.url}-${index}`}><code>{page.url}</code><span>{page.message}</span></li>)}</ul>
+    </Card>}
 
     <AuditCommandCentre2 audit={audit} openIssues={openIssues} actions={actions} />
     <AIDecisionPanel audit={audit} />
@@ -234,7 +240,7 @@ export function AuditOverview() {
     <EvidenceExplorer audit={audit} />
     <section id="audit-decision" className="audit-primary-decision">
       <div><span className="eyebrow">Next decision</span><h2>{openIssues.length ? 'Turn the highest-impact finding into action.' : 'Review the evidence and verify what is already resolved.'}</h2><p>{openIssues.length ? 'The audit has unresolved findings. Use the decision queue to work through priority, effort and dependencies without losing the evidence behind each action.' : 'No unresolved findings are recorded. Review comparison and verification evidence to understand what changed.'}</p></div>
-      <Link className="btn btn-primary primary-action" to={openIssues.length ? "/app/recommendations" : "#audit-changes"}>{openIssues.length ? 'Open decision queue →' : 'Review changes →'}</Link>
+      <Link className="btn btn-primary primary-action" to={openIssues.length ? "#audit-action-queue" : "#audit-changes"}>{openIssues.length ? 'Review the action queue ↓' : 'Review changes →'}</Link>
     </section>
     <Card className="standards-card audit-standards">
       <div><span className="eyebrow">Audit basis</span><h2>Standards applied</h2><p>These are the lenses used to interpret this audit.</p></div>

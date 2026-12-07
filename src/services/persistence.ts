@@ -28,6 +28,7 @@ export interface AuditJob {
 export interface PersistentRepository {
   listWebsites(principal: TenantPrincipal): Promise<Website[]>
   listAudits(principal: TenantPrincipal): Promise<Audit[]>
+  listAuditsForListing(principal: TenantPrincipal): Promise<Audit[]>
   getAudit(principal: TenantPrincipal, auditId: string): Promise<Audit | undefined>
   listAuditsForWebsite(principal: TenantPrincipal, websiteId: string): Promise<Audit[]>
   getAuditJob(principal: TenantPrincipal, jobId: string): Promise<AuditJob | undefined>
@@ -74,6 +75,20 @@ export class TenantRepository implements PersistentRepository {
     const lifecycle = await this.getLifecycle(principal)
     if (!lifecycle) return []
     assertAuditReleased(lifecycle)
+    return this.readAudits(principal)
+  }
+
+  /**
+   * Listing endpoints need the workspace as soon as a verified account exists,
+   * even before the first audit is released. Returning an empty list is safer
+   * than throwing AUDIT_NOT_RELEASED here because the caller still needs the
+   * website list to start that first audit. Direct reads remain gated in
+   * getAudit/listAudits.
+   */
+  async listAuditsForListing(principal: TenantPrincipal): Promise<Audit[]> {
+    requirePrincipal(principal)
+    const lifecycle = await this.getLifecycle(principal)
+    if (!lifecycle || lifecycle.account !== 'verified' || lifecycle.audit !== 'audit_ready') return []
     return this.readAudits(principal)
   }
 

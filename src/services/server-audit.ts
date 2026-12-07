@@ -120,6 +120,12 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   }
 
   const aggregated = aggregateFindings(successfulPages)
+  const failedPageRecords = failedPages.map(page => ({
+    url: page.url,
+    code: page.report.error?.code ?? 'audit_failed',
+    message: page.report.error?.message ?? 'The page audit could not be completed.',
+  }))
+  const partial = failedPageRecords.length > 0
   const issues: AuditIssue[] = aggregated.map(({ finding, fingerprint, affectedPages, affectedResources, occurrenceCount, evidenceIds }) => ({
       id: `${finding.id}-${encodeURIComponent(fingerprint)}`,
       category: finding.category,
@@ -159,12 +165,13 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   const health = calculateHealth(successfulPages.map(page => page.report))
   const first = successfulPages[0].report
   const firstPage = first.page
-  const firstScores = categories.map(category => {
-    const measurements = successfulPages
-      .map(page => page.report.measurements.find(item => item.category === category && item.metric.endsWith('.score')))
-      .filter(Boolean)
-    const measured = measurements.find(item => typeof item?.value === 'number')
-    return { category, score: measured?.value, measurement: measured ? 'measured' as const : 'unavailable' as const }
+  const scores = categories.map(category => {
+    const item = health.categoryScores.find(candidate => candidate.category === category)
+    return {
+      category,
+      score: item?.score,
+      measurement: item?.score === undefined ? 'unavailable' as const : 'measured' as const,
+    }
   })
 
   const siteIntelligence = buildSiteIntelligence({ pages: successfulPages.map(({ report }) => ({ url: report.page!.finalUrl, performance: statsForPage(report)?.performance, searchVisibility: report.page!.searchVisibility, technology: report.page!.technology, socialPresence: report.page!.socialPresence })) })
@@ -186,7 +193,10 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
 
   return {
     score: health.score,
-    scores: firstScores,
+    health,
+    partial,
+    failedPages: failedPageRecords,
+    scores,
     issues,
     actions,
     healthModel,

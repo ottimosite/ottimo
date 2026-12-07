@@ -60,6 +60,7 @@ export function NewAudit() {
   const location = useLocation()
   const search = new URLSearchParams(location.search)
   const requestedWebsiteId = search.get('website') ?? ''
+  const requestedAuditId = search.get('audit') ?? ''
   const requestedUrl = normaliseUrl(search.get('url') ?? '')
   const categories = search.get('categories')?.split(',').filter(Boolean) ?? []
   const [url, setUrl] = useState(requestedUrl)
@@ -81,10 +82,12 @@ export function NewAudit() {
     const run = async () => {
       try {
         const provider = new ServerAuditProvider()
-        const { websites } = await provider.listAudits()
+        const { audits, websites } = await provider.listAudits()
+        const matchedAudit = requestedAuditId ? audits.find(item => item.id === requestedAuditId) : undefined
+        const targetUrl = requestedAuditId && !requestedUrl ? matchedAudit?.url ?? '' : requestedUrl
         const website = requestedWebsiteId
           ? websites.find(item => item.id === requestedWebsiteId)
-          : websites.find(item => normaliseUrl(item.url) === requestedUrl)
+          : websites.find(item => normaliseUrl(item.url) === normaliseUrl(targetUrl))
 
         if (!website) throw new Error('The requested website is not part of your workspace.')
         if (!cancelled) {
@@ -121,7 +124,7 @@ export function NewAudit() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [categories, navigate, requestedUrl, requestedWebsiteId])
+  }, [categories, navigate, requestedAuditId, requestedUrl, requestedWebsiteId])
 
   return <div className="audit-loading">
     <div className="audit-loading-copy">

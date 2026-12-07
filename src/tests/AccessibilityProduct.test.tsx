@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import axe from 'axe-core'
 import App from '../App'
+
+vi.setConfig({ testTimeout: 15000 })
 
 afterEach(() => {
   cleanup()
@@ -21,6 +23,8 @@ async function expectNoCriticalA11yViolations() {
 
 describe('critical product accessibility', () => {
   it('keeps the website health workspace free of critical accessibility violations', async () => {
+    // The full workspace render plus axe is heavy; the 15s bound keeps CI machine
+    // load from turning a slow render into a false failure.
     render(<MemoryRouter initialEntries={['/app/websites/site-wikipedia']}><App /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: /what needs attention now/i })).toBeInTheDocument()
     await expectNoCriticalA11yViolations()

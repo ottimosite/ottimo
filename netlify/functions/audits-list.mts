@@ -26,7 +26,7 @@ export default async (request: Request) => {
 
     const repository = new TenantRepository(createNetlifyStorageAdapter())
     const [audits, websites] = await Promise.all([
-      repository.listAudits(session),
+      repository.listAuditsForListing(session),
       repository.listWebsites(session),
     ])
     return json(200, { audits, websites })

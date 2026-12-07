@@ -294,6 +294,8 @@ export interface Audit {
   url: string
   createdAt: string
   score?: number
+  partial?: boolean
+  failedPages?: Array<{ url: string; code: string; message: string }>
   durationMs: number
   scores: AuditScore[]
   issues: AuditIssue[]
@@ -378,6 +380,8 @@ export interface User {
 export interface AuditResult {
   health?: AuditHealthSummary
   score?: number
+  partial?: boolean
+  failedPages?: Array<{ url: string; code: string; message: string }>
   scores: AuditScore[]
   issues: AuditIssue[]
   actions?: OptimizationAction[]

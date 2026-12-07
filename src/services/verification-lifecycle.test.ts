@@ -22,7 +22,8 @@ const workspaceRepository: WorkspaceRepository = {
     return { id: 'workspace-1', name: 'Ottimo', createdBy: 'user-1', createdAt: '2026-09-25T20:00:00Z' }
   },
   async findWebsite() { return undefined },
-  async createWorkspace() { throw new Error('not used') },
+    async listWebsites() { return [] },
+    async createWorkspace() { throw new Error('not used') },
   async createWebsite() { throw new Error('not used') },
 }
 

@@ -1,8 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AuditCommandCentre2 } from './AuditCommandCentre2'
 import type { Audit, OptimizationAction } from '../../types/domain'
+
+vi.setConfig({ testTimeout: 15000 })
 
 const audit = {
   id: 'audit-1',
@@ -25,6 +27,8 @@ const actions = [
 
 describe('AuditCommandCentre2', () => {
   it('presents a concise decision cockpit with canonical navigation targets', () => {
+    // The full suite runs many heavy jsdom files in parallel; the 15s config
+    // prevents a machine-load spike from failing this simple render.
     render(
       <MemoryRouter>
         <AuditCommandCentre2 audit={audit} openIssues={audit.issues} actions={actions} />

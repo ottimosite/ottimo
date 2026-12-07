@@ -164,12 +164,21 @@ test.describe('public landing page', () => {
 
 test.describe('onboarding and audit workspace', () => {
   test('opens onboarding and preserves the audit entry point', async ({ page }) => {
-    const errors = await assertNoPageErrors(page)
-    await page.goto('/app/audits/new')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/website/i)
-    await expect(page.getByRole('button', { name: /continue to audit/i })).toBeVisible()
-    errors.assertClean()
-  })
+      const errors = await assertNoPageErrors(page)
+      await page.goto('/app/audits/new')
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(/website/i)
+      await expect(page.getByRole('button', { name: /continue to audit/i })).toBeVisible()
+      errors.assertClean()
+    })
+
+    test('previews a website supplied by the onboarding link', async ({ page }) => {
+      const errors = await assertNoPageErrors(page)
+      await page.goto('/app/audits/new?url=example.com')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review this website.')
+      await expect(page.getByLabel('Website URL')).toHaveValue('https://example.com')
+      await expect(page.getByText('This website is already in your workspace.')).toBeVisible()
+      errors.assertClean()
+    })
 
   test('renders the deterministic audit list without runtime errors', async ({ page }) => {
     const errors = await assertNoPageErrors(page)

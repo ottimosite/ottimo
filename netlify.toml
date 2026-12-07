@@ -12,6 +12,18 @@
   to = "/index.html"
   status = 200
 
+# Client routes need explicit rewrites; the SPA fallback is intentionally scoped
+# so generated public HTML remains directly crawlable.
+[[redirects]]
+  from = "/start"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/auth/error"
+  to = "/index.html"
+  status = 200
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
