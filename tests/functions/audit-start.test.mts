@@ -55,6 +55,40 @@ function seedVerifiedLifecycle() {
   })
 }
 
+function seedQueuedLifecycle(updatedAt: string) {
+  let lifecycle = initialLifecycle('2026-09-25T20:00:00Z')
+  lifecycle = transitionLifecycle(lifecycle, 'start_onboarding')
+  lifecycle = transitionLifecycle(lifecycle, 'request_verification')
+  lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
+  lifecycle = transitionLifecycle(lifecycle, 'queue_audit', updatedAt)
+  storageValues.set(tenantKey(principal, 'lifecycle'), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: 'workspace-1',
+    updatedAt,
+    data: lifecycle,
+  })
+}
+
+function seedJob(job: { id: string; websiteId: string; state: 'audit_queued' | 'audit_running'; createdAt: string; updatedAt: string }) {
+  storageValues.set(tenantKey(principal, 'audit-jobs', job.id), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: 'workspace-1',
+    updatedAt: job.updatedAt,
+    data: job,
+  })
+  storageValues.set(tenantKey(principal, 'audit-jobs', `latest/${job.websiteId}`), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: 'workspace-1',
+    updatedAt: job.updatedAt,
+    data: job.id,
+  })
+}
+
+function readJob(jobId: string) {
+  const envelope = storageValues.get(tenantKey(principal, 'audit-jobs', jobId)) as PersistedEnvelope<{ state: string; error?: { code: string } }> | undefined
+  return envelope?.data
+}
+
 function websiteRecord() {
   return {
     id: 'website-1',
@@ -202,6 +236,58 @@ describe('audit-start function', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'INVALID_WEBSITE' } })
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining('/rest/v1/websites'),
+      expect.any(Object),
+    )
+  })
+
+  it('returns the existing job when the same audit is submitted again', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase()
+    const now = new Date().toISOString()
+    seedQueuedLifecycle(now)
+    seedJob({ id: 'job-existing', websiteId: 'website-1', state: 'audit_queued', createdAt: now, updatedAt: now })
+
+    const response = await handler(signedRequest({ websiteId: 'website-1' }))
+    expect(response.status).toBe(202)
+    expect(await response.json()).toMatchObject({ jobId: 'job-existing', state: 'audit_queued', websiteId: 'website-1' })
+    // No duplicate queue and no second worker invocation.
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/.netlify/functions/audit-site-background'),
+      expect.any(Object),
+    )
+    expect(readJob('job-existing')).toMatchObject({ state: 'audit_queued' })
+  })
+
+  it('recovers a stale queued job and queues a fresh audit', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase()
+    seedQueuedLifecycle('2026-09-25T20:01:00Z')
+    seedJob({ id: 'job-stale', websiteId: 'website-1', state: 'audit_queued', createdAt: '2026-09-25T20:01:00Z', updatedAt: '2026-09-25T20:01:00Z' })
+
+    const response = await handler(signedRequest({ websiteId: 'website-1' }))
+    expect(response.status).toBe(202)
+    const payload = await response.json() as { jobId: string; state: string }
+    expect(payload.state).toBe('audit_queued')
+    expect(payload.jobId).not.toBe('job-stale')
+    expect(readJob('job-stale')).toMatchObject({ state: 'audit_failed_retryable', error: { code: 'AUDIT_STALE_JOB' } })
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/.netlify/functions/audit-site-background'),
+      expect.any(Object),
+    )
+  })
+
+  it('refuses a different website while a recent audit is still in flight', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase()
+    // Lifecycle queued recently, but no latest-job pointer for website-1:
+    // the active audit belongs to another website (or predates the pointer).
+    seedQueuedLifecycle(new Date().toISOString())
+
+    const response = await handler(signedRequest({ websiteId: 'website-1' }))
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ error: { code: 'AUDIT_ALREADY_RUNNING' } })
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/.netlify/functions/audit-site-background'),
       expect.any(Object),
     )
   })

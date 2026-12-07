@@ -1,7 +1,7 @@
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
-import { queueAuditJob, normaliseAuditCategories, createAuditRepository } from '../../src/services/audit-jobs'
+import { queueAuditJob, normaliseAuditCategories, createAuditRepository, findActiveAuditJob, isStaleAuditJob, recoverStaleAuditJob, STALE_AUDIT_JOB_MS } from '../../src/services/audit-jobs'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { canonicaliseUrl } from '../../src/lib/validation'
 
@@ -58,7 +58,42 @@ export default async (request: Request) => {
     }
 
     const repository = createAuditRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
-    const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories))
+    const now = new Date()
+    const nowIso = now.toISOString()
+
+    // Idempotency: a resubmitted audit — for example when the run page
+    // remounts — must not queue a duplicate. A fresh active job for this
+    // website is returned as-is; a stale one is recovered first so a
+    // fresh audit can be queued (queueAuditJob uses retry_audit from the
+    // failed state the recovery leaves behind).
+    const activeJob = await findActiveAuditJob(repository, session, website.id)
+    if (activeJob) {
+      if (isStaleAuditJob(activeJob, now)) {
+        console.log(`[audit-start] recovering stale audit job ${activeJob.id} for website ${website.id}`)
+        await recoverStaleAuditJob(repository, session, activeJob, nowIso)
+      } else {
+        console.log(`[audit-start] reusing active audit job ${activeJob.id} for website ${website.id}`)
+        return json(202, { jobId: activeJob.id, state: activeJob.state, websiteId: website.id })
+      }
+    } else {
+      // No latest-job pointer for this website. The tenant lifecycle may
+      // still be stuck queued/running from a job queued before the pointer
+      // existed (or for another website): recover it by age so a fresh
+      // audit is not blocked behind a dead job forever, and refuse only
+      // while a genuinely recent audit is still in flight.
+      const lifecycle = await repository.getLifecycle(session)
+      if (lifecycle && (lifecycle.audit === 'audit_queued' || lifecycle.audit === 'audit_running')) {
+        if (now.getTime() - new Date(lifecycle.updatedAt).getTime() > STALE_AUDIT_JOB_MS) {
+          console.log(`[audit-start] recovering stale audit lifecycle for tenant ${session.tenantId}`)
+          await repository.saveLifecycle(session, transitionLifecycle(lifecycle, 'fail_audit_retryable', nowIso))
+        } else {
+          return json(409, { error: { code: 'AUDIT_ALREADY_RUNNING', message: 'An audit is already running for this workspace.' } })
+        }
+      }
+    }
+
+    const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories), nowIso)
+    console.log(`[audit-start] queued audit job ${job.id} for website ${website.id}`)
 
     const origin = process.env.URL ?? new URL(request.url).origin
     const invocation = await fetch(origin.replace(/\/+$/, '') + '/.netlify/functions/audit-site-background', {
@@ -75,8 +110,10 @@ export default async (request: Request) => {
         categories: normaliseAuditCategories(input.categories),
       }),
     })
+    console.log(`[audit-start] worker invocation for job ${job.id} returned HTTP ${invocation.status}`)
 
     if (!invocation.ok) {
+      console.error(`[audit-start] worker invocation failed for job ${job.id}: HTTP ${invocation.status}`)
       const failedAt = new Date().toISOString()
       const failed = { ...job, state: 'audit_failed_retryable' as const, updatedAt: failedAt, error: { code: 'AUDIT_WORKER_UNAVAILABLE', message: 'The audit worker could not be started.', retryable: true } }
       await repository.saveAuditJob(session, failed)
@@ -93,6 +130,7 @@ export default async (request: Request) => {
       websiteId: website.id,
     })
   } catch (error) {
+    console.error('[audit-start] failed to queue audit', error)
     const message = error instanceof Error ? error.message : 'The audit could not be queued.'
     const status = message === 'AUTHENTICATION_REQUIRED' ? 401
       : message.startsWith('LIFECYCLE_') ? 409

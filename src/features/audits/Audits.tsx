@@ -56,13 +56,28 @@ export function AuditList() {
   </div>
 }
 
+/**
+ * How long the run page polls audit-status before surfacing a stalled
+ * job instead of spinning forever. A healthy audit finishes in well
+ * under 10 minutes even with a cold start; the same bound is the
+ * server-side stale-job threshold, so by the time the client times out
+ * the job has been marked failed and the next submit queues a fresh one.
+ */
+export const AUDIT_POLL_TIMEOUT_MS = 10 * 60 * 1000
+
 export function NewAudit() {
   const location = useLocation()
   const search = new URLSearchParams(location.search)
   const requestedWebsiteId = search.get('website') ?? ''
   const requestedAuditId = search.get('audit') ?? ''
   const requestedUrl = normaliseUrl(search.get('url') ?? '')
-  const categories = search.get('categories')?.split(',').filter(Boolean) ?? []
+  // Memoised on the raw query string: rebuilding this array on every
+  // render changed the effect dependency below, so the effect's cleanup
+  // cancelled the run (and its status poll) as soon as setStatus
+  // re-rendered — the page then sat on "Queued" forever with no polling
+  // and no error, which is exactly the 21:05 retest symptom.
+  const categoriesParam = search.get('categories') ?? ''
+  const categories = useMemo(() => categoriesParam.split(',').filter(Boolean), [categoriesParam])
   const [url, setUrl] = useState(requestedUrl)
   const [status, setStatus] = useState<'loading' | 'queued' | 'running' | 'complete' | 'error'>('loading')
   const [error, setError] = useState('')
@@ -105,10 +120,14 @@ export function NewAudit() {
         const job = website
           ? await provider.startAudit(website.id, categories)
           : await provider.startAuditForUrl(targetUrl, categories)
+        const pollStartedAt = Date.now()
         let current = await provider.getAuditStatus(job.jobId)
         while (!cancelled && current.state !== 'audit_ready' && current.state !== 'audit_failed_retryable') {
           setStatus(current.state === 'audit_running' ? 'running' : 'queued')
           await wait(2000)
+          if (Date.now() - pollStartedAt > AUDIT_POLL_TIMEOUT_MS) {
+            throw new Error('The audit is taking longer than expected. It may still be running — try again in a few minutes; your website is already saved.')
+          }
           current = await provider.getAuditStatus(job.jobId)
         }
 

@@ -12,7 +12,7 @@ interface AuthContextValue {
   session: ClientAuthSession
   loading: boolean
   error?: string
-  refresh: () => Promise<void>
+  refresh: (options?: { background?: boolean }) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -52,23 +52,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(authRequired)
   const [error, setError] = useState<string>()
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    setError(undefined)
+  /**
+   * Re-checks the session. Only the initial load (and an explicit retry)
+   * gates rendering on `loading`: the 60 s background revalidation must
+   * not flip the flag, or the whole workspace unmounts and the
+   * "Checking your session…" screen flashes every minute. A background
+   * failure also keeps the current session — a transient network blip
+   * must not sign the user out — while a returned unauthenticated
+   * session (for example an expired cookie) still applies.
+   */
+  const refresh = useCallback(async (options?: { background?: boolean }) => {
+    const background = options?.background ?? false
+    if (!background) {
+      setLoading(true)
+      setError(undefined)
+    }
     try {
       setSession(await readSession())
     } catch {
-      setSession({ authenticated: false })
-      setError('We could not confirm your session. Please try again.')
+      if (!background) {
+        setSession({ authenticated: false })
+        setError('We could not confirm your session. Please try again.')
+      }
     } finally {
-      setLoading(false)
+      if (!background) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     if (!authRequired) return
     void refresh()
-    const timer = window.setInterval(() => void refresh(), 60_000)
+    const timer = window.setInterval(() => void refresh({ background: true }), 60_000)
     return () => window.clearInterval(timer)
   }, [refresh])
 

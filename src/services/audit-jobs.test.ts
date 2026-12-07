@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { initialLifecycle, transitionLifecycle } from './account-lifecycle'
-import { queueAuditJob, normaliseAuditCategories, auditJobError } from './audit-jobs'
+import { queueAuditJob, normaliseAuditCategories, auditJobError, findActiveAuditJob, recoverStaleAuditJob, isStaleAuditJob, STALE_AUDIT_JOB_MS } from './audit-jobs'
 import type { ServerStorageAdapter } from './persistence'
 import { TenantRepository, tenantKey, STORAGE_SCHEMA_VERSION } from './persistence'
+
+const principal = { userId: 'user-1', tenantId: 'tenant-1' }
+
+async function seedVerifiedLifecycle(repository: TenantRepository): Promise<void> {
+  let lifecycle = initialLifecycle('2026-09-25T20:00:00Z')
+  lifecycle = transitionLifecycle(lifecycle, 'start_onboarding')
+  lifecycle = transitionLifecycle(lifecycle, 'request_verification')
+  lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
+  await repository.saveLifecycle(principal, lifecycle)
+}
 
 function adapter(): ServerStorageAdapter & { values: Map<string, unknown> } {
   const values = new Map<string, unknown>()
@@ -42,5 +52,58 @@ describe('audit jobs', () => {
       updatedAt: '2026-09-25T20:02:00Z',
       error: { code: 'AUDIT_EXECUTION_FAILED', message: 'crawl failed', retryable: true },
     })
+  })
+
+  it('records the latest job per website so a resubmit can find the active job', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+
+    const result = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    expect(await repository.getLatestAuditJobId(principal, 'site-1')).toBe(result.job.id)
+    expect(await findActiveAuditJob(repository, principal, 'site-1')).toMatchObject({ id: result.job.id, state: 'audit_queued' })
+    expect(await findActiveAuditJob(repository, principal, 'site-2')).toBeUndefined()
+  })
+
+  it('queues a fresh audit from a failed lifecycle via the retry transition', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+
+    const first = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    await recoverStaleAuditJob(repository, principal, first.job, '2026-09-25T20:12:00Z')
+
+    const second = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:12:01Z')
+    expect(second.job.id).not.toBe(first.job.id)
+    expect(second.job.state).toBe('audit_queued')
+    expect(second.lifecycle.audit).toBe('audit_queued')
+    expect(await findActiveAuditJob(repository, principal, 'site-1')).toMatchObject({ id: second.job.id })
+  })
+
+  it('treats a job as stale only after the threshold, and recovers it as failed', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+
+    const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    expect(isStaleAuditJob(job, new Date('2026-09-25T20:10:59Z'))).toBe(false)
+    expect(isStaleAuditJob(job, new Date('2026-09-25T20:11:01Z'))).toBe(true)
+    expect(STALE_AUDIT_JOB_MS).toBe(10 * 60 * 1000)
+
+    const recovered = await recoverStaleAuditJob(repository, principal, job, '2026-09-25T20:12:00Z')
+    expect(recovered.audit).toBe('audit_failed_retryable')
+    const stored = await repository.getAuditJob(principal, job.id)
+    expect(stored).toMatchObject({ state: 'audit_failed_retryable', error: { code: 'AUDIT_STALE_JOB', retryable: true } })
+    expect(await findActiveAuditJob(repository, principal, 'site-1')).toBeUndefined()
+  })
+
+  it('does not treat a finished job as active', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+
+    const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    await repository.saveAuditJob(principal, { ...job, state: 'audit_ready', updatedAt: '2026-09-25T20:02:00Z', auditId: job.id })
+    expect(await findActiveAuditJob(repository, principal, 'site-1')).toBeUndefined()
   })
 })
