@@ -112,6 +112,41 @@ describe('Supabase email authentication flow', () => {
     fetchMock.mockRestore()
   })
 
+  it('exchanges a signup token hash with type signup', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        access_token: 'access-token',
+        expires_in: 3600,
+        user: {
+          id: 'user-1',
+          email_confirmed_at: '2026-09-24T22:00:00Z',
+        },
+      }), { status: 200 }),
+    )
+
+    await expect(
+      verifyEmailToken(
+        { url: 'https://example.supabase.co/', publishableKey: 'public-key' },
+        'token-hash',
+        'signup',
+      ),
+    ).resolves.toEqual({
+      accessToken: 'access-token',
+      expiresIn: 3600,
+      userId: 'user-1',
+      emailConfirmedAt: '2026-09-24T22:00:00Z',
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.supabase.co/auth/v1/verify',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ token_hash: 'token-hash', type: 'signup' }),
+      }),
+    )
+    fetchMock.mockRestore()
+  })
+
   it('rejects invalid, expired, replayed or incomplete provider verification', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('invalid', { status: 400 }))
 

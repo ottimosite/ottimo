@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { PublicLayout, AppLayout } from './components/Layout'
 import { Home, InfoPage, PublicAuditExample } from './pages/PublicPages'
-import { AuthErrorPage, OnboardingPage } from './pages/OnboardingPages'
+import { AuthConfirmPage, AuthErrorPage, OnboardingPage } from './pages/OnboardingPages'
 import { SignInPage } from './pages/SignInPage'
 import { Dashboard } from './features/dashboard/Dashboard'
 import { Websites } from './features/websites/Websites'
@@ -25,6 +25,7 @@ export default function App() {
 			<Route path="/start" element={<OnboardingPage />} />
 			<Route path="/signin" element={<SignInPage />} />
 			<Route path="/auth/error" element={<AuthErrorPage />} />
+			<Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
 			{/* Legacy public routes stay recoverable without remaining part of the active IA. */}
 			<Route path="/performance" element={<Navigate to="/services" replace />} />
