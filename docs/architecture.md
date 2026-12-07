@@ -25,9 +25,9 @@ Audit request → validation → discovery → page inventory → collection →
 
 ## Current implementation boundary
 
-The existing app already provides React 19 + TypeScript + Vite, React Router, typed domain models, local storage repositories, an AuditProvider abstraction, a browser-fetch prototype, a deterministic local provider, and an audit results UI.
+The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard and websites pages still render local demo data from browser storage; server-backed website listing is in progress.
 
-The next stages replace the prototype implementation incrementally rather than discarding the working product shell.
+The next stages replace the remaining local/demo surface incrementally rather than discarding the working product shell.
 
 ## Provider boundary
 

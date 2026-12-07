@@ -1,6 +1,37 @@
 # Ottimo
 
-Ottimo is a performance-first React SaaS-style demo platform for web performance, technical SEO, accessibility, usability and AI-readiness.
+Ottimo is a performance-first React SaaS platform for web performance, technical SEO, accessibility, usability and AI-readiness. It audits a website, explains what to fix first, and verifies the improvement on re-audit.
+
+- **Live site:** <https://ottimo-site.netlify.app>
+- **Hosting:** Netlify (static site + serverless functions)
+- **Identity and data:** Supabase project `ottimo` (EU West, `eu-west-1`) — Supabase Auth plus PostgreSQL
+
+`https://ottimo.site` is not attached to the deployment and does not resolve; the live site is the Netlify URL above.
+
+## Accounts and sign-in
+
+Ottimo uses passwordless email sign-in through Supabase Auth. There are no passwords.
+
+- **New account — `/start`:** enter a website name/URL and an email address. The server creates the account and workspace, associates the website, and sends a verification email.
+- **Returning user — `/signin`:** enter the account email. A magic-link email is sent.
+- **Confirmation — `/auth/confirm`:** the emailed link points at `/.netlify/functions/auth-verify?token_hash=…&type=signup|magiclink`. A GET only redirects to `/auth/confirm` without verifying anything; only pressing **Sign me in** POSTs the token, the server verifies it, completes the account lifecycle, sets the HttpOnly `ottimo_auth` session cookie and lands on `/app/dashboard`. The token is spent only by that explicit submit, so a link preview, prefetcher or scanner cannot consume it first. Stale or already-used links land on `/auth/error` with a one-tap resend.
+- **Legacy links:** the implicit-flow hash callback (`#access_token=…`) remains as a fallback for links that still carry a URL fragment.
+
+Email delivery uses custom SMTP configured in the Supabase dashboard. The Confirm-signup and Magic-link templates send their `TokenHash` to the Ottimo verification endpoint (see the auth boundary below), never a provider session in a URL fragment.
+
+Sessions are provider-managed Supabase sessions verified server-side. The browser never stores session secrets or server credentials.
+
+## Websites and audits
+
+Websites belong to exactly one workspace. Any workspace owner can add websites and audit any URL in their own workspace — no platform role is needed for that. The `admin` role only gates the admin console at `/app/admin` (see [docs/admin-access.md](docs/admin-access.md)).
+
+- **Add a website — `/app/websites`:** name and URL. The website is stored in the workspace's `websites` table in Supabase and is then auditable.
+- **Run an audit — `/app/audits/new`:** pick a website (or enter a URL). A website record is created automatically when you run the audit, as the page promises.
+- **Audit flow:** the app posts a `websiteId` to `/.netlify/functions/audit-start`, which verifies the session, checks the website belongs to the caller's workspace, queues a durable audit job and returns HTTP 202 with a job ID. It then invokes the background worker `audit-site-background`, which re-resolves the website, runs the Chromium audit engine and stores the report. The browser follows job state via `audit-status` instead of waiting on one synchronous request.
+- **Live audit scope:** performance, search/SEO, accessibility and technical quality. Usability and AI readiness are product direction; the live engine does not measure them yet and their absence is never turned into a score.
+- **Results:** `audits-list` and `audit-get` expose only released, tenant-owned audit data.
+
+The audit engine is documented in [docs/audit-engine.md](docs/audit-engine.md). It never manufactures measurements: unavailable evidence stays unavailable.
 
 ## Run locally
 
@@ -44,6 +75,19 @@ npm run dev:functions
 
 For normal development, prefer `npm run dev`.
 
+### Environment variables
+
+The local demo needs no environment variables. The server functions need the Supabase variables below; copy `.env.example` and fill in placeholders — never commit real values.
+
+| Variable | Purpose |
+|---|---|
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key used for Auth API calls |
+| `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key). The functions send it as the PostgREST key; the anon key is rejected with `Invalid API key` |
+| `OTTIMO_AUDIT_WORKER_SECRET` | Shared secret between `audit-start` and `audit-site-background`. Audits return 503 `AUDIT_SERVICE_NOT_CONFIGURED` without it |
+
+In Netlify these are set in Site settings → Environment variables (Production, Deploy Previews and Branch deploys). Changing one requires a redeploy to take effect.
+
 ## Local Supabase development
 
 Ottimo has a version-controlled Supabase database workflow for local schema development and testing.
@@ -60,7 +104,7 @@ npx supabase test db
 
 Local Supabase runs independently from the hosted project and is disposable. Docker Desktop or another Docker-compatible runtime is required.
 
-The canonical database changes live in `supabase/migrations/`. Database contracts live in `supabase/tests/`.
+The canonical database changes live in `supabase/migrations/`. Database contracts live in `supabase/tests/` (pgTAP).
 
 For database work, use:
 
@@ -91,16 +135,13 @@ npm run lint
 
 ## Architecture
 
-- React + TypeScript + Vite
-- React Router for public/app routes
+- React + TypeScript + Vite, React Router for public/app routes
 - Lightweight CSS design system
 - Typed domain models in `src/types`
-- Replaceable audit boundary: `AuditProvider`
-- Deterministic local `MockAuditProvider`
+- Replaceable audit boundary: `AuditProvider`; deterministic local `MockAuditProvider`
 - Server-side authenticated tenant repository
-- Provider-independent durable storage contract
-- Vitest + Testing Library
-- Playwright + axe-core
+- Durable tenant state in Supabase (see below), not Netlify Blobs
+- Vitest + Testing Library; Playwright + axe-core
 
 ## Project structure
 
@@ -115,11 +156,13 @@ src/
   styles/           global responsive design system
   types/            domain models
   tests/             unit/component tests
-tests/
-  e2e/              rendered browser journeys
+netlify/
+  functions/        serverless functions (auth, onboarding, audits, admin)
 supabase/
   migrations/       canonical database schema changes
   tests/             pgTAP database contracts
+tests/
+  e2e/              rendered browser journeys
 ```
 
 ## Demo behaviour
@@ -136,7 +179,17 @@ To refresh it, capture the public portal again, record the new capture date and 
 
 ## Production persistence
 
-The server-side persistence path uses provider-independent repository boundaries and Netlify Blobs for the current production durable-storage adapter.
+Durable tenant state lives in Supabase, in the `public.tenant_state` table (`supabase/migrations/20261207190000_tenant_state.sql`) — one row per storage key (lifecycle, audits, audit jobs), written by the Netlify functions with the service-role key. Netlify Blobs was removed in PR #330 and is no longer used anywhere in the application.
+
+The relational tables are the source of truth for identity and ownership:
+
+- `workspaces`, `workspace_members` — a user belongs to a workspace through membership; the earliest-created workspace is the tenant a sign-in resolves to
+- `websites` — one website belongs to exactly one workspace
+- `audits`, `audit_findings`, `optimization_actions`, `reports`
+- `account_roles` — `admin` or `client`; see [docs/admin-access.md](docs/admin-access.md)
+- `profiles` — application profile per Auth user
+
+`service_role` bypasses row-level security, but PostgreSQL still requires table-level grants: without them every PostgREST call from the functions fails with 42501 "permission denied for table …". The grants live in `supabase/migrations/20261207195000_grant_service_role_data_access.sql` (PR #331). No RLS policy is needed for `service_role`.
 
 Production secrets and storage credentials are managed through the deployment environment and are never committed.
 
@@ -148,16 +201,18 @@ Production authentication is provider-managed through Supabase Auth:
 
 - `SUPABASE_URL`: server-only Supabase project URL.
 - `SUPABASE_PUBLISHABLE_KEY`: server-held publishable Auth key used for Auth API calls.
-- `SUPABASE_SECRET_KEY`: server-only privileged key used for workspace/tenant persistence.
+- `SUPABASE_SECRET_KEY`: server-only privileged key used for workspace/tenant persistence. This must be the **service-role key** — the anon key is rejected by PostgREST, and the service role needs the table grants in `20261207195000_grant_service_role_data_access.sql`.
 - `OTTIMO_AUDIT_WORKER_SECRET`: server-only shared secret used to authenticate the internal background audit worker invocation.
-- `/.netlify/functions/auth-start`: accepts an email and requests a provider-managed passwordless email.
+- `/.netlify/functions/onboarding-start`: accepts an email and website URL, creates the account/workspace/website and requests a provider-managed passwordless email. Used by `/start`.
+- `/.netlify/functions/auth-start`: accepts an email and requests a provider-managed passwordless email. Used by `/signin`.
 - `/.netlify/functions/auth-resend`: repeats the provider-managed email request through the same enumeration-resistant boundary.
-- `/.netlify/functions/auth-verify?token_hash=...&type=email`: a GET only redirects to `/auth/confirm` without verifying anything; the confirm form POSTs back to `auth-verify`, which verifies the provider token server-side, establishes the `ottimo_auth` HttpOnly session cookie and lands on `/app/dashboard`. The token is spent only by that explicit submit, so a link preview, prefetcher or scanner cannot consume it first. The implicit-flow hash callback remains as a fallback for links that still carry `#access_token`.
+- `/.netlify/functions/auth-verify?token_hash=...&type=signup|magiclink`: a GET only redirects to `/auth/confirm` without verifying anything; the confirm form POSTs back to `auth-verify`, which verifies the provider token server-side, completes the verified lifecycle, establishes the `ottimo_auth` HttpOnly session cookie and lands on `/app/dashboard`. The token is spent only by that explicit submit, so a link preview, prefetcher or scanner cannot consume it first. The implicit-flow hash callback remains as a fallback for links that still carry `#access_token`.
 - `/.netlify/functions/auth-session`: verifies the provider session and requires a confirmed email plus an Ottimo workspace.
 - `/.netlify/functions/auth-signout`: revokes the provider session and clears the local HttpOnly cookie.
-- `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job.
+- `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job. Returns 503 `AUDIT_SERVICE_NOT_CONFIGURED` when the worker secret is not set.
 - `/.netlify/functions/audit-status?jobId=...`: returns tenant-scoped queued/running/ready/failed job state.
 - `/.netlify/functions/audits-list` and `/.netlify/functions/audit-get?id=...`: expose only released tenant-owned audit data.
+- `/.netlify/functions/admin-users`: lists accounts and changes platform roles; admin-only.
 - The audit worker runs as a Netlify Background Function; its initial HTTP invocation returns immediately while the crawl can continue within the background execution limit.
 
 The Supabase Confirm signup / Magic Link email template must send its `TokenHash` to the Ottimo verification endpoint (`{{ .SiteURL }}/.netlify/functions/auth-verify?token_hash={{ .TokenHash }}&type=signup` for Confirm signup, `&type=magiclink` for Magic Link) rather than exposing a provider session in a URL fragment. The endpoint redirects to `/auth/confirm`, where the token is only spent when the user submits the sign-in form. Supabase's provider-managed token lifecycle remains authoritative; Ottimo does not create, persist or log verification tokens.
@@ -183,8 +238,12 @@ The start/resend boundary intentionally returns an opaque accepted response for 
 
 GitHub is the single source of truth for Ottimo planning and delivery. See [docs/engineering-workflow.md](docs/engineering-workflow.md) for the branch, issue, PR and quality-gate workflow.
 
+CI runs the Quality Gate on pull requests to `master` (`.github/workflows/quality.yml`): unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget and rendered-page e2e. Pull requests touching `supabase/**` also run the pgTAP database tests (`.github/workflows/database-tests.yml`) against a fresh local Supabase.
+
 ## Production security boundary
 
 The deployed browser surface applies baseline security headers through `netlify.toml`.
 
 Session tokens are provider-managed Supabase sessions and are verified server-side. An application-level error boundary contains unexpected render failures without treating them as audit results or modifying persisted evidence.
+
+Deployment is documented in [docs/deployment.md](docs/deployment.md). Database work is documented in [docs/local-supabase-development.md](docs/local-supabase-development.md) and [supabase/README.md](supabase/README.md).

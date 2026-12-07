@@ -92,7 +92,7 @@ Then start the application in another terminal:
 npm run dev
 ```
 
-The application currently retains local/demo persistence and authentication boundaries while the Supabase-backed application path is being developed. Do not assume every current UI operation is already persisted to local Supabase.
+Authentication and durable tenant state are Supabase-backed in production. The dashboard and websites pages still render local demo data; server-backed website listing is in progress — do not assume every current UI operation is already persisted to local Supabase.
 
 When an application feature is wired to Supabase, its development configuration must point at the local Supabase URL shown by `npx supabase status`, not the hosted project.
 

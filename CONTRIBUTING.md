@@ -24,3 +24,5 @@ npm run build
 ## Pull requests
 
 A change is ready when the quality gate passes and the PR explains what audit behaviour changed, what evidence is collected, what security boundary was affected, and how the behaviour was tested.
+
+Documentation changes go through the same branch → PR → CI flow. Keep the README and docs accurate to the code as it stands: correct or remove anything that describes removed behaviour (for example Netlify Blobs, which was removed in PR #330), and never put secrets, keys, tokens or real account email addresses in docs — environment variable names and placeholders such as `<your-service-role-key>` are fine.
