@@ -9,6 +9,7 @@ const publicLinks = [
   ['/example-audit', 'Sample audit'],
   ['/methodology', 'Methodology'],
   ['/pricing', 'Plans'],
+  ['/signin', 'Sign in'],
 ] as const
 
 const navigationGroups = [

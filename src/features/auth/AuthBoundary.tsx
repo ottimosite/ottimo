@@ -34,7 +34,7 @@ const authRequired = requiresAuthentication({
   configured: import.meta.env.VITE_AUTH_REQUIRED,
   mode: import.meta.env.MODE,
 })
-const authLoginUrl = import.meta.env.VITE_AUTH_LOGIN_URL as string | undefined ?? '/start'
+const authLoginUrl = import.meta.env.VITE_AUTH_LOGIN_URL as string | undefined ?? '/signin'
 
 async function readSession(): Promise<ClientAuthSession> {
   if (!authRequired) return demoSession
