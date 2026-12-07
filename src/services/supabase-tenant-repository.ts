@@ -19,6 +19,45 @@ export interface SupabaseTenantRepositoryConfig {
   secretKey: string
 }
 
+/**
+ * Fails fast when the configured Supabase secret is not a service-role key.
+ *
+ * The workspace repository and the tenant-state store both call PostgREST
+ * and the Auth admin API with this key, and both need the service role: row
+ * level security is bypassed for it, while the anon key gets empty reads and
+ * 403s on every write. An anon key pasted as SUPABASE_SECRET_KEY therefore
+ * fails silently — /start still sends its email through the publishable key
+ * and takes the opaque existing-account path, but no workspace is ever
+ * created, so every sign-in later dies at the workspace step with a bare
+ * SUPABASE_DATABASE_REQUEST_FAILED. That is the 18:42 failure, with the
+ * public.workspaces and workspace_members tables still empty.
+ *
+ * Service-role keys are JWTs whose payload has role "service_role", so the
+ * check decodes the payload and throws when a role claim is present and is
+ * not service_role. Values that are not JWTs (test fakes) and keys without a
+ * role claim pass through untouched.
+ */
+export function assertServiceRoleKey(secretKey: string): void {
+  const payload = decodeJwtPayload(secretKey)
+  if (!payload) return
+  if (typeof payload.role !== 'string') return
+  if (payload.role !== 'service_role') throw new Error('SUPABASE_SECRET_KEY_NOT_SERVICE_ROLE')
+}
+
+function decodeJwtPayload(token: string): Record<string, unknown> | undefined {
+  const parts = token.split('.')
+  if (parts.length !== 3) return undefined
+  try {
+    const payload = JSON.parse(
+      Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'),
+    ) as unknown
+    if (payload && typeof payload === 'object') return payload as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
 export interface WorkspaceRepository {
   findWorkspaceForUser(userId: string): Promise<WorkspaceRecord | undefined>
   findWebsite(workspaceId: string, websiteId: string): Promise<WebsiteRecord | undefined>
@@ -28,7 +67,9 @@ export interface WorkspaceRepository {
 }
 
 export class SupabaseWorkspaceRepository implements WorkspaceRepository {
-  constructor(private readonly config: SupabaseTenantRepositoryConfig) {}
+  constructor(private readonly config: SupabaseTenantRepositoryConfig) {
+    assertServiceRoleKey(config.secretKey)
+  }
 
   async findWorkspaceForUser(userId: string): Promise<WorkspaceRecord | undefined> {
     // A user can end up with more than one workspace (for example when an
@@ -173,6 +214,12 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    // Include the request and the provider's answer in the error: a bare
+    // SUPABASE_DATABASE_REQUEST_FAILED hid the failing workspace request for
+    // a whole day (the 18:42 sign-in died on one of these calls and the log
+    // could not say which request or why). The body is provider diagnostics
+    // (PostgREST code/message), truncated; it never contains credentials.
+    const method = init.method ?? 'GET'
     const response = await fetch(this.config.url.replace(/\/+$/, '') + path, {
       ...init,
       headers: {
@@ -184,7 +231,9 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
       },
     })
     if (!response.ok) {
-      throw new Error('SUPABASE_DATABASE_REQUEST_FAILED')
+      throw new Error(
+        `SUPABASE_DATABASE_REQUEST_FAILED: ${method} ${path.split('?')[0]} -> ${response.status} ${await response.text().then(text => text.slice(0, 200)).catch(() => '')}`,
+      )
     }
     return await response.json() as T
   }

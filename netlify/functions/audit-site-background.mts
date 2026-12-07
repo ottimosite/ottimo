@@ -1,6 +1,6 @@
 import { runSiteAudit } from '../../src/services/site-audit-runner'
 import { toResult } from '../../src/services/server-audit'
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository, type AuditJob } from '../../src/services/persistence'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
@@ -46,7 +46,7 @@ export default async (request: Request) => {
   }
 
   const principal = { userId: input.userId, tenantId: input.tenantId }
-  const repository = new TenantRepository(createNetlifyStorageAdapter())
+  const repository = new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
   const job = await repository.getAuditJob(principal, input.jobId)
   if (!job || job.websiteId !== input.websiteId) return new Response('Not found.', { status: 404 })
   if (job.state === 'audit_ready') return new Response(null, { status: 202 })

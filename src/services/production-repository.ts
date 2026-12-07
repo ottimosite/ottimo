@@ -1,7 +1,7 @@
 import { AuthenticatedTenantRepository } from './authenticated-repository'
 import { SupabaseRequestAuthenticator } from './supabase-auth'
 import { SupabaseWorkspaceRepository } from './supabase-tenant-repository'
-import { createNetlifyStorageAdapter } from './netlify-storage'
+import { createSupabaseStorageAdapter } from './supabase-storage'
 
 const SUPABASE_URL_ENV = 'SUPABASE_URL'
 const SUPABASE_PUBLISHABLE_KEY_ENV = 'SUPABASE_PUBLISHABLE_KEY'
@@ -41,7 +41,7 @@ export function createProductionRepository(
       },
       userId => tenantRepository.resolveTenant(userId),
     ),
-    createNetlifyStorageAdapter(),
+    createSupabaseStorageAdapter({ url: config.supabaseUrl, secretKey: config.supabaseSecretKey }),
   )
 }
 

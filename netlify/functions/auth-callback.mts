@@ -1,6 +1,6 @@
 import { authCookieHeader, verifyAccessToken } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { completeVerifiedLifecycle, type LifecycleStep } from '../../src/services/verification-lifecycle'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -64,7 +64,7 @@ export default async (request: Request) => {
     })
 
     // Like auth-verify, a workspace failure and a storage failure (for
-    // example a Netlify Blobs error while reading/saving the lifecycle) get
+    // example a Supabase storage error while reading/saving the lifecycle) get
     // different codes instead of one catch-all 401, so the function log and
     // the response say which step broke. The token itself is never logged.
     let lastStep: LifecycleStep | undefined
@@ -72,7 +72,7 @@ export default async (request: Request) => {
       await completeVerifiedLifecycle(
         verified.userId,
         workspaceRepository,
-        createNetlifyStorageAdapter(),
+        createSupabaseStorageAdapter({ url: supabaseUrl, secretKey: supabaseSecretKey }),
         undefined,
         (step) => {
           lastStep = step

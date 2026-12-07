@@ -1,4 +1,4 @@
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository } from '../../src/services/persistence'
@@ -26,7 +26,7 @@ export default async (request: Request) => {
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
 
-    const audit = await new TenantRepository(createNetlifyStorageAdapter()).getAudit(session, auditId)
+    const audit = await new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })).getAudit(session, auditId)
     if (!audit) return json(404, { error: { code: 'AUDIT_NOT_FOUND', message: 'The audit was not found.' } })
     return json(200, audit)
   } catch (error) {

@@ -1,4 +1,4 @@
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { queueAuditJob, normaliseAuditCategories, createAuditRepository } from '../../src/services/audit-jobs'
@@ -36,7 +36,7 @@ export default async (request: Request) => {
     const website = await workspaceRepository.findWebsite(session.tenantId, input.websiteId)
     if (!website) return json(404, { error: { code: 'WEBSITE_NOT_FOUND', message: 'The requested website is not available.' } })
 
-    const repository = createAuditRepository(createNetlifyStorageAdapter())
+    const repository = createAuditRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
     const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories))
 
     const origin = process.env.URL ?? new URL(request.url).origin

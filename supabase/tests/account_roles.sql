@@ -18,7 +18,7 @@ select is(
   'unknown accounts are not admins'
 );
 select throws_ok(
-  $$select public.set_account_role('11111111-1111-1111-1111-111111111111', 'client'::public.account_role, '22222222-2222-2222-2222-222222222222)$$,
+  $$select public.set_account_role('11111111-1111-1111-1111-111111111111', 'client'::public.account_role, '22222222-2222-2222-2222-222222222222')$$,
   '42501',
   null,
   'non-admin actors cannot change roles'

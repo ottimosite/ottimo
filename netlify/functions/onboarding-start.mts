@@ -1,6 +1,6 @@
 import { clientIp } from '../../src/services/supabase-email-auth'
 import { startOnboarding } from '../../src/services/supabase-onboarding'
-import { createNetlifyStorageAdapter } from '../../src/services/netlify-storage'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -37,7 +37,7 @@ export default async (request: Request) => {
     await startOnboarding(
       { url: supabaseUrl, publishableKey: supabasePublishableKey, secretKey: supabaseSecretKey },
       { email, websiteUrl, websiteName, rateLimitKey: clientIp(request) },
-      createNetlifyStorageAdapter(),
+      createSupabaseStorageAdapter({ url: supabaseUrl, secretKey: supabaseSecretKey }),
     )
     return json(202, {
       accepted: true,
@@ -56,7 +56,7 @@ export default async (request: Request) => {
     if (error instanceof Error && error.message === 'ONBOARDING_WEBSITE_INVALID') {
       return json(400, { error: 'Enter a valid public website address.' })
     }
-    // Log the unexpected failure (for example a Netlify Blobs error while
+    // Log the unexpected failure (for example a Supabase storage error while
     // recording the lifecycle) instead of swallowing it: the generic 503
     // above says nothing about which step broke.
     console.error(
