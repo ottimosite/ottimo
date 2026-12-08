@@ -69,6 +69,87 @@ describe('tenant-safe persistence boundary', () => {
     await expect(repository.getAuditJob(principal, 'job-1')).resolves.toEqual(job)
   })
 
+  it('lists the jobs a user can still come back to, newest first', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
+    await repository.saveWebsite(principal, { id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' })
+    const running = { id: 'job-running', websiteId: 'site-1', state: 'audit_running' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', progress: { pagesMeasured: 2, pagesTotal: 10, currentStep: 'measuring' as const } }
+    const queued = { id: 'job-queued', websiteId: 'site-2', state: 'audit_queued' as const, createdAt: '2026-09-25T21:00:00Z', updatedAt: '2026-09-25T21:00:00Z' }
+    await repository.saveAuditJob(principal, running)
+    await repository.saveAuditJob(principal, queued)
+    await repository.saveLatestAuditJobId(principal, 'site-1', 'job-running')
+    await repository.saveLatestAuditJobId(principal, 'site-2', 'job-queued')
+
+    const jobs = await repository.listActiveAuditJobs(principal)
+    expect(jobs.map(job => job.id)).toEqual(['job-queued', 'job-running'])
+    expect(jobs[0]).toMatchObject({ websiteId: 'site-2', state: 'audit_queued' })
+  })
+
+  it('keeps the latest failed job listed so a failed audit stays discoverable', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
+    const failed = { id: 'job-failed', websiteId: 'site-1', state: 'audit_failed_retryable' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', error: { code: 'AUDIT_EXECUTION_FAILED', message: 'The audit could not be completed.', retryable: true } }
+    await repository.saveAuditJob(principal, failed)
+    await repository.saveLatestAuditJobId(principal, 'site-1', 'job-failed')
+
+    const jobs = await repository.listActiveAuditJobs(principal)
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]).toMatchObject({ id: 'job-failed', state: 'audit_failed_retryable' })
+  })
+
+  it('does not list jobs whose audit completed, and never another tenant’s jobs', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
+    const ready = { id: 'job-ready', websiteId: 'site-1', state: 'audit_ready' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', auditId: 'audit-1' }
+    await repository.saveAuditJob(principal, ready)
+    await repository.saveLatestAuditJobId(principal, 'site-1', 'job-ready')
+    // Tenant 2 has its own website whose latest-job pointer names a job
+    // stored under tenant 1's envelope: the tenant check in getAuditJob
+    // must keep it out of tenant 2's listing.
+    const otherPrincipal = { ...principal, tenantId: 'tenant-2' }
+    await repository.saveWebsite(otherPrincipal, { id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' })
+    storage.values.set(tenantKey(otherPrincipal, 'audit-jobs', 'latest/site-2'), {
+      schemaVersion: STORAGE_SCHEMA_VERSION,
+      tenantId: 'tenant-2',
+      updatedAt: '2026-09-25T20:00:00Z',
+      data: 'job-ready',
+    })
+
+    await expect(repository.listActiveAuditJobs(principal)).resolves.toEqual([])
+    await expect(repository.listActiveAuditJobs(otherPrincipal)).resolves.toEqual([])
+  })
+
+  it('still lists completed audits while a later audit is running', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    let lifecycle = initialLifecycle()
+    lifecycle = transitionLifecycle(lifecycle, 'start_onboarding')
+    lifecycle = transitionLifecycle(lifecycle, 'request_verification')
+    lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
+    lifecycle = transitionLifecycle(lifecycle, 'queue_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'start_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'complete_audit')
+    await repository.saveLifecycle(principal, lifecycle)
+    await repository.saveWebsite(principal, {
+      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+    })
+    await repository.saveAudit(principal, {
+      id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+      durationMs: 100, scores: [], issues: [], actions: [],
+    })
+    // A second audit starts: the lifecycle is running again, but the
+    // completed audit must not vanish from the listing while it runs.
+    lifecycle = transitionLifecycle(lifecycle, 'queue_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'start_audit')
+    await repository.saveLifecycle(principal, lifecycle)
+
+    const audits = await repository.listAuditsForListing(principal)
+    expect(audits.map(audit => audit.id)).toEqual(['audit-1'])
+  })
+
   it('blocks audit release until the persisted lifecycle reaches ready', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)

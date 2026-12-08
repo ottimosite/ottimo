@@ -1,6 +1,7 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
+import { ActiveAuditJobs } from '../audits/Audits'
 import type { Category } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
 import { formatDate, titleCase } from '../../lib/format'
@@ -263,13 +264,15 @@ export function ReportsPage() {
 }
 
 export function HistoryPage() {
-  const { audits, loading, error } = useWorkspaceData()
+  const { audits, activeJobs, websites, loading, error } = useWorkspaceData()
   if (loading) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><p className="muted">Loading your workspace…</p></Card></div>
   if (error) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><p className="error" role="alert">{error}</p></Card></div>
-  if (!audits.length) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card className="empty-state"><span className="eyebrow">No history yet</span><h2>Your audit history will appear here.</h2><p>Each completed audit adds a point to the timeline, so progress can be compared over time.</p><Link className="btn btn-primary" to="/app/audits/new">Run your first audit</Link></Card></div>
-  return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card><div className="history-chart" aria-label="Audit score history">{audits.map((audit, index) => {
+  if (!audits.length && !activeJobs.length) return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." /><Card className="empty-state"><span className="eyebrow">No history yet</span><h2>Your audit history will appear here.</h2><p>Each completed audit adds a point to the timeline, so progress can be compared over time.</p><Link className="btn btn-primary" to="/app/audits/new">Run your first audit</Link></Card></div>
+  return <div className="stack"><PageHeading eyebrow="History" title="Progress you can explain." description="Compare audit scores over time and keep improvements connected to the work that caused them." />
+  {activeJobs.length ? <ActiveAuditJobs jobs={activeJobs} websites={websites} /> : null}
+  {audits.length ? <><Card><div className="history-chart" aria-label="Audit score history">{audits.map((audit, index) => {
     const previous = index ? audits[index - 1] : undefined
     const delta = audit.score !== undefined && previous?.score !== undefined ? audit.score - previous.score : undefined
     return <div className="history-point" key={audit.id}><strong>{audit.score ?? '—'}</strong><span style={{ height: audit.score === undefined ? '20%' : `${Math.max(20, audit.score)}%` }} /><small>{formatDate(audit.createdAt)}</small><em>{delta === undefined ? (audit.score === undefined ? 'Not measured' : 'Baseline') : `${delta >= 0 ? '+' : ''}${delta}`}</em></div>
-  })}</div></Card><Card><div className="section-head"><h2>Audit timeline</h2><span className="muted">{audits.length} audits</span></div><div className="audit-list">{audits.slice().reverse().map(audit => <Link className="audit-item" to={`/app/audits/${audit.id}`} key={audit.id}><span className="audit-score">{audit.score}</span><span><strong>{audit.url}</strong><small>{formatDate(audit.createdAt)} · {audit.issues.filter(issue => issue.status !== 'resolved').length} open issues</small></span><span>→</span></Link>)}</div></Card></div>
+  })}</div></Card><Card><div className="section-head"><h2>Audit timeline</h2><span className="muted">{audits.length} audits</span></div><div className="audit-list">{audits.slice().reverse().map(audit => <Link className="audit-item" to={`/app/audits/${audit.id}`} key={audit.id}><span className="audit-score">{audit.score}</span><span><strong>{audit.url}</strong><small>{formatDate(audit.createdAt)} · {audit.issues.filter(issue => issue.status !== 'resolved').length} open issues</small></span><span>→</span></Link>)}</div></Card></> : null}</div>
 }

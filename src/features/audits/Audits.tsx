@@ -4,46 +4,96 @@ import { categoryLabels } from '../../data/mock'
 import { ServerAuditProvider, AuthenticationRequiredError } from '../../services/server-audit'
 import { saveReturnTo } from '../auth/return-to'
 import { localRepository } from '../../services/local-repository'
+import type { AuditJob } from '../../services/persistence'
 import type { Audit, Category, Severity, Status } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress } from '../../components/ui'
-import { formatDate } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import { isValidUrl, normaliseUrl, canonicaliseUrl } from '../../lib/validation'
 import { compareAudits } from '../../audit-engine/audit-comparison'
 import { verifyActions } from '../../audit-engine/verification'
 import type { AuditProgress } from '../../audit-engine/types'
+
+const jobStateLabel = (state: AuditJob['state']) =>
+  state === 'audit_queued' ? 'Queued' : state === 'audit_running' ? 'Running' : 'Failed'
+
+/**
+ * The jobs a user can still come back to — queued, running, or the latest
+ * failed per website — rendered the same way on Audits, the dashboard and
+ * History. Each row links back to the run page, which reattaches to the
+ * live job (audit-start is idempotent) or retries a failed one, so the
+ * run page's "you don't need to keep this page open" is no longer a
+ * dead end: the job is listed here until it resolves.
+ */
+export function ActiveAuditJobs({ jobs, websites }: { jobs: AuditJob[]; websites: Array<{ id: string; name: string; url: string }> }) {
+  if (!jobs.length) return null
+  return <Card>
+    <div className="section-head"><div><span className="eyebrow">In progress</span><h2>Audits in progress</h2></div><span className="muted">{jobs.length} open</span></div>
+    <div className="audit-list">
+      {jobs.map(job => {
+        const website = websites.find(item => item.id === job.websiteId)
+        const progress = job.progress
+        return <Link className="audit-item" key={job.id} to={`/app/audits/new?website=${encodeURIComponent(job.websiteId)}`}>
+          <span className="audit-score" aria-hidden="true">{job.state === 'audit_failed_retryable' ? '!' : '↻'}</span>
+          <span><strong>{website?.name ?? website?.url ?? job.websiteId}</strong><small>
+            {jobStateLabel(job.state)} · started {formatDateTime(job.createdAt)}
+            {progress ? ` · ${progress.currentStep === 'discovering' ? 'Discovering pages' : 'Measuring pages'} — ${progress.pagesTotal ? `${progress.pagesMeasured} of ${progress.pagesTotal} pages measured` : `${progress.pagesMeasured} page${progress.pagesMeasured === 1 ? '' : 's'} measured so far`}` : ''}
+            {job.error ? ` · ${job.error.message}` : ''}
+          </small></span>
+          <span>{job.state === 'audit_failed_retryable' ? 'Retry →' : 'View run →'}</span>
+        </Link>
+      })}
+    </div>
+  </Card>
+}
 
 export function AuditList() {
   const location = useLocation()
   const websiteId = new URLSearchParams(location.search).get('website')
   const [audits, setAudits] = useState<Audit[]>([])
   const [websites, setWebsites] = useState<Array<{ id: string; name: string; url: string }>>([])
+  const [activeJobs, setActiveJobs] = useState<AuditJob[]>([])
   const [error, setError] = useState('')
   const e2eMode = import.meta.env.MODE === 'e2e'
 
   useEffect(() => {
     let cancelled = false
+    let interval: ReturnType<typeof setInterval> | undefined
     if (e2eMode) {
       setAudits(localRepository.audits())
       setWebsites(localRepository.websites())
       return () => { cancelled = true }
     }
 
-    void new ServerAuditProvider().listAudits()
-      .then(result => {
+    const load = async () => {
+      try {
+        const result = await new ServerAuditProvider().listAudits()
         if (cancelled) return
         setAudits(result.audits)
         setWebsites(result.websites)
-      })
-      .catch(cause => {
+        const jobs = result.activeJobs ?? []
+        setActiveJobs(jobs)
+        // Live progress while a job is in flight: re-fetch every 5 s
+        // until no job is left open, then stop polling.
+        if (jobs.length > 0 && !interval) {
+          interval = setInterval(() => { void load() }, 5000)
+        } else if (jobs.length === 0 && interval) {
+          clearInterval(interval)
+          interval = undefined
+        }
+      } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'The audits could not be loaded.')
-      })
-    return () => { cancelled = true }
+      }
+    }
+    void load()
+    return () => { cancelled = true; if (interval) clearInterval(interval) }
   }, [e2eMode])
 
   const visibleAudits = websiteId ? audits.filter(audit => audit.websiteId === websiteId) : audits
+  const visibleJobs = websiteId ? activeJobs.filter(job => job.websiteId === websiteId) : activeJobs
 
   return <div className="stack">
     <PageHeading eyebrow="Audits" title="Turn a URL into a clear action plan." description="Run the live audit engine against the rendered website and turn its evidence into an action plan." action={<Link className="btn btn-primary" to="/app/audits/new">New audit</Link>} />
+    {visibleJobs.length ? <ActiveAuditJobs jobs={visibleJobs} websites={websites} /> : null}
     <Card>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className="audit-list">
@@ -52,7 +102,8 @@ export function AuditList() {
           <span><strong>{websites.find(item => item.id === audit.websiteId)?.name ?? audit.url}</strong><small>{formatDate(audit.createdAt)} · {audit.issues.filter(issue => issue.status !== 'resolved').length} open issues</small></span>
           <span>→</span>
         </Link>)}
-        {!error && !visibleAudits.length ? <p className="muted">No released audits are available yet. Start a new audit to create the first report.</p> : null}
+        {!error && !visibleAudits.length && !visibleJobs.length ? <p className="muted">No released audits are available yet. Start a new audit to create the first report.</p> : null}
+        {!error && !visibleAudits.length && visibleJobs.length ? <p className="muted">Your first report will appear here when the audit finishes.</p> : null}
       </div>
     </Card>
   </div>
@@ -176,7 +227,7 @@ export function NewAudit() {
     <div className="audit-loading-copy">
       <span className="eyebrow">Ottimo audit</span>
       <h1>{status === 'error' ? 'We could not complete the audit.' : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
-      <p>{status === 'error' ? 'The audit service returned an error. You can retry without starting the onboarding process again.' : 'We are rendering the site, collecting evidence and turning it into a useful report. You do not need to keep this page open.'}</p>
+      <p>{status === 'error' ? 'The audit service returned an error. You can retry without starting the onboarding process again.' : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
     </div>
     <Card className="audit-loading-card">
       <div className="audit-loading-site">
