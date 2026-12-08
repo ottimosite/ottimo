@@ -196,6 +196,10 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
     score: health.score,
     health,
     partial,
+    // Crawl coverage (issue #365): the engine's truncated flag and the
+    // discovered/measured counts must survive into the saved result, or
+    // the report cannot tell 10 measured of 10 discovered from 10 of 250.
+    truncated: site.truncated,
     failedPages: failedPageRecords,
     scores,
     issues,
@@ -215,6 +219,7 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
         sitemapFound: site.discovery.sitemapFound,
         sitemapPageCount: site.discovery.sitemapPageCount,
         discoveredPageCount: site.discoveredUrls.length,
+        measuredPageCount: successfulPages.length,
         technologies: summariseTechnology(successfulPages.map(page => page.report.page?.technology)).signals.map(signal => signal.name),
         technologySignals: summariseTechnology(successfulPages.map(page => page.report.page?.technology)).signals,
         searchVisibility: firstPage?.searchVisibility,

@@ -205,6 +205,22 @@ export function AuditOverview() {
   const measuredPageCount = audit.healthModel?.pages.length ?? 0
   const failedPageCount = audit.failedPages?.length ?? 0
 
+  // Crawl coverage (issue #365): the engine caps a run at 10 pages and
+  // reports `truncated` when more pages were discovered than measured.
+  // A truncated run with no failed pages is not partial, so the M4
+  // partial message alone cannot carry the coverage — the hero caveat
+  // below states the full figure, and the banner uses the discovered
+  // total as its denominator when the crawl was cut short.
+  const discoveredPageCount = audit.stats?.discovery?.discoveredPageCount
+  const truncated = audit.truncated === true && typeof discoveredPageCount === 'number' && discoveredPageCount > measuredPageCount
+  const coverageTotal = truncated ? discoveredPageCount : measuredPageCount + failedPageCount
+  const coverageNote = (() => {
+    if (truncated && audit.partial && failedPageCount > 0) return `Based on ${measuredPageCount} of ${discoveredPageCount} pages — ${failedPageCount} page${failedPageCount === 1 ? '' : 's'} couldn’t be measured, and the crawl stopped at the page limit.`
+    if (truncated) return `Based on ${measuredPageCount} of ${discoveredPageCount} pages — the crawl stopped at the page limit, so ${discoveredPageCount - measuredPageCount} page${discoveredPageCount - measuredPageCount === 1 ? '' : 's'} weren’t measured.`
+    if (audit.partial && failedPageCount > 0) return `Based on ${measuredPageCount} of ${measuredPageCount + failedPageCount} pages — ${failedPageCount} page${failedPageCount === 1 ? '' : 's'} couldn’t be measured.`
+    return null
+  })()
+
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
   const topIssues = openIssues.slice().sort((a, b) => b.priority - a.priority).slice(0, 3)
@@ -231,7 +247,7 @@ export function AuditOverview() {
 
     {audit.partial && failedPageCount > 0 && <Card className="partial-audit-banner">
       <div className="section-head"><div><span className="eyebrow">Partial audit</span><h2>{failedPageCount} page{failedPageCount === 1 ? '' : 's'} couldn’t be loaded.</h2></div><Badge tone="medium">{failedPageCount} failed page{failedPageCount === 1 ? '' : 's'}</Badge></div>
-      <p>This report covers {measuredPageCount} of {measuredPageCount + failedPageCount} pages. The {failedPageCount} page{failedPageCount === 1 ? '' : 's'} that couldn’t be loaded {failedPageCount === 1 ? 'was' : 'were'} skipped and not scored.</p>
+      <p>This report covers {measuredPageCount} of {coverageTotal} pages. The {failedPageCount} page{failedPageCount === 1 ? '' : 's'} that couldn’t be loaded {failedPageCount === 1 ? 'was' : 'were'} skipped and not scored.{truncated ? ' The crawl also stopped at the page limit, so pages beyond that weren’t measured.' : ''}</p>
       <ul className="partial-audit-pages">{audit.failedPages?.map((page, index) => <li key={`${page.url}-${index}`}><code>{page.url}</code><span>{plainPageFailureMessage(page)}</span></li>)}</ul>
       <div className="partial-audit-retry">
         <Button onClick={() => navigate(`/app/audits/new/run?audit=${encodeURIComponent(audit.id)}`)}>Retry the audit</Button>
@@ -273,7 +289,7 @@ export function AuditOverview() {
 
     <div className="audit-summary-grid audit-health-row">
       <Card className="audit-health">
-        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} {audit.partial && failedPageCount > 0 && <small className="muted">Based on {measuredPageCount} of {measuredPageCount + failedPageCount} pages — {failedPageCount} page{failedPageCount === 1 ? '' : 's'} couldn’t be measured.</small>} {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
+        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} {coverageNote && <small className="muted">{coverageNote}</small>} {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
         <div className="health-explanation"><span className="eyebrow">How the score works</span><p>{audit.health?.methodology ?? 'Health is shown only when the audit has enough measured evidence.'}</p><span className="eyebrow">Priority focus</span><p>{openIssues.length ? `${openIssues.length} open issue${openIssues.length === 1 ? '' : 's'} need a decision.` : 'All recorded issues are resolved.'}</p><Link className="inline-action" to="/app/recommendations">Review action queue <span aria-hidden="true">→</span></Link></div>
       </Card>
       <Card className="open-issues-card"><span className="muted">Open issues</span><strong className="big-number">{openIssues.length}</strong><div className="severity-list">{Object.entries(severityCounts).map(([severity, count]) => <span key={severity}><Badge tone={severity}>{severity}</Badge> {count}</span>)}</div></Card>

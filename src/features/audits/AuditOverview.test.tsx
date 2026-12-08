@@ -83,15 +83,41 @@ vi.mock('./AIDecisionPanel', () => ({ AIDecisionPanel: () => null }))
 vi.mock('./EvidenceExplorer', () => ({ EvidenceExplorer: () => null }))
 vi.mock('./ResourcePerformancePanel', () => ({ ResourcePerformancePanel: () => null }))
 
-function renderOverview() {
+function renderOverview(id = 'audit-partial') {
   return render(
-    <MemoryRouter initialEntries={['/app/audits/audit-partial']}>
+    <MemoryRouter initialEntries={[`/app/audits/${id}`]}>
       <Routes>
         <Route path="/app/audits/:id" element={<AuditOverview />} />
         <Route path="/app/audits/new/run" element={<div>run page</div>} />
       </Routes>
     </MemoryRouter>,
   )
+}
+
+const truncatedAudit = {
+  ...partialAudit,
+  id: 'audit-truncated',
+  partial: false,
+  failedPages: [],
+  truncated: true,
+  healthModel: {
+    ...partialAudit.healthModel,
+    pages: Array.from({ length: 10 }, (_, index) => ({
+      url: index === 0 ? 'https://example.com/' : `https://example.com/page-${index}/`,
+      archetype: 'page',
+      observations: [],
+      issueIds: [],
+      actionIds: [],
+    })),
+  },
+  stats: { source: 'live', discovery: { discoveredPageCount: 250, measuredPageCount: 10 } },
+}
+
+const partialTruncatedAudit = {
+  ...partialAudit,
+  id: 'audit-partial-truncated',
+  truncated: true,
+  stats: { source: 'live', discovery: { discoveredPageCount: 250, measuredPageCount: 5 } },
 }
 
 describe('AuditOverview partial audit', () => {
@@ -130,5 +156,30 @@ describe('AuditOverview partial audit', () => {
     const retry = await screen.findByRole('button', { name: /retry the audit/i })
     fireEvent.click(retry)
     expect(await screen.findByText('run page')).toBeInTheDocument()
+  })
+})
+
+describe('AuditOverview truncated crawl (issue #365)', () => {
+  it('shows the coverage caveat for a truncated run with no failed pages', async () => {
+    repository.audits = () => [truncatedAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => truncatedAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-truncated')
+
+    expect(await screen.findByText(/Based on 10 of 250 pages — the crawl stopped at the page limit, so 240 pages weren’t measured\./)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /couldn’t be loaded/i })).not.toBeInTheDocument()
+  })
+
+  it('states the full coverage when a run is both partial and truncated', async () => {
+    repository.audits = () => [partialTruncatedAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialTruncatedAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-partial-truncated')
+
+    await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
+    expect(screen.getByText(/Based on 5 of 250 pages — 5 pages couldn’t be measured, and the crawl stopped at the page limit\./)).toBeInTheDocument()
+    expect(screen.getByText(/This report covers 5 of 250 pages\. The 5 pages that couldn’t be loaded were skipped and not scored\. The crawl also stopped at the page limit, so pages beyond that weren’t measured\./)).toBeInTheDocument()
   })
 })
