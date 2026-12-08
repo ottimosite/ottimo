@@ -119,7 +119,20 @@ export default async (request: Request) => {
     const categories = Array.isArray(input.categories) && input.categories.length
       ? input.categories.filter(category => auditCategories.includes(category))
       : auditCategories
-    const report = await runSiteAudit(website.url, categories, { maxPages: 10 })
+    const report = await runSiteAudit(website.url, categories, {
+      maxPages: 10,
+      // Real progress for the run page: the engine reports each page
+      // as it lands, and the worker writes it into the job so the
+      // 2-second audit-status poll carries it. Best-effort — a failed
+      // progress write is logged and the run continues.
+      onProgress: async (progress) => {
+        try {
+          await repository.saveAuditJob(principal, { ...runningJob, progress, updatedAt: new Date().toISOString() })
+        } catch (progressError) {
+          console.error(`[audit-site-background] job ${job.id} could not save progress`, progressError)
+        }
+      },
+    })
     console.log(`[audit-site-background] job ${job.id} engine finished: status ${report.run.status}, duration ${report.run.durationMs}ms`)
     if (report.run.status !== 'completed') {
       throw new Error(report.error?.message ?? 'The audit engine could not complete the audit.')

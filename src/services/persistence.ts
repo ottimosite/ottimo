@@ -1,4 +1,5 @@
 import type { Audit, Website } from '../types/domain'
+import type { AuditProgress } from '../audit-engine/types'
 import { assertAuditReleased, type LifecycleState } from './account-lifecycle'
 
 export const STORAGE_SCHEMA_VERSION = 1 as const
@@ -23,6 +24,14 @@ export interface AuditJob {
   updatedAt: string
   auditId?: string
   error?: { code: string; message: string; retryable: boolean }
+  /**
+   * Real progress from the running worker (pages measured / total, current
+   * step), written by audit-site-background as the run proceeds and read
+   * by the run page through the audit-status poll. Absent while the job
+   * is queued or before the worker's first progress write; dropped when
+   * the job completes, since progress is a live-run signal, not a result.
+   */
+  progress?: AuditProgress
 }
 
 export interface PersistentRepository {

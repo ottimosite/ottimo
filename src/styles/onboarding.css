@@ -31,6 +31,9 @@
 .audit-loading-step small{color:var(--muted)}
 .audit-loading-step i{font-style:normal;font-weight:800}
 .audit-loading-step.current{box-shadow:inset 3px 0 0 currentColor}
+.audit-loading-progress{display:grid;gap:.5rem;padding-top:1.25rem;margin-top:1.25rem;border-top:1px solid var(--border)}
+.audit-loading-progress div{display:grid;gap:.2rem}
+.audit-loading-progress small{color:var(--muted)}
 .audit-loading-error{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-top:1.25rem}
 .audit-loading-error p{margin:0;color:var(--muted)}
 @media(max-width:640px){

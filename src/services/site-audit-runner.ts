@@ -1,7 +1,7 @@
 import chromium from '@sparticuz/chromium'
 import { chromium as playwrightChromium } from 'playwright'
 import { AuditEngine, PlaywrightPageCollector, SiteAuditEngine } from '../audit-engine'
-import type { AuditCategory } from '../audit-engine'
+import type { AuditCategory, AuditProgressCallback } from '../audit-engine'
 import { clampAuditLimits } from './audit-safety'
 import type { AuditReport } from '../audit-engine/types'
 
@@ -65,7 +65,7 @@ export interface ServerSiteAuditReport {
 export async function runSiteAudit(
   url: string,
   categories: AuditCategory[],
-  options: { timeoutMs?: number; maxPages?: number } = {},
+  options: { timeoutMs?: number; maxPages?: number; onProgress?: AuditProgressCallback } = {},
 ): Promise<ServerSiteAuditReport> {
   const limits = clampAuditLimits({ maxPages: options.maxPages, timeoutMs: options.timeoutMs, maxConcurrency: SERVER_AUDIT_CONCURRENCY })
   const pageEngine = new AuditEngine(
@@ -88,5 +88,6 @@ export async function runSiteAudit(
     timeoutMs: limits.timeoutMs,
     maxPages: limits.maxPages,
     concurrency: limits.maxConcurrency,
+    onProgress: options.onProgress,
   })
 }

@@ -55,6 +55,20 @@ describe('tenant-safe persistence boundary', () => {
     await expect(repository.getAuditJob({ ...principal, tenantId: 'tenant-2' }, 'job-1')).resolves.toBeUndefined()
   })
 
+  it('round-trips real progress on a running audit job', async () => {
+    const repository = new TenantRepository(adapter())
+    const job = {
+      id: 'job-1',
+      websiteId: 'site-1',
+      state: 'audit_running' as const,
+      createdAt: '2026-09-25T20:00:00Z',
+      updatedAt: '2026-09-25T20:00:00Z',
+      progress: { pagesMeasured: 3, pagesTotal: 10, currentStep: 'measuring' as const },
+    }
+    await repository.saveAuditJob(principal, job)
+    await expect(repository.getAuditJob(principal, 'job-1')).resolves.toEqual(job)
+  })
+
   it('blocks audit release until the persisted lifecycle reaches ready', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
