@@ -37,7 +37,29 @@ export class PlaywrightPageCollector implements PageCollector {
     await page.route('**/*', async route => {
       const requestEvent = route.request()
       if (requestEvent.isNavigationRequest() && requestEvent.resourceType() === 'document') {
+        // Navigation documents keep the existing fail-closed behaviour: a
+        // throw means the route is never continued and the navigation fails.
         await assertRedirectTarget(requestEvent.url())
+        await route.continue()
+        return
+      }
+      // Every other routed request is a subresource (script, image,
+      // stylesheet, XHR/fetch, ...). Validate it against the same rules as
+      // navigation documents and abort it on failure, so an audited page
+      // cannot make the worker fetch an internal URL (e.g. the cloud
+      // metadata endpoint or loopback) through its subresources. The abort
+      // produces a uniform request-failed entry — no status, timing or
+      // body — so the report carries no reachability signal for the
+      // blocked target. Non-HTTP(S) targets (data:, blob:, ...) never
+      // reach the network, so they are left alone.
+      const rawUrl = requestEvent.url()
+      if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+        try {
+          await assertRedirectTarget(rawUrl)
+        } catch {
+          await route.abort()
+          return
+        }
       }
       await route.continue()
     })
