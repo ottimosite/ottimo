@@ -33,6 +33,9 @@ describe('app', () => {
     ['/example-audit', /see the evidence before you analyse your own website/i, /finding → evidence → action/i],
     ['/methodology', /measure first\. explain clearly\. improve progressively/i, /evidence has a state/i],
     ['/pricing', /start with evidence\. scale when the work demands it/i, /explore/i],
+    ['/terms', /the terms for using ottimo/i, /an audit is a measurement, not a guarantee/i],
+    ['/privacy', /what we collect, and why/i, /no analytics, no tracking cookies/i],
+    ['/contact', /talk to a person/i, /email support/i],
   ])('gives %s distinct, useful public content', (path, heading, content) => {
     render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
@@ -49,6 +52,19 @@ describe('app', () => {
     const analyseLinks = screen.getAllByRole('link', { name: /analyse your website/i })
     expect(analyseLinks.length).toBeGreaterThan(0)
     expect(analyseLinks.every(link => link.getAttribute('href') === '/#start')).toBe(true)
+  })
+
+  it('links the legal pages and support contact from the footer', () => {
+    render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+  })
+
+  it('links the account page from the application navigation', () => {
+    render(<MemoryRouter initialEntries={['/app/dashboard']}><App /></MemoryRouter>)
+    const applicationNavigation = screen.getByRole('navigation', { name: /application/i })
+    expect(within(applicationNavigation).getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/app/account')
   })
 
   it('uses grouped application navigation and a streamlined audit start surface', () => {
