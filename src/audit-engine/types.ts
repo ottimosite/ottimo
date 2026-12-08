@@ -18,6 +18,22 @@ export interface AuditDiagnostics { code: AuditErrorCode; stage: 'validation' | 
 export interface ResourceSnapshot { url:string; type:string; status?:number; contentType?:string; transferSize?:number; encodedBodySize?:number; decodedBodySize?:number; durationMs?:number; failed?:boolean }
 export interface PageSnapshot { requestedUrl:string; finalUrl:string; status:number; statusText:string; contentType:string; redirectChain:string[]; html:string; title:string; language?:string; secureContext:boolean; timing:{dnsMs?:number;connectionMs?:number;requestMs?:number;ttfbMs?:number;domContentLoadedMs?:number;loadMs?:number;fcpMs?:number;lcpMs?:number;cls?:number;inpMs?:number;inpSynthetic?:boolean;inpInteractions?:number;transferSize?:number;encodedBodySize?:number;decodedBodySize?:number}; resources:ResourceSnapshot[]; requestFailures:Array<{url:string;errorText:string}>; accessibility:{violations:Array<{id:string;impact?:string;help:string;description:string;nodes:Array<{target:string[];html?:string;failureSummary?:string}>}>}; technology?: TechnologySignal[]; searchVisibility?: SearchVisibilityProfile; socialPresence?: SocialPresenceProfile }
 export interface AuditRequest { url:string; timeoutMs?:number; categories?:AuditCategory[]; viewport?:{width:number;height:number} }
+
+/**
+ * Real progress from a running site audit, for the run page. The total
+ * is unknown until discovery has built the page queue (the first page
+ * is measured before any sitemap or link is seen), so it is optional:
+ * a progress update without a total is "N pages measured so far", never
+ * a guessed percentage. The worker writes these numbers into the
+ * AuditJob as the run proceeds; nothing here is estimated or animated.
+ */
+export type AuditProgressStep = 'discovering' | 'measuring'
+export interface AuditProgress {
+  pagesMeasured: number
+  pagesTotal?: number
+  currentStep: AuditProgressStep
+}
+export type AuditProgressCallback = (progress: AuditProgress) => void | Promise<void>
 export interface AuditRuleContext { page:PageSnapshot; evidence:AuditEvidence[]; measurements:AuditMeasurement[]; checks:AuditCheck[]; findings:AuditFinding[] }
 export interface AuditReport {
   health?: AuditHealth; diagnostics?: AuditDiagnostics; engineVersion:string; run:{id:string;status:'completed'|'failed';startedAt:string;completedAt:string;durationMs:number}; page?:PageSnapshot; error?:AuditError; measurements:AuditMeasurement[]; checks:AuditCheck[]; findings:AuditFinding[]; evidence:AuditEvidence[] }

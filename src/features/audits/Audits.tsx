@@ -10,6 +10,7 @@ import { formatDate } from '../../lib/format'
 import { isValidUrl, normaliseUrl, canonicaliseUrl } from '../../lib/validation'
 import { compareAudits } from '../../audit-engine/audit-comparison'
 import { verifyActions } from '../../audit-engine/verification'
+import type { AuditProgress } from '../../audit-engine/types'
 
 export function AuditList() {
   const location = useLocation()
@@ -82,6 +83,10 @@ export function NewAudit() {
   const [url, setUrl] = useState(requestedUrl)
   const [status, setStatus] = useState<'loading' | 'queued' | 'running' | 'complete' | 'error'>('loading')
   const [error, setError] = useState('')
+  // Real progress from the worker, carried by the audit-status poll:
+  // pages measured so far, and the total once discovery has built the
+  // page queue. Nothing here is estimated — no progress, no bar.
+  const [progress, setProgress] = useState<AuditProgress | undefined>(undefined)
   const navigate = useNavigate()
   const startedRef = useRef(false)
 
@@ -123,6 +128,7 @@ export function NewAudit() {
           : await provider.startAuditForUrl(targetUrl, categories)
         const pollStartedAt = Date.now()
         let current = await provider.getAuditStatus(job.jobId)
+        if (!cancelled) setProgress(current.progress)
         while (!cancelled && current.state !== 'audit_ready' && current.state !== 'audit_failed_retryable') {
           setStatus(current.state === 'audit_running' ? 'running' : 'queued')
           await wait(2000)
@@ -130,6 +136,7 @@ export function NewAudit() {
             throw new Error('The audit is taking longer than expected. It may still be running — try again in a few minutes; your website is already saved.')
           }
           current = await provider.getAuditStatus(job.jobId)
+          if (!cancelled) setProgress(current.progress)
         }
 
         if (cancelled) return
@@ -176,11 +183,17 @@ export function NewAudit() {
         <span className="onboarding-site-mark" aria-hidden="true">↗</span>
         <div><small>{status === 'queued' ? 'Queued' : status === 'running' ? 'Analysing' : 'Website'}</small><strong>{url || 'Your saved website'}</strong></div>
       </div>
-      {error ? <div className="audit-loading-error" role="alert"><p>{error}</p><Button onClick={() => window.location.reload()}>Try again</Button></div> : <div className="audit-loading-steps" aria-live="polite">
-        <div className={status === 'queued' ? 'audit-loading-step current' : 'audit-loading-step active'}><span>01</span><div><strong>Queueing your audit</strong><small>Checking the saved website and workspace access.</small></div><i aria-hidden="true">{status === 'queued' ? '◌' : '✓'}</i></div>
-        <div className={status === 'running' ? 'audit-loading-step current' : status === 'complete' ? 'audit-loading-step active' : 'audit-loading-step'}><span>02</span><div><strong>Collecting evidence</strong><small>Rendering the site and analysing available pages.</small></div><i aria-hidden="true">{status === 'running' ? '◌' : status === 'complete' ? '✓' : '○'}</i></div>
-        <div className={status === 'complete' ? 'audit-loading-step active' : 'audit-loading-step'}><span>03</span><div><strong>Building your report</strong><small>Turning observations into findings and recommendations.</small></div><i aria-hidden="true">{status === 'complete' ? '✓' : '○'}</i></div>
-      </div>}
+      {error ? <div className="audit-loading-error" role="alert"><p>{error}</p><Button onClick={() => window.location.reload()}>Try again</Button></div> : <>
+        <div className="audit-loading-steps" aria-live="polite">
+          <div className={status === 'queued' ? 'audit-loading-step current' : 'audit-loading-step active'}><span>01</span><div><strong>Queueing your audit</strong><small>Checking the saved website and workspace access.</small></div><i aria-hidden="true">{status === 'queued' ? '◌' : '✓'}</i></div>
+          <div className={status === 'running' ? 'audit-loading-step current' : status === 'complete' ? 'audit-loading-step active' : 'audit-loading-step'}><span>02</span><div><strong>Collecting evidence</strong><small>Rendering the site and analysing available pages.</small></div><i aria-hidden="true">{status === 'running' ? '◌' : status === 'complete' ? '✓' : '○'}</i></div>
+          <div className={status === 'complete' ? 'audit-loading-step active' : 'audit-loading-step'}><span>03</span><div><strong>Building your report</strong><small>Turning observations into findings and recommendations.</small></div><i aria-hidden="true">{status === 'complete' ? '✓' : '○'}</i></div>
+        </div>
+        {status === 'running' && progress ? <div className="audit-loading-progress" aria-live="polite">
+          <div><strong>{progress.currentStep === 'discovering' ? 'Discovering pages' : 'Measuring pages'}</strong><small>{progress.pagesTotal ? `${progress.pagesMeasured} of ${progress.pagesTotal} pages measured` : `${progress.pagesMeasured} page${progress.pagesMeasured === 1 ? '' : 's'} measured so far`}</small></div>
+          {progress.pagesTotal ? <Progress value={Math.round(progress.pagesMeasured / progress.pagesTotal * 100)} label="Audit progress" /> : null}
+        </div> : null}
+      </>}
     </Card>
   </div>
 }

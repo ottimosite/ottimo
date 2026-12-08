@@ -70,6 +70,36 @@ describe('NewAudit', () => {
     expect(screen.getByText('Your report is being built.')).toBeInTheDocument()
   })
 
+  it('shows live progress from the status poll while the audit runs', async () => {
+    providerMocks.getAuditStatus.mockResolvedValue({
+      id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+      createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+      progress: { pagesMeasured: 3, pagesTotal: 10, currentStep: 'measuring' },
+    })
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(screen.getByText('Measuring pages')).toBeInTheDocument()
+    expect(screen.getByText('3 of 10 pages measured')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Audit progress' })).toHaveAttribute('aria-valuenow', '30')
+  })
+
+  it('shows pages measured so far, with no bar, before the total is known', async () => {
+    providerMocks.getAuditStatus.mockResolvedValue({
+      id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+      createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+      progress: { pagesMeasured: 1, currentStep: 'discovering' },
+    })
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(screen.getByText('Discovering pages')).toBeInTheDocument()
+    expect(screen.getByText('1 page measured so far')).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
   it('surfaces a stalled job instead of polling forever', async () => {
     renderRunPage()
     await act(async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SiteAuditEngine } from './site'
-import type { AuditErrorCode, AuditReport, PageSnapshot } from './types'
+import type { AuditErrorCode, AuditProgress, AuditReport, PageSnapshot } from './types'
 
 // The site engine's job here is orchestration, not URL validation: the
 // real check does a live DNS lookup (and the sandbox resolver answers
@@ -143,5 +143,60 @@ describe('SiteAuditEngine', () => {
     expect(blocked?.report.run.status).toBe('failed')
     expect(blocked?.report.error?.code).toBe('security_blocked')
     expect(attempts.get('https://example.com/blocked')).toBe(1)
+  })
+
+  it('reports real progress: count first, total once discovery builds the queue', async () => {
+    const pages = new Map([
+      ['https://example.com/', '<a href="/about">About</a><a href="/contact">Contact</a>'],
+      ['https://example.com/about', ''],
+      ['https://example.com/contact', ''],
+    ])
+    const fake = { audit: async ({ url }: { url: string }) => report(url, pages.get(url) ?? '') }
+    const seen: AuditProgress[] = []
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({
+      url: 'https://example.com/', maxPages: 3, onProgress: (progress) => { seen.push(progress) },
+    })
+    expect(result.pages).toHaveLength(3)
+    // The first page is measured before discovery, so the first update
+    // carries no total — only real numbers are ever reported.
+    expect(seen).toEqual([
+      { pagesMeasured: 1, currentStep: 'discovering' },
+      { pagesMeasured: 1, pagesTotal: 3, currentStep: 'measuring' },
+      { pagesMeasured: 2, pagesTotal: 3, currentStep: 'measuring' },
+      { pagesMeasured: 3, pagesTotal: 3, currentStep: 'measuring' },
+    ])
+  })
+
+  it('counts a retried page once in progress, when its measurement lands', async () => {
+    const attempts = new Map<string, number>()
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        const count = (attempts.get(url) ?? 0) + 1
+        attempts.set(url, count)
+        if (url === 'https://example.com/flaky' && count === 1) return failedReport(url)
+        return report(url, '<a href="/flaky">Flaky</a>')
+      },
+    }
+    const seen: AuditProgress[] = []
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({
+      url: 'https://example.com/', maxPages: 2, onProgress: (progress) => { seen.push(progress) },
+    })
+    expect(result.pages).toHaveLength(2)
+    expect(attempts.get('https://example.com/flaky')).toBe(2)
+    expect(seen).toEqual([
+      { pagesMeasured: 1, currentStep: 'discovering' },
+      { pagesMeasured: 1, pagesTotal: 2, currentStep: 'measuring' },
+      { pagesMeasured: 2, pagesTotal: 2, currentStep: 'measuring' },
+    ])
+  })
+
+  it('never fails the audit when the progress callback throws', async () => {
+    const fake = { audit: async ({ url }: { url: string }) => report(url, '') }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({
+      url: 'https://example.com/', maxPages: 1,
+      onProgress: () => { throw new Error('progress sink is down') },
+    })
+    expect(result.run.status).toBe('completed')
+    expect(result.pages).toHaveLength(1)
   })
 })

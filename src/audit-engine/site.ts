@@ -1,11 +1,20 @@
 import { assertPublicTarget } from './security'
 import { discoverRobots, discoverSitemaps, isAllowedByRobots, type RobotsPolicy, type SitemapDiscovery } from './discovery'
-import type { AuditReport, AuditRequest } from './types'
+import type { AuditProgress, AuditProgressCallback, AuditReport, AuditRequest } from './types'
 import { AUDIT_ENGINE_VERSION, AuditEngine } from './engine'
 
 export interface SiteAuditRequest extends AuditRequest {
   maxPages?: number
   concurrency?: number
+  /**
+   * Called with real progress as the run proceeds: once the first page
+   * is measured (total still unknown — discovery has not run yet), once
+   * discovery has built the queue (total known), and after each further
+   * page is measured. A retried page reports once, when its measurement
+   * finally lands. The callback is awaited, and a throwing callback
+   * never fails the audit — progress is best-effort.
+   */
+  onProgress?: AuditProgressCallback
 }
 
 export interface SitePageResult {
@@ -131,6 +140,17 @@ export class SiteAuditEngine {
       const firstUrl = target.href
       const timeoutMs = Math.min(request.timeoutMs ?? 10_000, 15_000)
 
+      // Progress is best-effort: a failing callback must never fail the
+      // audit itself, so a throw is logged and the run continues.
+      const emit = async (progress: AuditProgress): Promise<void> => {
+        if (!request.onProgress) return
+        try {
+          await request.onProgress(progress)
+        } catch (error) {
+          console.warn('[site-audit] progress callback failed', error)
+        }
+      }
+
       // Measure one page, retrying a transient failure with a fresh
       // browser. Only retryable failures are retried: a blocked target
       // (security_blocked, or recoverable: false) will fail the same way
@@ -169,6 +189,10 @@ export class SiteAuditEngine {
         }
       }
 
+      // The first page is measured before discovery, so the total is
+      // not known yet: report the count honestly without a total.
+      await emit({ pagesMeasured: 1, currentStep: 'discovering' })
+
       const { robots, sitemap } = await this.discoveryLoader(first.page.finalUrl)
       const discovery: SiteAuditDiscovery = {
         robotsFound: robots.found,
@@ -190,6 +214,10 @@ export class SiteAuditEngine {
       const allDiscovered = [...new Set([first.page.finalUrl, ...sitemap.urls, ...linkedQueue])]
       const discoveredUrls = allDiscovered.filter(url => sameOrigin(url, first.page!.finalUrl))
       const pages: SitePageResult[] = [{ url: first.page.finalUrl, report: first }]
+      // Discovery has built the queue, so the total the run plans to
+      // measure is now known: the first page plus the queued pages.
+      const pagesTotal = 1 + queue.length
+      await emit({ pagesMeasured: 1, pagesTotal, currentStep: 'measuring' })
       let cursor = 0
 
       const worker = async () => {
@@ -227,6 +255,9 @@ export class SiteAuditEngine {
               },
             })
           }
+          // One emit per page that lands (measured or failed): a retried
+          // page reports once, when auditPage returns, never per attempt.
+          await emit({ pagesMeasured: pages.length, pagesTotal, currentStep: 'measuring' })
         }
       }
 
