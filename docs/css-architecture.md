@@ -38,7 +38,7 @@ The import order remains an explicit contract, but ownership and specificity sho
 
 ## Current inventory
 
-Measured from the current stylesheet source on 21 November 2026.
+Measured from the current stylesheet source on 8 December 2026 (master @ `a174ff6`).
 
 | Stylesheet | Source units | Selector occurrences | Media queries | !important | Current role |
 |---|---:|---:|---:|---:|---|
@@ -50,17 +50,17 @@ Measured from the current stylesheet source on 21 November 2026.
 | `components.css` | 3,048 | 29 | 2 | 0 | Remaining shared application presentation |
 | `recommendations.css` | 7,042 | 74 | 8 | 0 | Recommendation feature |
 | `dashboard.css` | 194 | 2 | 2 | 0 | Dashboard feature |
-| `platform-pages.css` | 6,738 | 78 | 6 | 0 | Platform feature pages |
-| `lead-home.css` | 21,294 | 255 | 17 | 0 | Public landing feature |
+| `platform-pages.css` | 7,055 | 78 | 6 | 0 | Platform feature pages |
+| `lead-home.css` | 21,260 | 246 | 17 | 0 | Public landing feature |
 | `public-refresh.css` | 11,618 | 130 | 4 | 0 | Public information/shared presentation |
 | `public-services.css` | 2,235 | 33 | 2 | 0 | Public services feature |
 | `audit.css` | 26,531 | 338 | 22 | 0 | Audit feature |
 | `standards.css` | 695 | 7 | 1 | 0 | Standards feature |
-| `performance-metrics.css` | 1,550 | 19 | 1 | 0 | Performance feature |
-| `onboarding.css` | 6,342 | 84 | 3 | 0 | Onboarding feature |
+| `performance-metrics.css` | 1,549 | 19 | 1 | 0 | Performance feature |
+| `onboarding.css` | 6,566 | 87 | 3 | 0 | Onboarding feature |
 | `quality.css` | 545 | 11 | 2 | 4 | Focus/reduced-motion/forced-colour contracts |
 
-**Measured total:** 113,082 source units, 1,369 selector occurrences, 85 media-query occurrences and 4 `!important` declarations.
+**Measured total:** 113,588 source units, 1,363 selector occurrences, 85 media-query occurrences and 4 `!important` declarations.
 
 The architecture check measures source length with JavaScript `String.length` (UTF-16 code units); despite the check's internal `bytes` field name, this is not an encoded byte count. These are source-level architecture metrics, not compressed production bundle measurements.
 

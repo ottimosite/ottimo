@@ -21,6 +21,8 @@ Email delivery uses custom SMTP configured in the Supabase dashboard. The Confir
 
 Sessions are provider-managed Supabase sessions verified server-side. The browser never stores session secrets or server credentials.
 
+The session loading gate times out after 10 seconds with Try again / Sign in instead of hanging, and a returning user sees the app shell immediately from a cached session (metadata only, never a token) while the session verifies in the background; only a confirmed 401 gates it. If a session expires mid-task, the user is routed to `/signin?expired=1` and returns to where they left off — an audit already running keeps going server-side and the run reattaches on return.
+
 ## Websites and audits
 
 Websites belong to exactly one workspace. Any workspace owner can add websites and audit any URL in their own workspace — no platform role is needed for that. The `admin` role only gates the admin console at `/app/admin` (see [docs/admin-access.md](docs/admin-access.md)).
@@ -29,6 +31,8 @@ Websites belong to exactly one workspace. Any workspace owner can add websites a
 - **Run an audit — `/app/audits/new`:** pick a website (or enter a URL). A website record is created automatically when you run the audit, as the page promises.
 - **Audit flow:** the app posts a `websiteId` to `/.netlify/functions/audit-start`, which verifies the session, checks the website belongs to the caller's workspace, queues a durable audit job and returns HTTP 202 with a job ID. It then invokes the background worker `audit-site-background`, which re-resolves the website, runs the Chromium audit engine and stores the report. The browser follows job state via `audit-status` instead of waiting on one synchronous request.
 - **Live audit scope:** performance, search/SEO, accessibility and technical quality. Usability and AI readiness are product direction; the live engine does not measure them yet and their absence is never turned into a score.
+- **INP:** lab audits measure INP with a bounded synthetic interaction pass (up to 16 safe scripted interactions after load measurement) and label the figure as synthetic lab data, not real-user data. A page with nothing to interact with still reports INP as not measured. Real-user INP from the CrUX API is a separate follow-up.
+- **Verification:** a fix is only marked verified when a re-audit proves it — a finding that merely disappears is `inconclusive` unless every affected page was measured in the re-audit.
 - **Results:** `audits-list` and `audit-get` expose only released, tenant-owned audit data.
 
 The audit engine is documented in [docs/audit-engine.md](docs/audit-engine.md). It never manufactures measurements: unavailable evidence stays unavailable.
@@ -85,6 +89,12 @@ The local demo needs no environment variables. The server functions need the Sup
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key used for Auth API calls |
 | `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key). The functions send it as the PostgREST key; the anon key is rejected with `Invalid API key` |
 | `OTTIMO_AUDIT_WORKER_SECRET` | Shared secret between `audit-start` and `audit-site-background`. Audits return 503 `AUDIT_SERVICE_NOT_CONFIGURED` without it |
+| `OTTIMO_LOCAL_AUDIT` | Local-only. `true` runs the audit engine in-process instead of invoking the background worker. Set only by `scripts/dev-local.mjs`; never set in Netlify |
+| `VITE_AUTH_LOGIN_URL` | Client-side, build-time. Where the app sends a user who needs to sign in. Defaults to `/signin` |
+| `VITE_AUTH_REQUIRED` | Client-side, build-time. Forces authentication outside production when `true`. Authentication is always required in production builds regardless |
+| `SITE_URL` | Build-time. Canonical site URL used when generating the public pages. Defaults to `https://ottimo-site.netlify.app` |
+
+`OTTIMO_AUTH_LOGIN_URL` is not a live variable: the dead `auth-login` endpoint that used it was deleted (PR #357) and the variable is unreferenced anywhere. Do not set it.
 
 In Netlify these are set in Site settings → Environment variables (Production, Deploy Previews and Branch deploys). Changing one requires a redeploy to take effect.
 
@@ -167,7 +177,7 @@ tests/
 
 ## Demo behaviour
 
-The app starts with a saved snapshot of a real public website: Wikipedia. The default fixture is stored locally so the UI and CI do not depend on a live third-party request.
+In production no page renders local demo data: the dashboard, websites and audit pages are server-backed, and the seed fallback is gated to e2e/test mode only. The deterministic Wikipedia fixture below is used by the public `/example-audit` sample-audit page and by e2e/test runs, where it is labelled as a fixture.
 
 The snapshot is deliberately conservative: structural observations are retained as evidence, while unavailable browser measurements remain unavailable rather than being invented.
 
@@ -207,6 +217,7 @@ Production authentication is provider-managed through Supabase Auth:
 - `/.netlify/functions/auth-start`: accepts an email and requests a provider-managed passwordless email. Used by `/signin`.
 - `/.netlify/functions/auth-resend`: repeats the provider-managed email request through the same enumeration-resistant boundary.
 - `/.netlify/functions/auth-verify?token_hash=...&type=signup|magiclink`: a GET only redirects to `/auth/confirm` without verifying anything; the confirm form POSTs back to `auth-verify`, which verifies the provider token server-side, completes the verified lifecycle, establishes the `ottimo_auth` HttpOnly session cookie and lands on `/app/dashboard`. The token is spent only by that explicit submit, so a link preview, prefetcher or scanner cannot consume it first. The implicit-flow hash callback remains as a fallback for links that still carry `#access_token`.
+- `/.netlify/functions/auth-callback`: accepts a provider session from the implicit-flow hash callback (`#access_token=…`) and establishes the `ottimo_auth` HttpOnly session cookie. Fallback only, for links that still carry a URL fragment.
 - `/.netlify/functions/auth-session`: verifies the provider session and requires a confirmed email plus an Ottimo workspace.
 - `/.netlify/functions/auth-signout`: revokes the provider session and clears the local HttpOnly cookie.
 - `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job. Returns 503 `AUDIT_SERVICE_NOT_CONFIGURED` when the worker secret is not set.
@@ -242,7 +253,7 @@ CI runs the Quality Gate on pull requests to `master` (`.github/workflows/qualit
 
 ## Production security boundary
 
-The deployed browser surface applies baseline security headers through `netlify.toml`.
+The deployed browser surface applies baseline security headers through `netlify.toml` (Content-Security-Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer-Policy, Permissions-Policy). `Strict-Transport-Security` is currently served by Netlify's platform default (`max-age=31536000; includeSubDomains; preload`); the explicit repo-owned header added in PR #360 was reverted by the PR #361 merge and re-applying it is pending (see CHANGELOG).
 
 Session tokens are provider-managed Supabase sessions and are verified server-side. An application-level error boundary contains unexpected render failures without treating them as audit results or modifying persisted evidence.
 

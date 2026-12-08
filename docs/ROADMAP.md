@@ -2,7 +2,7 @@
 
 > **Status:** Living roadmap  
 > **Planning issue:** #146  
-> **Last updated:** 2026-12-07
+> **Last updated:** 2026-12-08
 
 ## 1. North-star outcome
 
@@ -308,24 +308,28 @@ A changed roadmap is not a failure. An undocumented change of direction is.
 
 ## 9. Current priority sequence
 
-The public product foundation has been delivered and the master quality gate has passed. Phase 2 has also landed incrementally, including the durable asynchronous audit workflow in PR #315 — and since then the account lifecycle itself: onboarding is implemented and returning-user sign-in exists at `/signin` (PR #322), the token-hash confirm flow (PR #326) and the move of durable tenant state from Netlify Blobs to Supabase (PR #330, with service-role table grants in PR #331). Sign-in was verified end to end on the live site on 2026-12-07. A fresh `/start` onboarding retest for a brand-new user is still pending, and a fix is in flight to wire website management to the server so any workspace owner can add websites and audit them (the audit currently checks a website list that is never populated server-side).
+The public product foundation has been delivered and the master quality gate has passed. Phase 2 has also landed incrementally, including the durable asynchronous audit workflow in PR #315 — and since then the account lifecycle itself: onboarding is implemented and returning-user sign-in exists at `/signin` (PR #322), the token-hash confirm flow (PR #326) and the move of durable tenant state from Netlify Blobs to Supabase (PR #330, with service-role table grants in PR #331). Sign-in was verified end to end on the live site on 2026-12-07.
 
-Issues #151–154 and #274–276 remain open; they are not closed by this update.
+Website management is server-backed (PR #332): any workspace owner can add websites and audit any URL in their own workspace, and the first live server-side audit completed on 2026-12-07 at 22:56 — 95/100 on the portfolio site, partial (5 of 10 pages measured). Since then the inspection top items have shipped: demo data no longer renders as the user's own (PR #336, M1), the unauthenticated `collect-page` proxy is deleted (PR #337, M2), partial audits are honest and retryable (PR #338, M4), subresource requests are validated against the SSRF rules (PR #355, M3), CLS/INP are measured per the web-vitals definitions (PR #356, #352) with INP now measured in lab audits by a synthetic interaction pass (PR #361), verification requires proof (PR #358, #353), the session gate has a timeout, escape and cached session (PR #359, #343), the dead `auth-login` endpoint is deleted (PR #357, #347), session expiry mid-audit routes back to sign-in with return-to (PR #362, #345), the audit run now shows real progress (PR #363, #349), and audit-engine visibility is decided in ADR-002 (PR #354). Issues #152, #153, #274, #275 and #276 are closed as completed; #151 and #154 remain open (rewritten 2026-12-08).
+
+Still pending: a fresh `/start` onboarding retest for a brand-new user, the live dashboard check after M1, and a live audit retest covering the M3/M4/CLS-INP/synthetic-INP changes (offered 2026-12-08, deferred by Adrian — "not yet"). Running-audit visibility (#344) is in progress. One regression is open: PR #361 reverted PR #360 in full, so react-router is back at 7.18.3 and the repo-owned HSTS header is gone — re-applying #360 is pending and #351 stays open until then.
 
 The live audit engine currently measures four categories: performance, search/SEO, accessibility and technical quality. Experience/usability and AI readiness remain product direction until their live evidence collectors are implemented. The onboarding in-memory rate limiter is per runtime instance; a shared or provider-level abuse-control decision remains open under #154. CSS architecture issue #167 remains open for evidence-based final reassessment.
 
 Unless new evidence changes the plan:
 
-1. Complete and verify the remaining Phase 2 account, verification, session, audit-gating and authorization criteria in #151–154 and #274–276.
-2. Resolve the durable/distributed onboarding abuse-control approach under #154 before claiming production-wide rate limiting.
-3. Expand live audit measurement only when evidence contracts and collectors are ready for usability and AI readiness; preserve explicit unavailable and inferred states.
-4. Improve audit reporting so customers can move from findings to evidence, affected pages and prioritized actions.
-5. Connect findings to action lifecycle, re-audit and verification.
-6. Strengthen website history, comparisons and recurring-issue intelligence.
-7. Complete the evidence-based CSS architecture reassessment in #167 after the full quality gate and rendered QA.
-8. Build evidence-led education and growth content.
-9. Introduce payment and commercial entitlements after the audit and improvement loop gives customers a reason to return.
-10. Expand automation, reporting and advanced capabilities.
+1. Re-apply PR #360 (react-router ≥7.18.5, repo-owned HSTS) and close #351 on verification.
+2. Complete the audit-run progress indicator (#349) and running-audit visibility (#344).
+3. Complete and verify the remaining Phase 2 account, verification, session, audit-gating and authorization criteria in #151 and #154.
+4. Resolve the durable/distributed onboarding abuse-control approach under #154 before claiming production-wide rate limiting.
+5. Expand live audit measurement only when evidence contracts and collectors are ready for usability and AI readiness; preserve explicit unavailable and inferred states. Add real-user field data (CrUX) as the complement to lab INP, and surface the 10-page crawl cap (`truncated` flag) in the saved report.
+6. Improve audit reporting so customers can move from findings to evidence, affected pages and prioritized actions, including shareable reports (S12).
+7. Connect findings to action lifecycle, re-audit and verification.
+8. Strengthen website history, comparisons and recurring-issue intelligence.
+9. Complete the evidence-based CSS architecture reassessment in #167 after the full quality gate and rendered QA.
+10. Build evidence-led education and growth content.
+11. Introduce payment and commercial entitlements after the audit and improvement loop gives customers a reason to return.
+12. Expand automation, reporting and advanced capabilities.
 
 This ordering can change, but the roadmap must be updated before a new direction becomes the development path.
 
