@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SiteAuditEngine } from './site'
-import type { AuditReport, PageSnapshot } from './types'
+import type { AuditErrorCode, AuditReport, PageSnapshot } from './types'
+
+// The site engine's job here is orchestration, not URL validation: the
+// real check does a live DNS lookup (and the sandbox resolver answers
+// example.com with a blocked-range address), so it is stubbed out. The
+// security module has its own test file.
+vi.mock('./security', () => ({
+  AuditSecurityError: class extends Error {},
+  assertPublicTarget: async (rawUrl: string) => new URL(rawUrl),
+  assertRedirectTarget: async (rawUrl: string) => new URL(rawUrl),
+}))
 
 const page = (url: string, html: string): PageSnapshot => ({
   requestedUrl: url, finalUrl: url, status: 200, statusText: 'OK', contentType: 'text/html',
@@ -12,6 +22,18 @@ const report = (url: string, html: string): AuditReport => ({
   engineVersion: 'test',
   run: { id: crypto.randomUUID(), status: 'completed', startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), durationMs: 1 },
   page: page(url, html), evidence: [], measurements: [], checks: [], findings: [],
+})
+
+const failedReport = (url: string, code: AuditErrorCode = 'browser_error', recoverable = true): AuditReport => ({
+  engineVersion: 'test',
+  run: { id: crypto.randomUUID(), status: 'failed', startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), durationMs: 1 },
+  evidence: [], measurements: [], checks: [], findings: [],
+  error: { code, message: 'page.content: Target page, context or browser has been closed', recoverable },
+})
+
+const emptyDiscovery = async () => ({
+  robots: { found: false, sitemaps: [], disallow: [], allow: [] },
+  sitemap: { found: false, documents: [], urls: [] },
 })
 
 describe('SiteAuditEngine', () => {
@@ -53,5 +75,73 @@ describe('SiteAuditEngine', () => {
     expect(audited).toEqual(expect.arrayContaining(['https://example.com/from-sitemap', 'https://example.com/linked']))
     expect(audited).not.toContain('https://example.com/private/from-sitemap')
     expect(result.discovery.sitemapPageCount).toBe(2)
+  })
+
+  it('retries a page whose browser died once, then measures it', async () => {
+    const attempts = new Map<string, number>()
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        const count = (attempts.get(url) ?? 0) + 1
+        attempts.set(url, count)
+        if (url === 'https://example.com/flaky' && count === 1) return failedReport(url)
+        return report(url, '<a href="/flaky">Flaky</a>')
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    const flaky = result.pages.find(item => item.url === 'https://example.com/flaky')
+    expect(flaky?.report.run.status).toBe('completed')
+    expect(flaky?.report.page).toBeDefined()
+    expect(attempts.get('https://example.com/flaky')).toBe(2)
+    expect(result.run.status).toBe('completed')
+  })
+
+  it('retries the entry page instead of failing the whole audit', async () => {
+    const attempts = new Map<string, number>()
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        const count = (attempts.get(url) ?? 0) + 1
+        attempts.set(url, count)
+        if (url === 'https://example.com/' && count === 1) return failedReport(url)
+        return report(url, '')
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 2 })
+    expect(result.run.status).toBe('completed')
+    expect(result.pages).toHaveLength(1)
+    expect(result.pages[0].report.run.status).toBe('completed')
+    expect(attempts.get('https://example.com/')).toBe(2)
+  })
+
+  it('gives up after three attempts and keeps the page as failed', async () => {
+    const attempts = new Map<string, number>()
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        attempts.set(url, (attempts.get(url) ?? 0) + 1)
+        if (url === 'https://example.com/flaky') return failedReport(url)
+        return report(url, '<a href="/flaky">Flaky</a>')
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    const flaky = result.pages.find(item => item.url === 'https://example.com/flaky')
+    expect(flaky?.report.run.status).toBe('failed')
+    expect(attempts.get('https://example.com/flaky')).toBe(3)
+    // The run still completes: one failed page makes it partial, not failed.
+    expect(result.run.status).toBe('completed')
+  })
+
+  it('does not retry a page blocked for safety reasons', async () => {
+    const attempts = new Map<string, number>()
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        attempts.set(url, (attempts.get(url) ?? 0) + 1)
+        if (url === 'https://example.com/blocked') return failedReport(url, 'security_blocked', false)
+        return report(url, '<a href="/blocked">Blocked</a>')
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    const blocked = result.pages.find(item => item.url === 'https://example.com/blocked')
+    expect(blocked?.report.run.status).toBe('failed')
+    expect(blocked?.report.error?.code).toBe('security_blocked')
+    expect(attempts.get('https://example.com/blocked')).toBe(1)
   })
 })

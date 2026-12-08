@@ -38,6 +38,22 @@ const DEFAULT_MAX_PAGES = 10
 const MAX_ALLOWED_PAGES = 25
 const DEFAULT_CONCURRENCY = 2
 
+/**
+ * How many times a single page is measured before the run gives up on
+ * it. A page whose browser dies mid-load (the "Target page, context or
+ * browser has been closed" failure seen on 5 of 10 pages in the 22:56
+ * retest) gets a fresh browser on each attempt — the collector launches
+ * one per page — so a transient crash usually recovers on the retry.
+ */
+export const MAX_PAGE_ATTEMPTS = 3
+
+/**
+ * Retries stop starting once the run has been going this long, so a
+ * retry-heavy run still leaves time to save the result before the
+ * 300 s worker timeout kills the function.
+ */
+export const PAGE_RETRY_BUDGET_MS = 240_000
+
 const sameOrigin = (candidate: string, origin: string) => {
   try { return new URL(candidate).origin === new URL(origin).origin } catch { return false }
 }
@@ -115,7 +131,30 @@ export class SiteAuditEngine {
       const firstUrl = target.href
       const timeoutMs = Math.min(request.timeoutMs ?? 10_000, 15_000)
 
-      const first = await this.pageEngine.audit({ ...request, url: firstUrl, timeoutMs })
+      // Measure one page, retrying a transient failure with a fresh
+      // browser. Only retryable failures are retried: a blocked target
+      // (security_blocked, or recoverable: false) will fail the same way
+      // every time, so retrying it only burns the run's time budget.
+      const auditPage = async (url: string): Promise<AuditReport> => {
+        let last: AuditReport | undefined
+        for (let attempt = 1; attempt <= MAX_PAGE_ATTEMPTS; attempt++) {
+          const report = await this.pageEngine.audit({ ...request, url, timeoutMs })
+          const retryable = report.run.status === 'failed'
+            && report.error?.recoverable !== false
+            && report.error?.code !== 'security_blocked'
+          if (!retryable) return report
+          last = report
+          if (attempt < MAX_PAGE_ATTEMPTS && performance.now() - started < PAGE_RETRY_BUDGET_MS) {
+            console.warn(`[site-audit] retrying page ${url} (attempt ${attempt} failed: ${report.error?.code ?? 'unknown'})`)
+            continue
+          }
+          console.warn(`[site-audit] giving up on page ${url} after ${attempt} attempt${attempt === 1 ? '' : 's'} (${report.error?.code ?? 'unknown'})`)
+          break
+        }
+        return last as AuditReport
+      }
+
+      const first = await auditPage(firstUrl)
       if (first.run.status === 'failed' || !first.page) {
         return {
           engineVersion: first.engineVersion,
@@ -162,11 +201,7 @@ export class SiteAuditEngine {
           try {
             const safe = await assertPublicTarget(url)
             if (!isAllowedByRobots(safe.href, robots)) continue
-            const report = await this.pageEngine.audit({
-              ...request,
-              url: safe.href,
-              timeoutMs,
-            })
+            const report = await auditPage(safe.href)
             pages.push({ url: safe.href, report })
           } catch (error) {
             pages.push({

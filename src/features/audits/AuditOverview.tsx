@@ -7,6 +7,7 @@ import { ServerAuditProvider } from '../../services/server-audit'
 import { auditStandards } from '../../services/audit'
 import { Badge, Button, Card, Progress, Score } from '../../components/ui'
 import { formatDate } from '../../lib/format'
+import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
 import type { Audit, OptimizationAction } from '../../types/domain'
@@ -197,6 +198,13 @@ export function AuditOverview() {
   if (!audit) return <Card><h1>Loading audit…</h1><p className="muted">Retrieving the released audit for this workspace.</p></Card>
   const website = websites.find(item => item.id === audit.websiteId) ?? { id: audit.websiteId, name: audit.url, url: audit.url }
 
+  // The headline score is calculated from the pages that measured only
+  // (see toResult): when the audit is partial, both the banner and the
+  // score below say so, so a half-measured report never presents as a
+  // full one.
+  const measuredPageCount = audit.healthModel?.pages.length ?? 0
+  const failedPageCount = audit.failedPages?.length ?? 0
+
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
   const topIssues = openIssues.slice().sort((a, b) => b.priority - a.priority).slice(0, 3)
@@ -221,10 +229,14 @@ export function AuditOverview() {
       </div>
     </header>
 
-    {audit.partial && (audit.failedPages?.length ?? 0) > 0 && <Card className="partial-audit-banner">
-      <div className="section-head"><div><span className="eyebrow">Partial audit</span><h2>Some pages could not be measured.</h2></div><Badge tone="medium">{audit.failedPages?.length ?? 0} failed page{audit.failedPages?.length === 1 ? '' : 's'}</Badge></div>
-      <p>This report covers {audit.healthModel?.pages.length ?? 0} completed page{audit.healthModel?.pages.length === 1 ? '' : 's'}. Findings and scores reflect the pages that measured; failed pages are excluded from the result.</p>
-      <ul className="partial-audit-pages">{audit.failedPages?.map((page, index) => <li key={`${page.url}-${index}`}><code>{page.url}</code><span>{page.message}</span></li>)}</ul>
+    {audit.partial && failedPageCount > 0 && <Card className="partial-audit-banner">
+      <div className="section-head"><div><span className="eyebrow">Partial audit</span><h2>{failedPageCount} page{failedPageCount === 1 ? '' : 's'} couldn’t be loaded.</h2></div><Badge tone="medium">{failedPageCount} failed page{failedPageCount === 1 ? '' : 's'}</Badge></div>
+      <p>This report covers {measuredPageCount} of {measuredPageCount + failedPageCount} pages. The {failedPageCount} page{failedPageCount === 1 ? '' : 's'} that couldn’t be loaded {failedPageCount === 1 ? 'was' : 'were'} skipped and not scored.</p>
+      <ul className="partial-audit-pages">{audit.failedPages?.map((page, index) => <li key={`${page.url}-${index}`}><code>{page.url}</code><span>{plainPageFailureMessage(page)}</span></li>)}</ul>
+      <div className="partial-audit-retry">
+        <Button onClick={() => navigate(`/app/audits/new/run?audit=${encodeURIComponent(audit.id)}`)}>Retry the audit</Button>
+        <span className="muted">Runs the audit again — the pages that failed will be measured again.</span>
+      </div>
     </Card>}
 
     <AuditCommandCentre2 audit={audit} openIssues={openIssues} actions={actions} />
@@ -261,7 +273,7 @@ export function AuditOverview() {
 
     <div className="audit-summary-grid audit-health-row">
       <Card className="audit-health">
-        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
+        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} {audit.partial && failedPageCount > 0 && <small className="muted">Based on {measuredPageCount} of {measuredPageCount + failedPageCount} pages — {failedPageCount} page{failedPageCount === 1 ? '' : 's'} couldn’t be measured.</small>} {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
         <div className="health-explanation"><span className="eyebrow">How the score works</span><p>{audit.health?.methodology ?? 'Health is shown only when the audit has enough measured evidence.'}</p><span className="eyebrow">Priority focus</span><p>{openIssues.length ? `${openIssues.length} open issue${openIssues.length === 1 ? '' : 's'} need a decision.` : 'All recorded issues are resolved.'}</p><Link className="inline-action" to="/app/recommendations">Review action queue <span aria-hidden="true">→</span></Link></div>
       </Card>
       <Card className="open-issues-card"><span className="muted">Open issues</span><strong className="big-number">{openIssues.length}</strong><div className="severity-list">{Object.entries(severityCounts).map(([severity, count]) => <span key={severity}><Badge tone={severity}>{severity}</Badge> {count}</span>)}</div></Card>

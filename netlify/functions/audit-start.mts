@@ -92,6 +92,13 @@ export default async (request: Request) => {
       }
     }
 
+    // Quota rule for when metering lands (M4): a partial run — an audit
+    // that completes with some pages unmeasured — must not count against
+    // a tenant's audit quota. The user was granted a full measurement;
+    // a half-measured report is not a delivered audit. Any future
+    // per-tenant audit counting must check the saved audit's partial
+    // flag before incrementing, and a retry of a partial audit must not
+    // be charged as a second audit either.
     const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories), nowIso)
     console.log(`[audit-start] queued audit job ${job.id} for website ${website.id}`)
 

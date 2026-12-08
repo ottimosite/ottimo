@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { AuditOverview } from './AuditOverview'
+
+const website = { id: 'site-1', name: 'Example site', url: 'https://example.com', createdAt: '2026-12-07T00:00:00.000Z' }
+
+const failedPages = [
+  'https://example.com/work',
+  'https://example.com/work/local-ai-environment/',
+  'https://example.com/work/ottimo/',
+  'https://example.com/work/personal-dashboard/',
+  'https://example.com/work/warpdrive/',
+].map(url => ({
+  url,
+  code: 'browser_error',
+  message: 'page.content: Target page, context or browser has been closed',
+}))
+
+const partialAudit = {
+  id: 'audit-partial',
+  websiteId: 'site-1',
+  url: 'https://example.com',
+  createdAt: '2026-12-07T22:56:00.000Z',
+  durationMs: 26282,
+  score: 95,
+  health: {
+    score: 95,
+    status: 'good',
+    measuredCategories: ['performance', 'accessibility', 'seo', 'technical'],
+    excludedCategories: [],
+    checks: 60,
+    passed: 55,
+    failed: 5,
+    unavailable: 0,
+    methodology: 'Health is shown only when the audit has enough measured evidence.',
+  },
+  scores: [
+    { category: 'performance', score: 74, measurement: 'measured' },
+    { category: 'accessibility', score: 63, measurement: 'measured' },
+    { category: 'seo', score: 100, measurement: 'measured' },
+    { category: 'technical', score: 100, measurement: 'measured' },
+  ],
+  issues: [],
+  actions: [],
+  standards: ['WCAG 2.2 AA', 'Core Web Vitals', 'Technical SEO'],
+  partial: true,
+  failedPages,
+  healthModel: {
+    version: '1',
+    generatedAt: '2026-12-07T22:56:00.000Z',
+    websiteUrl: 'https://example.com',
+    pages: [
+      'https://example.com/',
+      'https://example.com/about/',
+      'https://example.com/contact/',
+      'https://example.com/work/aat-l3-study-app/',
+      'https://example.com/about',
+    ].map(url => ({ url, archetype: 'page', observations: [], issueIds: [], actionIds: [] })),
+    journeys: [],
+    categoryCoverage: {
+      performance: 'measured',
+      accessibility: 'partial',
+      seo: 'measured',
+      technical: 'measured',
+    },
+  },
+  stats: { source: 'live' },
+}
+
+const { repository } = vi.hoisted(() => ({
+  repository: {
+    audits: () => [] as unknown[],
+    websites: () => [] as unknown[],
+    findAudit: (_id: string) => undefined as unknown,
+    findWebsite: (_id: string) => undefined as unknown,
+  },
+}))
+
+vi.mock('../../services/local-repository', () => ({ localRepository: repository }))
+vi.mock('./AuditCommandCentre2', () => ({ AuditCommandCentre2: () => null }))
+vi.mock('./AIDecisionPanel', () => ({ AIDecisionPanel: () => null }))
+vi.mock('./EvidenceExplorer', () => ({ EvidenceExplorer: () => null }))
+vi.mock('./ResourcePerformancePanel', () => ({ ResourcePerformancePanel: () => null }))
+
+function renderOverview() {
+  return render(
+    <MemoryRouter initialEntries={['/app/audits/audit-partial']}>
+      <Routes>
+        <Route path="/app/audits/:id" element={<AuditOverview />} />
+        <Route path="/app/audits/new/run" element={<div>run page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('AuditOverview partial audit', () => {
+  it('shows plain language for failed pages, never raw engine jargon', async () => {
+    repository.audits = () => [partialAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview()
+
+    expect(await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })).toBeInTheDocument()
+    expect(screen.getAllByText('The browser closed while loading this page.')).toHaveLength(5)
+    expect(screen.getByText(/This report covers 5 of 10 pages\. The 5 pages that couldn’t be loaded were skipped and not scored\./)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/page\.content/i)
+    expect(document.body.textContent).not.toMatch(/target page, context or browser/i)
+  })
+
+  it('carries the partial caveat on the headline score', async () => {
+    repository.audits = () => [partialAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview()
+
+    await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
+    expect(screen.getByText(/Based on 5 of 10 pages — 5 pages couldn’t be measured\./)).toBeInTheDocument()
+  })
+
+  it('offers a retry that re-runs the audit', async () => {
+    repository.audits = () => [partialAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview()
+
+    const retry = await screen.findByRole('button', { name: /retry the audit/i })
+    fireEvent.click(retry)
+    expect(await screen.findByText('run page')).toBeInTheDocument()
+  })
+})
