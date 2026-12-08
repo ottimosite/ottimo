@@ -1,4 +1,5 @@
 import type { AuditResult, AuditIssue, Category, Severity, AuditStats } from '../types/domain'
+import type { AuditJob } from './persistence'
 import { calculateHealth } from '../audit-engine/scoring'
 import { aggregateFindings } from '../audit-engine/aggregation'
 import { buildOptimizationActions } from '../audit-engine/actions'
@@ -284,7 +285,7 @@ export class ServerAuditProvider {
     return payload as T
   }
 
-  async listAudits(): Promise<{ audits: import('../types/domain').Audit[]; websites: import('../types/domain').Website[] }> {
+  async listAudits(): Promise<{ audits: import('../types/domain').Audit[]; websites: import('../types/domain').Website[]; activeJobs: AuditJob[] }> {
     return this.request('/.netlify/functions/audits-list')
   }
 

@@ -33,11 +33,16 @@ export default async (request: Request) => {
       createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }),
       sqlWebsiteSource(workspaceRepository),
     )
-    const [audits, websites] = await Promise.all([
+    const [audits, websites, activeJobs] = await Promise.all([
       repository.listAuditsForListing(session),
       repository.listWebsites(session),
+      // In-flight jobs (and the latest failed job per website) are part
+      // of the listing: without them a user who leaves the run page
+      // comes back to nothing — no running job, no result, no failed
+      // audit to retry (issue #344, M9).
+      repository.listActiveAuditJobs(session),
     ])
-    return json(200, { audits, websites })
+    return json(200, { audits, websites, activeJobs })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The audits could not be retrieved.'
     const status = message === 'AUDIT_NOT_RELEASED' ? 409 : 500

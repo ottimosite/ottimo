@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
+import { ActiveAuditJobs } from '../audits/Audits'
 import { Card, PageHeading, Score, Progress } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 
 export function Dashboard() {
-  const { audits, websites, loading, error } = useWorkspaceData()
+  const { audits, websites, activeJobs, loading, error } = useWorkspaceData()
   const audit = audits[audits.length - 1]
   const website = audit ? websites.find(item => item.id === audit.websiteId) ?? websites[0] : undefined
 
@@ -14,7 +15,9 @@ export function Dashboard() {
 
     {loading ? <Card><p className="muted">Loading your workspace…</p></Card>
       : error ? <Card><p className="error" role="alert">{error}</p></Card>
-      : !audit ? <Card className="empty-state">
+      : <>
+    {activeJobs.length ? <ActiveAuditJobs jobs={activeJobs} websites={websites} /> : null}
+    {!audit ? <Card className="empty-state">
         <span className="eyebrow">No audits yet</span>
         <h2>Run your first audit to see your website&rsquo;s health here.</h2>
         <p>{websites.length ? `You have ${websites.length === 1 ? '1 property' : `${websites.length} properties`} in your workspace and no completed audits yet.` : 'Add a website and run an audit — this overview shows your own measured results, never sample data.'}</p>
@@ -40,6 +43,7 @@ export function Dashboard() {
         <div className="action-list">{audit.issues.filter(i => i.status !== 'resolved').sort((a, b) => b.priority - a.priority).slice(0, 4).map(i => <Link className="action" key={i.id} to="/app/recommendations"><span className={`dot ${i.severity}`} /><span><strong>{i.title}</strong><small>{i.category} · {i.effort} effort · priority {i.priority}</small></span><span>→</span></Link>)}</div>
       </Card>
     </div>
+  </>}
   </>}
   </div>
 }

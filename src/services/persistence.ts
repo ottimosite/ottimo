@@ -38,6 +38,13 @@ export interface PersistentRepository {
   listWebsites(principal: TenantPrincipal): Promise<Website[]>
   listAudits(principal: TenantPrincipal): Promise<Audit[]>
   listAuditsForListing(principal: TenantPrincipal): Promise<Audit[]>
+  /**
+   * Jobs the user can still come back to: queued or running jobs, plus
+   * the latest failed job per website so a failed audit stays
+   * discoverable until a newer job supersedes it. A job whose audit
+   * completed is not listed — the saved audit is the record of it.
+   */
+  listActiveAuditJobs(principal: TenantPrincipal): Promise<AuditJob[]>
   getAudit(principal: TenantPrincipal, auditId: string): Promise<Audit | undefined>
   listAuditsForWebsite(principal: TenantPrincipal, websiteId: string): Promise<Audit[]>
   getAuditJob(principal: TenantPrincipal, jobId: string): Promise<AuditJob | undefined>
@@ -111,12 +118,41 @@ export class TenantRepository implements PersistentRepository {
    * than throwing AUDIT_NOT_RELEASED here because the caller still needs the
    * website list to start that first audit. Direct reads remain gated in
    * getAudit/listAudits.
+   *
+   * The gate is the verified account only — not the current audit state.
+   * A saved audit is released data; gating on `audit_ready` hid every
+   * completed audit from the list the moment a new audit was queued, so
+   * the list went empty exactly while a job was in flight (issue #344).
    */
   async listAuditsForListing(principal: TenantPrincipal): Promise<Audit[]> {
     requirePrincipal(principal)
     const lifecycle = await this.getLifecycle(principal)
-    if (!lifecycle || lifecycle.account !== 'verified' || lifecycle.audit !== 'audit_ready') return []
+    if (!lifecycle || lifecycle.account !== 'verified') return []
     return this.readAudits(principal)
+  }
+
+  /**
+   * The latest job per website that the user can still come back to:
+   * queued or running jobs, plus the latest failed job per website so a
+   * failed audit stays discoverable (with its error and a way back to
+   * the run page, which retries it) until a newer job supersedes it.
+   * Jobs whose audit completed are not listed — the saved audit is the
+   * record of those. Reads go through the tenant-keyed adapter, so
+   * another tenant's jobs can never leak in.
+   */
+  async listActiveAuditJobs(principal: TenantPrincipal): Promise<AuditJob[]> {
+    requirePrincipal(principal)
+    const websites = await this.listWebsites(principal)
+    const jobs: AuditJob[] = []
+    for (const website of websites) {
+      const jobId = await this.getLatestAuditJobId(principal, website.id)
+      if (!jobId) continue
+      const job = await this.getAuditJob(principal, jobId)
+      if (job && (job.state === 'audit_queued' || job.state === 'audit_running' || job.state === 'audit_failed_retryable')) {
+        jobs.push(job)
+      }
+    }
+    return jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
   private async readAudits(principal: TenantPrincipal): Promise<Audit[]> {

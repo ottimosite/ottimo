@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { AUDIT_POLL_TIMEOUT_MS, NewAudit } from './Audits'
+import { AUDIT_POLL_TIMEOUT_MS, ActiveAuditJobs, AuditList, NewAudit } from './Audits'
 import { AuthenticationRequiredError } from '../../services/server-audit'
 import { RETURN_TO_KEY } from '../auth/return-to'
 
@@ -41,6 +41,180 @@ function renderRunPage() {
     </MemoryRouter>,
   )
 }
+
+describe('ActiveAuditJobs', () => {
+  const websites = [website]
+
+  it('shows a running job with website, state, started-at, progress and a link back to the run page', () => {
+    render(
+      <MemoryRouter>
+        <ActiveAuditJobs
+          jobs={[{
+            id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+            createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+            progress: { pagesMeasured: 3, pagesTotal: 10, currentStep: 'measuring' },
+          }]}
+          websites={websites}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Example')).toBeInTheDocument()
+    expect(screen.getByText(/Running · started 7 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/Measuring pages — 3 of 10 pages measured/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /View run/ })).toHaveAttribute('href', '/app/audits/new?website=website-1')
+  })
+
+  it('shows a failed job with its error and a retry link', () => {
+    render(
+      <MemoryRouter>
+        <ActiveAuditJobs
+          jobs={[{
+            id: 'job-2', websiteId: 'website-1', state: 'audit_failed_retryable',
+            createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+            error: { code: 'AUDIT_EXECUTION_FAILED', message: 'The audit could not be completed.', retryable: true },
+          }]}
+          websites={websites}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText(/Failed · started 7 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/The audit could not be completed\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Retry/ })).toHaveAttribute('href', '/app/audits/new?website=website-1')
+  })
+
+  it('renders nothing when no job is open', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ActiveAuditJobs jobs={[]} websites={websites} />
+      </MemoryRouter>,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('AuditList', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    providerMocks.listAudits.mockResolvedValue({ audits: [], websites: [website], activeJobs: [] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+
+  function renderList() {
+    return render(
+      <MemoryRouter initialEntries={['/app/audits']}>
+        <AuditList />
+      </MemoryRouter>,
+    )
+  }
+
+  it('shows a running audit instead of the empty state, with a link back to the run page', async () => {
+    providerMocks.listAudits.mockResolvedValue({
+      audits: [],
+      websites: [website],
+      activeJobs: [{
+        id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+        progress: { pagesMeasured: 1, currentStep: 'discovering' },
+      }],
+    })
+    renderList()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText('Example')).toBeInTheDocument()
+    expect(screen.getByText(/Running · started 7 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/Discovering pages — 1 page measured so far/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /View run/ })).toHaveAttribute('href', '/app/audits/new?website=website-1')
+    expect(screen.queryByText(/No released audits are available yet/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a failed audit discoverable after the fact', async () => {
+    providerMocks.listAudits.mockResolvedValue({
+      audits: [],
+      websites: [website],
+      activeJobs: [{
+        id: 'job-2', websiteId: 'website-1', state: 'audit_failed_retryable',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+        error: { code: 'AUDIT_EXECUTION_FAILED', message: 'The audit could not be completed.', retryable: true },
+      }],
+    })
+    renderList()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/Failed · started 7 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/The audit could not be completed\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Retry/ })).toBeInTheDocument()
+  })
+
+  it('refreshes live progress while a job is in flight and stops when it resolves', async () => {
+    providerMocks.listAudits
+      .mockResolvedValueOnce({
+        audits: [],
+        websites: [website],
+        activeJobs: [{
+          id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+          createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+          progress: { pagesMeasured: 1, pagesTotal: 10, currentStep: 'measuring' },
+        }],
+      })
+      .mockResolvedValueOnce({
+        audits: [],
+        websites: [website],
+        activeJobs: [{
+          id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+          createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+          progress: { pagesMeasured: 5, pagesTotal: 10, currentStep: 'measuring' },
+        }],
+      })
+      .mockResolvedValue({
+        audits: [{ id: 'audit-1', websiteId: 'website-1', url: 'https://example.com', createdAt: '2026-12-07T21:05:00Z', durationMs: 40000, score: 95, scores: [], issues: [], actions: [] }],
+        websites: [website],
+        activeJobs: [],
+      })
+    renderList()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/1 of 10 pages measured/)).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(screen.getByText(/5 of 10 pages measured/)).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(screen.getByText('Example')).toBeInTheDocument()
+    expect(screen.queryByText(/in progress/i)).not.toBeInTheDocument()
+    const callsAfterResolve = providerMocks.listAudits.mock.calls.length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    expect(providerMocks.listAudits.mock.calls.length).toBe(callsAfterResolve)
+  })
+
+  it('shows completed audits and the running job together', async () => {
+    providerMocks.listAudits.mockResolvedValue({
+      audits: [{ id: 'audit-1', websiteId: 'website-1', url: 'https://example.com', createdAt: '2026-12-07T20:00:00Z', durationMs: 40000, score: 95, scores: [], issues: [], actions: [] }],
+      websites: [website],
+      activeJobs: [{
+        id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+      }],
+    })
+    renderList()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getAllByText('Example')).toHaveLength(2)
+    expect(screen.getByRole('link', { name: /View run/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /95/ })).toHaveAttribute('href', '/app/audits/audit-1')
+  })
+})
 
 describe('NewAudit', () => {
   beforeEach(() => {
@@ -140,5 +314,15 @@ describe('NewAudit', () => {
     })
     expect(screen.getByTestId('location')).toHaveTextContent('/signin?expired=1')
     expect(screen.queryByText('We could not complete the audit.')).not.toBeInTheDocument()
+  })
+
+  it('tells the user the audit stays listed in Audits instead of saying they can leave', async () => {
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.queryByText(/You do not need to keep this page open/)).not.toBeInTheDocument()
+    expect(screen.getByText(/your audit keeps running and stays listed in/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Audits' })).toHaveAttribute('href', '/app/audits')
   })
 })
