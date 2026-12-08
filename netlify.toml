@@ -51,10 +51,15 @@
   # name must match netlify/functions/audit-site-background.mts.
   timeout = 300
 
+# HSTS value matches the header Netlify already serves by default on this
+# site (verified 2026-12-08: max-age=31536000; includeSubDomains; preload).
+# Kept explicit here so the repo owns the posture instead of relying on a
+# platform default — and because a value without `preload` would replace
+# the default and silently weaken the live header.
 [[headers]]
   for = "/*"
   [headers.values]
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
     Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src 'self' blob:"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
