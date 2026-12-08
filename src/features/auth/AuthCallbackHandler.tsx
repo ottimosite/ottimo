@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parseSupabaseHashCallback, parseSupabaseHashError } from '../../services/supabase-callback'
+import { consumeReturnTo } from './return-to'
 
 /**
  * Consumes the Supabase verification token the emailed links leave behind.
@@ -11,7 +12,9 @@ import { parseSupabaseHashCallback, parseSupabaseHashError } from '../../service
  * every public page (it is mounted in PublicLayout, which wraps the landing
  * page the links land on), exchanges the token for the HttpOnly session
  * cookie via `auth-callback`, and then takes the user into their workspace —
- * the account dashboard, where they can run a scan or see past scans.
+ * the account dashboard, where they can run a scan or see past scans — or
+ * back to the page they were on, when a session expired mid-task and a
+ * return-to was stored (issue #345, M10).
  *
  * A stale link matters just as much: Supabase redirects an already-used or
  * expired link to the Site URL with `#error=access_denied&error_code=otp_expired`
@@ -59,7 +62,10 @@ export function AuthCallbackHandler() {
 				})
 				if (!response.ok) throw new Error('AUTH_CALLBACK_FAILED')
 				setSigningIn(false)
-				navigate('/app/dashboard', { replace: true })
+				// A session that expired mid-task stored where the user was:
+				// return there instead of always landing on the dashboard
+				// (issue #345, M10). Nothing stored means a normal sign-in.
+				navigate(consumeReturnTo() ?? '/app/dashboard', { replace: true })
 			} catch {
 				// The error page is a public page, so this handler stays mounted
 				// there: clear the overlay or it would sit on top of the error.

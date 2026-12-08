@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { AuthCallbackHandler } from './AuthCallbackHandler'
+import { RETURN_TO_KEY } from './return-to'
 
 function token(): string {
 	const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
@@ -28,6 +29,20 @@ describe('AuthCallbackHandler', () => {
 	afterEach(() => {
 		vi.restoreAllMocks()
 		window.history.pushState(null, '', '/')
+		localStorage.clear()
+	})
+
+	it('returns to the stored page after sign-in instead of the dashboard', async () => {
+		localStorage.setItem(RETURN_TO_KEY, JSON.stringify({
+			path: '/app/audits/new/run?url=https%3A%2F%2Fexample.com',
+			savedAt: Date.now(),
+		}))
+		const accessToken = token()
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ authenticated: true }), { status: 200 }))
+		renderHandler(`#access_token=${accessToken}&expires_in=3600&token_type=bearer&type=signup`)
+
+		await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app/audits/new/run?url=https%3A%2F%2Fexample.com'))
+		expect(localStorage.getItem(RETURN_TO_KEY)).toBeNull()
 	})
 
 	it('renders nothing when the URL carries no verification token', () => {

@@ -1,12 +1,21 @@
-import { FormEvent, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { FormEvent, useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { Card } from '../components/ui'
+import { clearReturnTo } from '../features/auth/return-to'
 
 export function SignInPage() {
+  const location = useLocation()
+  const sessionExpired = new URLSearchParams(location.search).get('expired') === '1'
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const [submittedEmail, setSubmittedEmail] = useState('')
   const [loading, setLoading] = useState(false)
+
+  // A fresh sign-in (no expired flag) is not a resume: a return-to stored
+  // by an abandoned expiry must not hijack this sign-in later.
+  useEffect(() => {
+    if (!sessionExpired) clearReturnTo()
+  }, [sessionExpired])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -77,7 +86,9 @@ export function SignInPage() {
     <div className="onboarding-page-intro">
       <span className="eyebrow">Welcome back</span>
       <h1 id="signin-title">Sign in to your Ottimo workspace.</h1>
-      <p>Enter the email address you used for your workspace. We’ll send you a verification email — no password needed.</p>
+      {sessionExpired
+        ? <p role="status">Your session expired — sign in to resume. You’ll return to where you were.</p>
+        : <p>Enter the email address you used for your workspace. We’ll send you a verification email — no password needed.</p>}
     </div>
     <Card className="onboarding-card">
       <form onSubmit={submit} noValidate>

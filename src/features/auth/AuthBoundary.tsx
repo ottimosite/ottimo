@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { consumeReturnTo, saveReturnTo } from './return-to'
 
 export interface ClientAuthSession {
   authenticated: boolean
@@ -59,6 +61,14 @@ interface AuthContextValue {
   loading: boolean
   timedOut: boolean
   error?: string
+  /**
+   * True when a session the user previously had has since been confirmed
+   * gone (a 401 after an authenticated session). A first visit that never
+   * had a session is not an expiry. The gate uses this to explain what
+   * happened instead of dropping the user out of a task with the generic
+   * "Authentication required" screen (issue #345, M10).
+   */
+  sessionExpired: boolean
   refresh: (options?: { background?: boolean }) => Promise<void>
   signOut: () => Promise<void>
 }
@@ -113,6 +123,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => authRequired && readCachedSession() === null)
   const [timedOut, setTimedOut] = useState(false)
   const [error, setError] = useState<string>()
+  const [sessionExpired, setSessionExpired] = useState(false)
+  // Whether an authenticated session has ever been observed in this page
+  // lifetime — seeded from the cache, so a cached session that comes back
+  // 401 counts as an expiry, not a first visit.
+  const hadSessionRef = useRef(readCachedSession() !== null)
 
   /**
    * Re-checks the session. Only the initial load (and an explicit retry)
@@ -138,6 +153,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const next = await readSession()
       writeCachedSession(next)
+      if (next.authenticated) {
+        hadSessionRef.current = true
+        setSessionExpired(false)
+      } else if (hadSessionRef.current) {
+        // A confirmed 401 after a session we had: the session expired.
+        // This is what the gate explains, instead of silently swapping
+        // the user out of whatever they were doing (issue #345, M10).
+        setSessionExpired(true)
+      }
       setSession(next)
     } catch (error) {
       if (background) {
@@ -170,6 +194,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     writeCachedSession({ authenticated: false })
+    // A deliberate sign-out is not an expiry: the gate must show the
+    // generic sign-in screen afterwards, not "your session expired".
+    hadSessionRef.current = false
+    setSessionExpired(false)
     if (!authRequired) {
       setSession({ authenticated: false })
       return
@@ -178,7 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession({ authenticated: false })
   }, [])
 
-  const value = useMemo(() => ({ session, loading, timedOut, error, refresh, signOut }), [session, loading, timedOut, error, refresh, signOut])
+  const value = useMemo(() => ({ session, loading, timedOut, error, sessionExpired, refresh, signOut }), [session, loading, timedOut, error, sessionExpired, refresh, signOut])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
@@ -189,7 +217,22 @@ export function useAuth() {
 }
 
 export function ProtectedWorkspace({ children }: { children: ReactNode }) {
-  const { session, loading, timedOut, error, refresh } = useAuth()
+  const { session, loading, timedOut, error, sessionExpired, refresh } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  // Resume after re-authentication (issue #345, M10): the token-hash
+  // sign-in flow lands on /app/dashboard via a server redirect, so the
+  // stored return-to is consumed here on the first authenticated render
+  // instead of in the callback handler. The key is removed on first read,
+  // so this is a no-op on every later navigation.
+  useEffect(() => {
+    if (!session.authenticated) return
+    const target = consumeReturnTo()
+    if (target && target !== location.pathname + location.search) {
+      navigate(target, { replace: true })
+    }
+  }, [session.authenticated, location, navigate])
 
   // A cached (or just verified) session renders the shell immediately. The
   // background check confirms it; only a confirmed 401 gates it.
@@ -203,6 +246,16 @@ export function ProtectedWorkspace({ children }: { children: ReactNode }) {
 
   if (loading) {
     return <main className="auth-state"><span className="eyebrow">Ottimo workspace</span><h1>Checking your session…</h1><p>We are confirming access before loading workspace data.</p><div className="hero-actions">{authLoginUrl ? <a className="btn btn-secondary" href={authLoginUrl}>Sign in</a> : null}</div></main>
+  }
+
+  if (sessionExpired) {
+    // The session ended mid-task — say so, and send the user to sign in
+    // with this page stored as the return-to. An audit already running
+    // keeps going server-side, and coming back reattaches to the same job
+    // (audit-start is idempotent, PR #334). This must never look like the
+    // task itself failed (issue #345, M10).
+    const signInHref = authLoginUrl === '/signin' ? '/signin?expired=1' : authLoginUrl
+    return <main className="auth-state"><span className="eyebrow">Session expired</span><h1>Your session expired.</h1><p>Your session ended while you were working. Sign in to resume where you left off — any audit already running keeps going, and you will return to it.</p><div className="hero-actions">{signInHref ? <a className="btn btn-primary" href={signInHref} onClick={() => saveReturnTo(location.pathname + location.search)}>Sign in to resume</a> : <button className="btn btn-primary" type="button" onClick={() => void refresh()}>Try again</button>}</div></main>
   }
 
   if (!session.authenticated) {

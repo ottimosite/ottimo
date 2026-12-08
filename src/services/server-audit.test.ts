@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { toResult } from './server-audit'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
 import type { ServerSiteAuditReport } from './site-audit-runner'
 import type { AuditCheck, AuditCategory, AuditReport, PageSnapshot } from '../audit-engine/types'
 
@@ -67,6 +67,28 @@ const site = (pages: Array<{ url: string; report: AuditReport }>): ServerSiteAud
     sitemapUrls: [],
     robots: { found: true, sitemaps: [], disallow: [], allow: [] },
   },
+})
+
+describe('ServerAuditProvider authentication', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('throws AuthenticationRequiredError on a 401, never a generic audit error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } }), { status: 401 })),
+    ))
+    await expect(new ServerAuditProvider().getAuditStatus('job-1')).rejects.toBeInstanceOf(AuthenticationRequiredError)
+    await expect(new ServerAuditProvider().getAuditStatus('job-1')).rejects.toThrow('Authentication is required.')
+  })
+
+  it('keeps throwing plain errors for non-auth failures', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ error: { code: 'AUDIT_JOB_NOT_FOUND', message: 'The audit job was not found.' } }), { status: 404 })),
+    ))
+    await expect(new ServerAuditProvider().getAuditStatus('job-1')).rejects.toThrow('The audit job was not found.')
+    await expect(new ServerAuditProvider().getAuditStatus('job-1')).rejects.not.toBeInstanceOf(AuthenticationRequiredError)
+  })
 })
 
 describe('toResult audit contract', () => {
