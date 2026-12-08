@@ -75,6 +75,8 @@ export interface DiscoverySummary {
   sitemapFound: boolean
   sitemapPageCount?: number
   discoveredPageCount: number
+  /** Pages successfully measured in this audit (issue #365). */
+  measuredPageCount?: number
   technologies: string[]
   technologySignals?: TechnologySignal[]
   searchVisibility?: SearchVisibilityProfile
@@ -299,6 +301,8 @@ export interface Audit {
   createdAt: string
   score?: number
   partial?: boolean
+  /** True when the crawl stopped at the page limit with pages still undiscovered (issue #365). */
+  truncated?: boolean
   failedPages?: Array<{ url: string; code: string; message: string }>
   durationMs: number
   scores: AuditScore[]
@@ -385,6 +389,8 @@ export interface AuditResult {
   health?: AuditHealthSummary
   score?: number
   partial?: boolean
+  /** True when the crawl stopped at the page limit with pages still undiscovered (issue #365). */
+  truncated?: boolean
   failedPages?: Array<{ url: string; code: string; message: string }>
   scores: AuditScore[]
   issues: AuditIssue[]
