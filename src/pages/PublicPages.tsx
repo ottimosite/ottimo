@@ -247,7 +247,7 @@ export function PublicAuditExample() {
       <h1>See the evidence before you analyse your own website.</h1>
       <p>This example uses Ottimo's captured Wikipedia fixture. It is deliberately labelled as a deterministic snapshot so you can see the product model without mistaking fixture data for a live customer measurement.</p>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/app/audits/audit-wikipedia">Open the working audit <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
         <Link className="text-link" to="/methodology">Read the methodology →</Link>
       </div>
     </div>
@@ -291,7 +291,7 @@ export function PublicAuditExample() {
 
     <section className="public-example-verification" aria-labelledby="example-verification-title">
       <div><span className="eyebrow">Verification</span><h2 id="example-verification-title">Improvement needs a second piece of evidence.</h2><p>The fixture does not claim an optimisation was completed. In the real product, a later comparable audit can show whether a finding was resolved, improved, regressed or remains inconclusive.</p></div>
-      <Link className="btn btn-primary" to="/app/audits/audit-wikipedia">Explore the audit workflow</Link>
+      <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
     </section>
 
     <section className="callout"><span className="eyebrow">Ready to use your website</span><h2>Analyse your website.</h2><p>Enter a public website and review the audit setup before the live browser inspection runs.</p><Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link></section>
