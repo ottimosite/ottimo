@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+import { readLoadPhaseMetrics, readVitalEntries } from '../../src/audit-engine/collector'
+
+// Regression test for the live breakage of 2026-12-08: every audit
+// failed with "readVitalEntries is not defined". The load-phase
+// evaluate callback called the module-scope readVitalEntries(), but
+// Playwright serialises only the callback itself, so the helper did
+// not exist in the page. The fake-page unit tests in
+// collector.test.ts cannot catch this — their evaluate stub just
+// invokes the function in Node, where the closure resolves. So this
+// spec evaluates the exact callbacks collect() passes to
+// page.evaluate in a real browser page: if either one closes over a
+// module-scope value, the page throws ReferenceError and this fails.
+test.describe('collector evaluate callbacks are self-contained', () => {
+  test('readLoadPhaseMetrics evaluates in a real page', async ({ page }) => {
+    await page.setContent('<!doctype html><html lang="en"><head><title>Serialisation check</title></head><body><h1>hi</h1></body></html>')
+    const metrics = await page.evaluate(readLoadPhaseMetrics)
+    expect(metrics.title).toBe('Serialisation check')
+    expect(metrics.language).toBe('en')
+    expect(typeof metrics.timing).toBe('object')
+    expect(typeof metrics.secureContext).toBe('boolean')
+  })
+
+  test('readVitalEntries evaluates in a real page', async ({ page }) => {
+    await page.setContent('<!doctype html><html><head><title>x</title></head><body></body></html>')
+    const entries = await page.evaluate(readVitalEntries)
+    expect(Array.isArray(entries.layoutShiftEntries)).toBe(true)
+    expect(Array.isArray(entries.eventEntries)).toBe(true)
+  })
+})
