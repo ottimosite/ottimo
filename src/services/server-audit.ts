@@ -40,6 +40,7 @@ const statsForPage = (report: AuditReport): AuditStats | undefined => {
     performance: {
       ttfbMs: page.timing.ttfbMs, fcpMs: page.timing.fcpMs, lcpMs: page.timing.lcpMs,
       domContentLoadedMs: page.timing.domContentLoadedMs, cls: page.timing.cls, inpMs: page.timing.inpMs,
+      inpSynthetic: page.timing.inpSynthetic, inpInteractions: page.timing.inpInteractions,
       mode: 'rendered-page',
     },
     discovery: {

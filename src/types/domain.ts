@@ -16,6 +16,10 @@ export interface PerformanceMetrics {
   domContentLoadedMs?: number
   cls?: number
   inpMs?: number
+  /** True when inpMs was measured from the synthetic lab interaction pass, not from real users. */
+  inpSynthetic?: boolean
+  /** How many scripted interactions the lab pass completed for this page. */
+  inpInteractions?: number
   ttfbMs?: number
   mode: 'browser-fetch' | 'rendered-page' | 'unavailable'
 }

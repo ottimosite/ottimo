@@ -54,6 +54,31 @@ describe('audit engine rules', () => {
     expect(context.evidence.every(item => item.id)).toBe(true)
   })
 
+  it('labels a synthetic INP measurement as lab data, not real-user data', () => {
+    const context = {
+      page: { ...page, timing: { ...page.timing, inpMs: 150, inpSynthetic: true, inpInteractions: 4 } },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['performance'])
+    expect(context.measurements.find(item => item.metric === 'inp')?.source).toBe('EventTiming (synthetic lab interactions)')
+    expect(context.measurements.find(item => item.metric === 'inp')?.status).toBe('measured')
+  })
+
+  it('keeps the plain EventTiming source for a non-synthetic INP', () => {
+    const context = {
+      page: { ...page, timing: { ...page.timing, inpMs: 150 } },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['performance'])
+    expect(context.measurements.find(item => item.metric === 'inp')?.source).toBe('EventTiming')
+  })
+
   it('flags a cross-origin canonical while preserving its measured URL', () => {
     const context = { page: { ...page, searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: 'https://canonical.example/page', canonicalSameOrigin: false, canonicalNormalised: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
     runAuditRules(context, ['seo'])

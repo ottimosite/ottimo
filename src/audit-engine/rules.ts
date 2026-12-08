@@ -134,7 +134,10 @@ export function runAuditRules(
         unit: 'ms',
         good: 200,
         description: 'Interaction to next paint',
-        source: 'EventTiming',
+        // The INP figure comes from the synthetic interaction pass in
+        // the lab, not from real users — say so in the measurement
+        // record, not just in the UI.
+        source: page.timing.inpSynthetic ? 'EventTiming (synthetic lab interactions)' : 'EventTiming',
       },
     ] as const
 

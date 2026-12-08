@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlaywrightPageCollector } from './collector'
 import { assertRedirectTarget } from './security'
+import { runInteractionPass } from './interaction-pass'
+
+// The interaction pass drives a real page; here it is stubbed so these
+// tests cover the collector's wiring (when the pass runs, what entries
+// it reads afterwards, what happens when it fails). The pass itself is
+// covered by interaction-pass.test.ts.
+vi.mock('./interaction-pass', () => ({
+  runInteractionPass: vi.fn(async () => ({ attempted: 0, completed: 0, timedOut: false, durationMs: 0 })),
+}))
+
+const mockedRunInteractionPass = vi.mocked(runInteractionPass)
 
 // The collector's job here is the browser lifecycle, not URL validation:
 // the real security check does a live DNS lookup, so it is stubbed out
@@ -79,11 +90,24 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
 
   it('reports CLS as the largest session window and INP as the p98 longest interaction', async () => {
     const page = fakePage()
-    // The captured evaluate returns raw performance entries; the
-    // resource, intelligence and axe evaluates follow in order.
+    mockedRunInteractionPass.mockResolvedValueOnce({ attempted: 50, completed: 50, timedOut: false, durationMs: 100 })
+    // The captured evaluate returns the load-phase entries (empty here);
+    // the resource, intelligence and axe evaluates follow in order, and
+    // the post-pass entries evaluate is last — CLS and INP are computed
+    // from the post-pass entries, which cover the full page lifetime.
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
+        layoutShiftEntries: [],
+        eventEntries: [],
+        title: 'Test',
+        language: 'en',
+        secureContext: true,
+      })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
         // Old summing code would report 0.08 + 0.08 + 0.05 = 0.21.
         // Session windows give max(0.16, 0.05) = 0.16.
         layoutShiftEntries: [
@@ -97,18 +121,15 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
           ...Array.from({ length: 49 }, (_, i) => ({ startTime: 100 + i, duration: 100, interactionId: i + 1 })),
           { startTime: 1000, duration: 500, interactionId: 50 },
         ],
-        title: 'Test',
-        language: 'en',
-        secureContext: true,
       })
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
-      .mockResolvedValueOnce(null)
     const browser = fakeBrowser(page)
     const collector = new PlaywrightPageCollector(async () => browser as never)
     const snapshot = await collector.collect({ url: 'https://example.com/' })
     expect(snapshot.timing.cls).toBeCloseTo(0.16)
     expect(snapshot.timing.inpMs).toBe(100)
+    expect(snapshot.timing.inpSynthetic).toBe(true)
+    expect(snapshot.timing.inpInteractions).toBe(50)
+    expect(mockedRunInteractionPass).toHaveBeenCalled()
     expect(browser.close).toHaveBeenCalled()
   })
 
@@ -126,12 +147,104 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
       .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
     const browser = fakeBrowser(page)
     const collector = new PlaywrightPageCollector(async () => browser as never)
     const snapshot = await collector.collect({ url: 'https://example.com/' })
     expect(snapshot.timing.cls).toBe(0)
     expect(snapshot.timing.inpMs).toBeUndefined()
+    expect(snapshot.timing.inpSynthetic).toBe(false)
+    expect(snapshot.timing.inpInteractions).toBe(0)
     expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('falls back to the load-phase entries when the post-pass read fails', async () => {
+    const page = fakePage()
+    mockedRunInteractionPass.mockResolvedValueOnce({ attempted: 2, completed: 2, timedOut: false, durationMs: 50 })
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({
+        timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
+        layoutShiftEntries: [{ startTime: 100, value: 0.04, hadRecentInput: false }],
+        eventEntries: [
+          { startTime: 100, duration: 80, interactionId: 1 },
+          { startTime: 200, duration: 120, interactionId: 2 },
+        ],
+        title: 'Test',
+        language: 'en',
+        secureContext: true,
+      })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('page closed during the pass'))
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    // The load-phase entries stand: CLS from the one shift, INP the
+    // longest load interaction. It is not synthetic — the post-pass read
+    // never landed, so the value did not come from the pass.
+    expect(snapshot.timing.cls).toBeCloseTo(0.04)
+    expect(snapshot.timing.inpMs).toBe(120)
+    expect(snapshot.timing.inpSynthetic).toBe(false)
+    expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('a failed interaction pass does not fail the audit', async () => {
+    const page = fakePage()
+    mockedRunInteractionPass.mockRejectedValueOnce(new Error('pass crashed'))
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({
+        timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
+        layoutShiftEntries: [],
+        eventEntries: [],
+        title: 'Test',
+        language: 'en',
+        secureContext: true,
+      })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(snapshot.timing.inpMs).toBeUndefined()
+    expect(snapshot.timing.inpSynthetic).toBe(false)
+    expect(snapshot.timing.inpInteractions).toBe(0)
+    expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('aborts document navigations while the interaction pass runs', async () => {
+    const page = fakePage()
+    let navRoute: { abort: ReturnType<typeof vi.fn>; continue: ReturnType<typeof vi.fn> } | undefined
+    mockedRunInteractionPass.mockImplementationOnce(async (passedPage) => {
+      const handler = (passedPage as unknown as { route: { mock: { calls: Array<[string, (route: never) => Promise<void>]> } } }).route.mock.calls[0][1]
+      navRoute = {
+        request: () => ({ url: () => 'https://example.com/other', isNavigationRequest: () => true, resourceType: () => 'document' }),
+        continue: vi.fn(async () => undefined),
+        abort: vi.fn(async () => undefined),
+      } as never
+      await handler(navRoute as never)
+      return { attempted: 0, completed: 0, timedOut: false, durationMs: 0 }
+    })
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({
+        timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
+        layoutShiftEntries: [],
+        eventEntries: [],
+        title: 'Test',
+        language: 'en',
+        secureContext: true,
+      })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    await collector.collect({ url: 'https://example.com/' })
+    expect(navRoute?.abort).toHaveBeenCalled()
+    expect(navRoute?.continue).not.toHaveBeenCalled()
   })
 })
 
