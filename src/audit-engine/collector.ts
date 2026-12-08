@@ -2,6 +2,7 @@ import { chromium, type Browser } from 'playwright'
 import axe from 'axe-core'
 import { assertPublicTarget, assertRedirectTarget } from './security'
 import { computeCls, computeInp } from './web-vitals'
+import { runInteractionPass } from './interaction-pass'
 import type { AuditRequest, PageSnapshot, ResourceSnapshot } from './types'
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024
@@ -19,6 +20,24 @@ type BrowserMetrics = {
   lcpMs?: number
 }
 
+// Raw performance entries for the Core Web Vitals calculations. Read
+// twice: once after load (the fallback if the interaction pass kills
+// the page) and once after the interaction pass (the full lifetime
+// entries, which is what CLS and INP are computed from). Self-contained
+// so Playwright can serialise it into the page.
+const readVitalEntries = () => ({
+  layoutShiftEntries: (performance.getEntriesByType('layout-shift') as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>).map(entry => ({
+    startTime: entry.startTime,
+    value: entry.value ?? 0,
+    hadRecentInput: entry.hadRecentInput ?? false,
+  })),
+  eventEntries: (performance.getEntriesByType('event') as Array<PerformanceEntry & { duration?: number; interactionId?: number }>).map(entry => ({
+    startTime: entry.startTime,
+    duration: entry.duration ?? 0,
+    interactionId: entry.interactionId,
+  })),
+})
+
 export class PlaywrightPageCollector implements PageCollector {
   constructor(private readonly browserFactory: BrowserFactory = () => chromium.launch({ headless: true })) {}
 
@@ -33,9 +52,19 @@ export class PlaywrightPageCollector implements PageCollector {
     const failures: Array<{ url: string; errorText: string }> = []
     const redirects = [target.href]
 
+    // While the synthetic interaction pass runs, no document navigation
+    // may leave the audited page: a button whose handler navigates (or a
+    // form that submits despite the candidate filter) is aborted instead
+    // of followed. Subresource validation below is unaffected.
+    let interactionPassActive = false
+
     await page.route('**/*', async route => {
       const requestEvent = route.request()
       if (requestEvent.isNavigationRequest() && requestEvent.resourceType() === 'document') {
+        if (interactionPassActive) {
+          await route.abort()
+          return
+        }
         // Navigation documents keep the existing fail-closed behaviour: a
         // throw means the route is never continued and the navigation fails.
         await assertRedirectTarget(requestEvent.url())
@@ -146,31 +175,14 @@ export class PlaywrightPageCollector implements PageCollector {
             encodedBodySize: nav?.encodedBodySize,
             decodedBodySize: nav?.decodedBodySize,
           },
-          // Raw entries for the Core Web Vitals calculations. CLS and
-          // INP are computed in Node (web-vitals.ts) from these, not
-          // from running totals kept in the page.
-          layoutShiftEntries: (performance.getEntriesByType('layout-shift') as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>).map(entry => ({
-            startTime: entry.startTime,
-            value: entry.value ?? 0,
-            hadRecentInput: entry.hadRecentInput ?? false,
-          })),
-          eventEntries: (performance.getEntriesByType('event') as Array<PerformanceEntry & { duration?: number; interactionId?: number }>).map(entry => ({
-            startTime: entry.startTime,
-            duration: entry.duration ?? 0,
-            interactionId: entry.interactionId,
-          })),
+          // Load-phase entries: the fallback if the interaction pass
+          // kills the page before the full-lifetime read below.
+          ...readVitalEntries(),
           title: document.title.trim(),
           language: document.documentElement.lang || undefined,
           secureContext: window.isSecureContext,
         }
       })
-
-      // CLS is the largest layout-shift session window; INP is the
-      // estimated p98 longest interaction. A lab load performs no user
-      // interactions, so INP is normally undefined here — it is
-      // reported as unavailable downstream, not as a fabricated number.
-      const cls = computeCls(captured.layoutShiftEntries)
-      const inpMs = computeInp(captured.eventEntries)
 
       const resourceMetrics = await page.evaluate(() => {
         const entries = performance.getEntriesByType('resource') as Array<PerformanceResourceTiming & { initiatorType?: string }>
@@ -232,6 +244,47 @@ export class PlaywrightPageCollector implements PageCollector {
         violations: axeResults?.violations ?? [],
       }
 
+      // Synthetic interaction pass: drive a bounded set of safe, scripted
+      // interactions so INP can be measured in the lab instead of reported
+      // as unavailable. It runs last, after every load measurement, so it
+      // cannot pollute LCP/FCP or the accessibility run. A pass failure
+      // must not fail the audit — the load-phase entries are the fallback.
+      let interactionsCompleted = 0
+      interactionPassActive = true
+      try {
+        const pass = await runInteractionPass(page)
+        interactionsCompleted = pass.completed
+      } catch {
+        interactionsCompleted = 0
+      } finally {
+        interactionPassActive = false
+      }
+
+      // CLS is the largest layout-shift session window over the page
+      // lifetime (load + interaction pass); INP is the estimated p98
+      // longest interaction. The entries are read after the pass so both
+      // phases are included. If the pass killed the page, fall back to
+      // the load-phase entries captured above.
+      let vitalEntries = {
+        layoutShiftEntries: captured.layoutShiftEntries,
+        eventEntries: captured.eventEntries,
+      }
+      let readPostPassEntries = false
+      try {
+        vitalEntries = await page.evaluate(readVitalEntries)
+        readPostPassEntries = true
+      } catch {
+        // The browser is gone — the load-phase entries stand.
+      }
+      const cls = computeCls(vitalEntries.layoutShiftEntries)
+      const inpMs = computeInp(vitalEntries.eventEntries)
+      // INP is synthetic only when the pass actually produced the
+      // interactions it was computed from, i.e. the post-pass read
+      // succeeded and the pass completed at least one interaction.
+      // With no interactions the value stays undefined and is reported
+      // unavailable downstream.
+      const inpSynthetic = inpMs !== undefined && readPostPassEntries && interactionsCompleted > 0
+
       // The snapshot is already captured: a close failure here must not
       // discard a measured page.
       try { await browser.close() } catch { /* The browser is already gone. */ }
@@ -246,7 +299,7 @@ export class PlaywrightPageCollector implements PageCollector {
         title: captured.title,
         language: captured.language,
         secureContext: captured.secureContext,
-        timing: { ...captured.timing, cls, inpMs },
+        timing: { ...captured.timing, cls, inpMs, inpSynthetic, inpInteractions: interactionsCompleted },
         resources: [...resources.values()],
         requestFailures: failures,
         accessibility,

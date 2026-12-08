@@ -19,15 +19,14 @@
 // unit-testable instead of buried in a serialised in-page script.
 //
 // A lab page load performs no user interactions, so a real INP cannot
-// be observed — in that case computeInp returns undefined and the
-// metric is reported as unavailable downstream (the rules engine marks
-// it 'unavailable' and the report shows 'Not measured') instead of a
-// fabricated number. No synthetic interactions are dispatched: a single
-// scripted click is not a representative user interaction, it cannot
-// produce a p98, and it can trigger navigation or other side effects
-// on the audited page. Measuring INP properly needs real user field
-// data (for example CrUX) or a dedicated interaction pass — future
-// work, not this fix.
+// be observed from the load alone. The collector therefore runs a
+// bounded synthetic-interaction pass after load (see
+// interaction-pass.ts) and computes INP from the entries it produces;
+// computeInp returns undefined when no interactions were observed, and
+// the metric is reported as unavailable downstream instead of a
+// fabricated number. Real-user INP is still the complement: field data
+// should come from the CrUX API (see M-20) — that needs a Google Cloud
+// API key and a server-side lookup, a separate item, not this module.
 
 export interface LayoutShiftEntry {
   startTime: number
