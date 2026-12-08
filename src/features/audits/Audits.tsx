@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
-import { ServerAuditProvider } from '../../services/server-audit'
+import { ServerAuditProvider, AuthenticationRequiredError } from '../../services/server-audit'
+import { saveReturnTo } from '../auth/return-to'
 import { localRepository } from '../../services/local-repository'
 import type { Audit, Category, Severity, Status } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress } from '../../components/ui'
@@ -141,6 +142,16 @@ export function NewAudit() {
         navigate('/app/audits/' + audit.id, { replace: true })
       } catch (cause) {
         if (!cancelled) {
+          if (cause instanceof AuthenticationRequiredError) {
+            // The session died, not the audit. Route to sign-in with the
+            // run page stored as the return-to: audit-start is idempotent
+            // (PR #334), so coming back reattaches to the same job instead
+            // of queueing a duplicate. Never show an audit-failure screen
+            // for a dead session (issue #345, M10).
+            saveReturnTo(location.pathname + location.search)
+            navigate('/signin?expired=1', { replace: true })
+            return
+          }
           setStatus('error')
           setError(cause instanceof Error ? cause.message : 'Ottimo could not complete the audit.')
         }

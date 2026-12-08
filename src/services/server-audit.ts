@@ -242,6 +242,13 @@ export interface AuditJobResponse {
   error?: { code: string; message: string; retryable: boolean }
 }
 
+export class AuthenticationRequiredError extends Error {
+  constructor(message = 'Authentication is required.') {
+    super(message)
+    this.name = 'AuthenticationRequiredError'
+  }
+}
+
 export class ServerAuditProvider {
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetch(path, {
@@ -254,6 +261,16 @@ export class ServerAuditProvider {
       payload = await response.json()
     } catch {
       throw new Error(`Ottimo received an unreadable response (HTTP ${response.status}).`)
+    }
+
+    if (response.status === 401) {
+      // A 401 is a dead session, not a broken audit: callers must route
+      // the user to sign in and resume (issue #345, M10), never show an
+      // audit-failure screen for it.
+      const message = typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'object' && payload.error !== null && 'message' in payload.error
+        ? String(payload.error.message)
+        : 'Authentication is required.'
+      throw new AuthenticationRequiredError(message)
     }
 
     if (!response.ok) {

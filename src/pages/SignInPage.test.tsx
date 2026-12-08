@@ -2,10 +2,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SignInPage } from './SignInPage'
+import { RETURN_TO_KEY } from '../features/auth/return-to'
 
 describe('sign-in page', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('tells an expired session to sign in to resume', () => {
+    render(<MemoryRouter initialEntries={['/signin?expired=1']}><SignInPage /></MemoryRouter>)
+    expect(screen.getByRole('status')).toHaveTextContent(/your session expired — sign in to resume/i)
+  })
+
+  it('clears a stale return-to on a fresh sign-in', () => {
+    localStorage.setItem(RETURN_TO_KEY, JSON.stringify({ path: '/app/audits/new/run?url=https%3A%2F%2Fexample.com', savedAt: Date.now() }))
+    render(<MemoryRouter initialEntries={['/signin']}><SignInPage /></MemoryRouter>)
+    expect(localStorage.getItem(RETURN_TO_KEY)).toBeNull()
+  })
+
+  it('keeps the return-to when arriving with the expired flag', () => {
+    localStorage.setItem(RETURN_TO_KEY, JSON.stringify({ path: '/app/audits/new/run?url=https%3A%2F%2Fexample.com', savedAt: Date.now() }))
+    render(<MemoryRouter initialEntries={['/signin?expired=1']}><SignInPage /></MemoryRouter>)
+    expect(localStorage.getItem(RETURN_TO_KEY)).not.toBeNull()
   })
 
   it('sends a sign-in email via auth-start and shows the check-your-email state', async () => {

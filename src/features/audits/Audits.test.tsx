@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { AUDIT_POLL_TIMEOUT_MS, NewAudit } from './Audits'
+import { AuthenticationRequiredError } from '../../services/server-audit'
+import { RETURN_TO_KEY } from '../auth/return-to'
 
 const providerMocks = vi.hoisted(() => ({
   listAudits: vi.fn(),
@@ -11,15 +13,24 @@ const providerMocks = vi.hoisted(() => ({
   getAudit: vi.fn(),
 }))
 
-vi.mock('../../services/server-audit', () => ({
-  ServerAuditProvider: class {
-    listAudits = providerMocks.listAudits
-    startAudit = providerMocks.startAudit
-    startAuditForUrl = providerMocks.startAuditForUrl
-    getAuditStatus = providerMocks.getAuditStatus
-    getAudit = providerMocks.getAudit
-  },
-}))
+vi.mock('../../services/server-audit', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/server-audit')>()
+  return {
+    ...actual,
+    ServerAuditProvider: class {
+      listAudits = providerMocks.listAudits
+      startAudit = providerMocks.startAudit
+      startAuditForUrl = providerMocks.startAuditForUrl
+      getAuditStatus = providerMocks.getAuditStatus
+      getAudit = providerMocks.getAudit
+    },
+  }
+})
+
+function LocationSpy() {
+  const location = useLocation()
+  return <div data-testid="location">{location.pathname}{location.search}</div>
+}
 
 const website = { id: 'website-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }
 
@@ -46,6 +57,7 @@ describe('NewAudit', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   it('keeps polling the job status while the audit runs', async () => {
@@ -65,5 +77,38 @@ describe('NewAudit', () => {
     })
     expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+
+  it('routes to sign-in with the run page stored when the session dies mid-poll', async () => {
+    providerMocks.getAuditStatus.mockRejectedValueOnce(new AuthenticationRequiredError())
+    render(
+      <MemoryRouter initialEntries={['/app/audits/new/run?url=https%3A%2F%2Fexample.com']}>
+        <NewAudit />
+        <LocationSpy />
+      </MemoryRouter>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    // A dead session is not an audit failure: no failure screen, no retry.
+    expect(screen.getByTestId('location')).toHaveTextContent('/signin?expired=1')
+    expect(screen.queryByText('We could not complete the audit.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(localStorage.getItem(RETURN_TO_KEY)).toContain('/app/audits/new/run?url=https%3A%2F%2Fexample.com')
+  })
+
+  it('routes to sign-in when the session is already dead before the audit starts', async () => {
+    providerMocks.listAudits.mockRejectedValueOnce(new AuthenticationRequiredError())
+    render(
+      <MemoryRouter initialEntries={['/app/audits/new/run?url=https%3A%2F%2Fexample.com']}>
+        <NewAudit />
+        <LocationSpy />
+      </MemoryRouter>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByTestId('location')).toHaveTextContent('/signin?expired=1')
+    expect(screen.queryByText('We could not complete the audit.')).not.toBeInTheDocument()
   })
 })
