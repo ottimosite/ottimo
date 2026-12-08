@@ -188,8 +188,9 @@ export function AuthErrorPage() {
     <p>{expired
       ? 'Sign-in links last one hour and can only be used once — and every new email replaces the one before it, so an older link stops working even inside the hour. Use the most recent email we sent, or request a new link below.'
       : lifecycleError
-        ? 'Your sign-in link was valid. Something went wrong while setting up your workspace after verification, so you were not signed in. Please try again — if it keeps happening, contact support.'
+        ? 'Your sign-in link was valid. Something went wrong while setting up your workspace after verification, so you were not signed in. Please try again.'
         : 'The link may be invalid, expired, or already used. Start again or request another verification email from the onboarding screen.'}</p>
+    {lifecycleError && <p>If it keeps happening, <Link to="/contact">contact support</Link> and tell us what happened.</p>}
     {sentEmail ? <div role="status" aria-live="polite">
       <p>We sent a new sign-in link to <strong>{sentEmail}</strong>. It lasts one hour and can only be used once — open the newest email to sign in.</p>
       <div className="hero-actions">

@@ -1,9 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { PublicLayout, AppLayout } from './components/Layout'
 import { Home, InfoPage, PublicAuditExample } from './pages/PublicPages'
+import { ContactPage, PrivacyPage, TermsPage } from './pages/LegalPages'
 import { AuthConfirmPage, AuthErrorPage, OnboardingPage } from './pages/OnboardingPages'
 import { SignInPage } from './pages/SignInPage'
 import { Dashboard } from './features/dashboard/Dashboard'
+import { AccountPage } from './features/account/AccountPage'
 import { Websites } from './features/websites/Websites'
 import { AuditList, NewAudit } from './features/audits/Audits'
 import { AuditOverview } from './features/audits/AuditOverview'
@@ -21,6 +23,9 @@ export default function App() {
 			<Route path="/services" element={<InfoPage path="/services" />} />
 			<Route path="/methodology" element={<InfoPage path="/methodology" />} />
 			<Route path="/pricing" element={<InfoPage path="/pricing" />} />
+			<Route path="/terms" element={<TermsPage />} />
+			<Route path="/privacy" element={<PrivacyPage />} />
+			<Route path="/contact" element={<ContactPage />} />
 			<Route path="/example-audit" element={<PublicAuditExample />} />
 			<Route path="/start" element={<OnboardingPage />} />
 			<Route path="/signin" element={<SignInPage />} />
@@ -36,7 +41,6 @@ export default function App() {
 			<Route path="/technical" element={<Navigate to="/services" replace />} />
 			<Route path="/about" element={<Navigate to="/" replace />} />
 			<Route path="/case-studies" element={<Navigate to="/example-audit" replace />} />
-			<Route path="/contact" element={<Navigate to="/#start" replace />} />
 			<Route path="/concepts" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/reliability" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/speed" element={<Navigate to="/methodology" replace />} />
@@ -45,6 +49,7 @@ export default function App() {
 		<Route path="/app" element={<AuthProvider><ProtectedWorkspace><AppLayout /></ProtectedWorkspace></AuthProvider>}>
 			<Route index element={<Navigate to="/app/dashboard" replace />} />
 			<Route path="dashboard" element={<Dashboard />} />
+			<Route path="account" element={<AccountPage />} />
 			<Route path="websites" element={<Websites />} />
 			<Route path="websites/:id" element={<WebsiteDetail />} />
 			<Route path="insights" element={<InsightsPage />} />

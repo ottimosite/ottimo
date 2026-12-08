@@ -26,7 +26,8 @@ test.describe('generated public rendering', () => {
       expect(html).toContain('Plans')
       expect(html).not.toContain('Concept lab')
       expect(html).not.toContain('href="/performance"')
-      expect(html).not.toContain('href="/contact"')
+      // /contact is a real generated page since M7 (#342): the footer links it.
+      expect(html).toContain('href="/contact"')
     })
   }
 
