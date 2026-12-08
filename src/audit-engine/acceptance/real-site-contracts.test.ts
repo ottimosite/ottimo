@@ -3,8 +3,46 @@ import { SiteAuditEngine } from '../site'
 import { buildOptimizationActions } from '../actions'
 import { compareAudits } from '../audit-comparison'
 import { verifyActions } from '../verification'
-import type { Audit } from '../../types/domain'
+import type { Audit, WebsiteHealthModel } from '../../types/domain'
 import type { AuditReport, PageSnapshot } from '../types'
+
+// The re-audit records which pages it measured, via the health model —
+// verification only marks a fix verified when the affected pages were
+// actually measured, so the fixture must carry that evidence.
+const healthModelFor = (urls: string[]): WebsiteHealthModel => ({
+  version: '1',
+  generatedAt: '2026-09-20T01:00:00Z',
+  websiteUrl: 'https://example.com',
+  pages: urls.map(url => ({ url, archetype: 'page', observations: [], issueIds: [], actionIds: [] })),
+  journeys: [],
+  observations: [],
+  issueCount: 0,
+  actionCount: 0,
+  categoryCoverage: {
+    performance: 'measured',
+    accessibility: 'measured',
+    seo: 'measured',
+    usability: 'measured',
+    technical: 'measured',
+    ai: 'measured',
+  },
+  siteIntelligence: {
+    performance: { pagesMeasured: urls.length },
+    search: {
+      pagesMeasured: urls.length,
+      titleCoverage: 0,
+      metaDescriptionCoverage: 0,
+      canonicalCoverage: 0,
+      openGraphCoverage: 0,
+      twitterCardCoverage: 0,
+      structuredDataPages: 0,
+      pagesWithMultipleH1: 0,
+      indexabilityObserved: 'unavailable',
+    },
+    technology: { signals: [], categories: [] },
+    social: { profileCount: 0, shareMetadataPages: 0, socialScriptPages: 0, profiles: [] },
+  },
+})
 
 const fixturePage = (url: string, html: string, overrides: Partial<PageSnapshot> = {}): PageSnapshot => ({
   requestedUrl: url,
@@ -184,6 +222,7 @@ describe('real-site workflow contracts', () => {
     scores: [{ category: 'performance', score: id === 'audit-1' ? 60 : 85, measurement: 'measured' }],
     issues,
     actions: buildOptimizationActions(issues),
+    healthModel: healthModelFor(['https://example.com/']),
   })
 
   it('keeps finding, action, comparison and verification contracts connected', () => {
