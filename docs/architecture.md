@@ -25,7 +25,7 @@ Audit request → validation → discovery → page inventory → collection →
 
 ## Current implementation boundary
 
-The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard and websites pages still render local demo data from browser storage; server-backed website listing is in progress.
+The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard, websites and audit pages are server-backed (since PR #336, M1): no page renders local demo data in production, and the seed fallback is gated to e2e/test mode only. The public `/example-audit` page still uses the labelled Wikipedia fixture.
 
 The next stages replace the remaining local/demo surface incrementally rather than discarding the working product shell.
 
@@ -37,11 +37,15 @@ No UI component should directly own crawling, parsing or scoring logic.
 
 ## Audit lifecycle
 
-queued → discovering → auditing → analysing → completed
+The durable account/audit lifecycle is a small state machine (`src/services/account-lifecycle.ts`, states in `src/services/persistence.ts:21`):
 
-Terminal failure states: failed, cancelled.
+`audit_queued → audit_running → audit_ready`, with `audit_failed_retryable` as the retryable failure state.
 
-A completed audit may still be partial. Partial coverage must be explicit in result metadata.
+Transitions: `queue_audit` (from `none` or `audit_ready`), `start_audit` (`audit_queued → audit_running`), `complete_audit` (`audit_running → audit_ready`), `fail_audit_retryable` (`audit_queued`/`audit_running → audit_failed_retryable`), `retry_audit` (`audit_failed_retryable → audit_queued`).
+
+A completed audit may still be partial. Partial coverage must be explicit in result metadata: the report says how many of the discovered pages were measured, failed pages are mapped to plain language, and a retry does not count as a second audit against any future quota.
+
+The audit job itself (queued/running/ready/failed, with a 10-minute stale-job recovery) is a separate concern from this lifecycle state; see `src/services/audit-jobs.ts`.
 
 ## Evidence model
 
@@ -85,10 +89,10 @@ Provider failures produce a failed `AuditRun` with an explicit error; they do no
 
 ### Scoring rule
 
-The browser-fetch prototype no longer derives a live overall or category score from HTML size, image counts or issue counts. Unsupported live scores are represented as unavailable. Real performance scoring requires rendered measurement and will be introduced by the dedicated performance provider.
+Overall and category scores come from rendered measurement by the server-side Chromium engine (see `docs/audit-engine.md`): browser timings and resource evidence for performance, axe-core plus language/alt checks for accessibility, technical SEO signals for search, and main-document/resource HTTP behaviour for technical quality. Unsupported live scores are represented as unavailable, never invented. CLS is computed per the web-vitals session-window definition; INP is measured in lab audits by the bounded synthetic interaction pass and labelled as synthetic lab data, not real-user data. Usability and AI readiness have no live collectors yet and are not scored.
 
 Saved demo fixtures may still contain illustrative scores, but those are fixture data and must not be presented as measured live results.
 
 ### Next step
 
-The next audit-engine stage will connect discovery to a bounded multi-page page inventory. The evidence model remains provider-agnostic so accessibility, SEO, technical, usability and rendered-performance engines can contribute independently.
+Discovery is already a bounded multi-page page inventory (10-page cap in the worker). The next audit-engine stages are live measurement for the remaining categories (usability, AI readiness) and real-user field data (CrUX) to complement the lab figures — both only when their evidence contracts are ready. The evidence model remains provider-agnostic so accessibility, SEO, technical, usability and rendered-performance engines can contribute independently.
