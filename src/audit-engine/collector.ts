@@ -102,6 +102,15 @@ export class PlaywrightPageCollector implements PageCollector {
       await page.waitForLoadState('networkidle', {
         timeout: Math.min(2_000, Math.max(250, Math.floor(timeoutMs / 4))),
       }).catch(() => undefined)
+      // A browser crash during the settling window used to surface only later,
+      // as the cryptic "page.content: Target page, context or browser has been
+      // closed" — the networkidle rejection above is swallowed, so the first
+      // visible symptom was the next call on a dead page. Fail fast here with
+      // a clear, retryable error instead: the site engine retries a page
+      // whose browser died mid-load, and the user sees plain language.
+      if (page.isClosed() || !browser.isConnected()) {
+        throw new Error('The browser closed while loading the page.')
+      }
       if (!response) throw new Error('The browser did not receive a document response.')
 
       const html = await page.content()
@@ -195,7 +204,9 @@ export class PlaywrightPageCollector implements PageCollector {
         violations: axeResults?.violations ?? [],
       }
 
-      await browser.close()
+      // The snapshot is already captured: a close failure here must not
+      // discard a measured page.
+      try { await browser.close() } catch { /* The browser is already gone. */ }
       return {
         requestedUrl: target.href,
         finalUrl: page.url(),
@@ -216,7 +227,10 @@ export class PlaywrightPageCollector implements PageCollector {
         socialPresence: intelligence.socialPresence,
       }
     } catch (error) {
-      await browser.close()
+      // A close failure must not mask the original error — in particular
+      // when the browser already crashed, which is exactly the failure
+      // being reported.
+      try { await browser.close() } catch { /* The browser is already gone. */ }
       throw error
     }
   }
