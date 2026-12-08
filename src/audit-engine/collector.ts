@@ -1,6 +1,7 @@
 import { chromium, type Browser } from 'playwright'
 import axe from 'axe-core'
 import { assertPublicTarget, assertRedirectTarget } from './security'
+import { computeCls, computeInp } from './web-vitals'
 import type { AuditRequest, PageSnapshot, ResourceSnapshot } from './types'
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024
@@ -16,8 +17,6 @@ export type BrowserFactory = () => Promise<Browser>
 
 type BrowserMetrics = {
   lcpMs?: number
-  cls?: number
-  inpMs?: number
 }
 
 export class PlaywrightPageCollector implements PageCollector {
@@ -43,7 +42,12 @@ export class PlaywrightPageCollector implements PageCollector {
     })
 
     await page.addInitScript(() => {
-      const state = { lcpMs: undefined as number | undefined, cls: 0, inpMs: undefined as number | undefined }
+      // Only LCP is collected in-page. CLS and INP are computed in Node
+      // from the raw performance entries (see the captured evaluate
+      // below): the old in-page code summed every layout shift and took
+      // the maximum event duration, neither of which is the metric the
+      // name claims. FCP/LCP collection is unchanged.
+      const state = { lcpMs: undefined as number | undefined }
       ;(window as Window & { __ottimoMetrics?: typeof state }).__ottimoMetrics = state
       try {
         new PerformanceObserver(list => {
@@ -52,22 +56,6 @@ export class PlaywrightPageCollector implements PageCollector {
           if (last) state.lcpMs = last.startTime
         }).observe({ type: 'largest-contentful-paint', buffered: true })
       } catch { state.lcpMs = undefined }
-      try {
-        let cls = 0
-        new PerformanceObserver(list => {
-          for (const entry of list.getEntries() as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>) {
-            if (!entry.hadRecentInput) cls += entry.value ?? 0
-          }
-          state.cls = cls
-        }).observe({ type: 'layout-shift', buffered: true })
-      } catch { state.cls = 0 }
-      try {
-        new PerformanceObserver(list => {
-          for (const entry of list.getEntries() as Array<PerformanceEntry & { duration?: number }>) {
-            state.inpMs = Math.max(state.inpMs ?? 0, entry.duration ?? 0)
-          }
-        }).observe({ type: 'event', buffered: true } as PerformanceObserverInit)
-      } catch { state.inpMs = undefined }
     })
 
     await page.addInitScript({ content: axeSource })
@@ -132,17 +120,35 @@ export class PlaywrightPageCollector implements PageCollector {
             loadMs: nav?.loadEventEnd,
             fcpMs: paint?.startTime,
             lcpMs: metrics?.lcpMs,
-            cls: metrics?.cls,
-            inpMs: metrics?.inpMs,
             transferSize: nav?.transferSize,
             encodedBodySize: nav?.encodedBodySize,
             decodedBodySize: nav?.decodedBodySize,
           },
+          // Raw entries for the Core Web Vitals calculations. CLS and
+          // INP are computed in Node (web-vitals.ts) from these, not
+          // from running totals kept in the page.
+          layoutShiftEntries: (performance.getEntriesByType('layout-shift') as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>).map(entry => ({
+            startTime: entry.startTime,
+            value: entry.value ?? 0,
+            hadRecentInput: entry.hadRecentInput ?? false,
+          })),
+          eventEntries: (performance.getEntriesByType('event') as Array<PerformanceEntry & { duration?: number; interactionId?: number }>).map(entry => ({
+            startTime: entry.startTime,
+            duration: entry.duration ?? 0,
+            interactionId: entry.interactionId,
+          })),
           title: document.title.trim(),
           language: document.documentElement.lang || undefined,
           secureContext: window.isSecureContext,
         }
       })
+
+      // CLS is the largest layout-shift session window; INP is the
+      // estimated p98 longest interaction. A lab load performs no user
+      // interactions, so INP is normally undefined here — it is
+      // reported as unavailable downstream, not as a fabricated number.
+      const cls = computeCls(captured.layoutShiftEntries)
+      const inpMs = computeInp(captured.eventEntries)
 
       const resourceMetrics = await page.evaluate(() => {
         const entries = performance.getEntriesByType('resource') as Array<PerformanceResourceTiming & { initiatorType?: string }>
@@ -218,7 +224,7 @@ export class PlaywrightPageCollector implements PageCollector {
         title: captured.title,
         language: captured.language,
         secureContext: captured.secureContext,
-        timing: captured.timing,
+        timing: { ...captured.timing, cls, inpMs },
         resources: [...resources.values()],
         requestFailures: failures,
         accessibility,
