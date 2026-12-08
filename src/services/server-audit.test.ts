@@ -129,4 +129,33 @@ describe('toResult audit contract', () => {
     expect(result.health?.checks).toBe(2)
     expect(result.scores.find(item => item.category === 'performance')?.score).toBe(100)
   })
+
+  it('carries crawl coverage into the saved result (issue #365)', () => {
+    // 250 pages discovered, 10 measured, none failed: the report must be
+    // able to tell this apart from 10 discovered / 10 measured.
+    const truncated = {
+      ...site([
+        { url: 'https://example.com', report: report('home', [check('perf-1', 'performance')]) },
+        { url: 'https://example.com/about', report: report('about', [check('perf-1', 'performance')]) },
+      ]),
+      discoveredUrls: ['https://example.com', 'https://example.com/about', 'https://example.com/unmeasured'],
+      truncated: true,
+    }
+    const result = toResult(truncated)
+
+    expect(result.truncated).toBe(true)
+    expect(result.partial).toBe(false)
+    expect(result.stats?.discovery?.discoveredPageCount).toBe(3)
+    expect(result.stats?.discovery?.measuredPageCount).toBe(2)
+  })
+
+  it('records no truncation for a complete crawl', () => {
+    const result = toResult(site([
+      { url: 'https://example.com', report: report('home', [check('perf-1', 'performance')]) },
+    ]))
+
+    expect(result.truncated).toBe(false)
+    expect(result.stats?.discovery?.discoveredPageCount).toBe(1)
+    expect(result.stats?.discovery?.measuredPageCount).toBe(1)
+  })
 })
