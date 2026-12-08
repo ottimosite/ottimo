@@ -39,6 +39,18 @@ describe('app', () => {
     expect(screen.getByText(content)).toBeInTheDocument()
   })
 
+  it('does not send public sample-audit visitors into the signed-in audit workspace', () => {
+    render(<MemoryRouter initialEntries={['/example-audit']}><App /></MemoryRouter>)
+    expect(screen.queryByRole('link', { name: /open the working audit/i })).not.toBeInTheDocument()
+    const workspaceLinks = screen
+      .getAllByRole('link')
+      .filter(link => (link.getAttribute('href') ?? '').startsWith('/app/audits'))
+    expect(workspaceLinks).toHaveLength(0)
+    const analyseLinks = screen.getAllByRole('link', { name: /analyse your website/i })
+    expect(analyseLinks.length).toBeGreaterThan(0)
+    expect(analyseLinks.every(link => link.getAttribute('href') === '/#start')).toBe(true)
+  })
+
   it('uses grouped application navigation and a streamlined audit start surface', () => {
     render(<MemoryRouter initialEntries={['/app/audits/new']}><App /></MemoryRouter>)
     const applicationNavigation = screen.getByRole('navigation', { name: /application/i })
