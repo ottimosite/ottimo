@@ -91,19 +91,19 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
   it('reports CLS as the largest session window and INP as the p98 longest interaction', async () => {
     const page = fakePage()
     mockedRunInteractionPass.mockResolvedValueOnce({ attempted: 50, completed: 50, timedOut: false, durationMs: 100 })
-    // The captured evaluate returns the load-phase entries (empty here);
-    // the resource, intelligence and axe evaluates follow in order, and
-    // the post-pass entries evaluate is last — CLS and INP are computed
+    // The first evaluate returns the load-phase metrics; the second
+    // returns the load-phase entries (empty here). The resource,
+    // intelligence and axe evaluates follow in order, and the
+    // post-pass entries evaluate is last — CLS and INP are computed
     // from the post-pass entries, which cover the full page lifetime.
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
-        layoutShiftEntries: [],
-        eventEntries: [],
         title: 'Test',
         language: 'en',
         secureContext: true,
       })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
       .mockResolvedValueOnce(null)
@@ -138,12 +138,11 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
-        layoutShiftEntries: [],
-        eventEntries: [],
         title: 'Test',
         language: 'en',
         secureContext: true,
       })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
       .mockResolvedValueOnce(null)
@@ -164,14 +163,16 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
+        title: 'Test',
+        language: 'en',
+        secureContext: true,
+      })
+      .mockResolvedValueOnce({
         layoutShiftEntries: [{ startTime: 100, value: 0.04, hadRecentInput: false }],
         eventEntries: [
           { startTime: 100, duration: 80, interactionId: 1 },
           { startTime: 200, duration: 120, interactionId: 2 },
         ],
-        title: 'Test',
-        language: 'en',
-        secureContext: true,
       })
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
@@ -195,12 +196,11 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
-        layoutShiftEntries: [],
-        eventEntries: [],
         title: 'Test',
         language: 'en',
         secureContext: true,
       })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
       .mockResolvedValueOnce(null)
@@ -230,12 +230,11 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
     page.evaluate = vi.fn()
       .mockResolvedValueOnce({
         timing: { ttfbMs: 100, fcpMs: 50, lcpMs: 200, domContentLoadedMs: 80, loadMs: 90 },
-        layoutShiftEntries: [],
-        eventEntries: [],
         title: 'Test',
         language: 'en',
         secureContext: true,
       })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
       .mockResolvedValueOnce(null)

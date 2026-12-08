@@ -25,7 +25,7 @@ type BrowserMetrics = {
 // the page) and once after the interaction pass (the full lifetime
 // entries, which is what CLS and INP are computed from). Self-contained
 // so Playwright can serialise it into the page.
-const readVitalEntries = () => ({
+export const readVitalEntries = () => ({
   layoutShiftEntries: (performance.getEntriesByType('layout-shift') as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>).map(entry => ({
     startTime: entry.startTime,
     value: entry.value ?? 0,
@@ -37,6 +37,38 @@ const readVitalEntries = () => ({
     interactionId: entry.interactionId,
   })),
 })
+
+// Load-phase page metrics (navigation timing, paint, LCP, title).
+// Self-contained, like readVitalEntries: it must not reference any
+// module-scope value — Playwright serialises only this function into
+// the page, so anything it closes over does not exist there. This was
+// a live bug: the callback used to call readVitalEntries() inline,
+// and every audit failed with "readVitalEntries is not defined".
+// The load-phase vital entries are read separately, in their own
+// evaluate call, and merged with these metrics in Node.
+export const readLoadPhaseMetrics = () => {
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  const paint = performance.getEntriesByName('first-contentful-paint')[0]
+  const metrics = (window as Window & { __ottimoMetrics?: BrowserMetrics }).__ottimoMetrics
+  return {
+    timing: {
+      dnsMs: nav ? nav.domainLookupEnd - nav.domainLookupStart : undefined,
+      connectionMs: nav ? nav.connectEnd - nav.connectStart : undefined,
+      requestMs: nav ? nav.responseEnd - nav.requestStart : undefined,
+      ttfbMs: nav ? nav.responseStart - nav.requestStart : undefined,
+      domContentLoadedMs: nav?.domContentLoadedEventEnd,
+      loadMs: nav?.loadEventEnd,
+      fcpMs: paint?.startTime,
+      lcpMs: metrics?.lcpMs,
+      transferSize: nav?.transferSize,
+      encodedBodySize: nav?.encodedBodySize,
+      decodedBodySize: nav?.decodedBodySize,
+    },
+    title: document.title.trim(),
+    language: document.documentElement.lang || undefined,
+    secureContext: window.isSecureContext,
+  }
+}
 
 export class PlaywrightPageCollector implements PageCollector {
   constructor(private readonly browserFactory: BrowserFactory = () => chromium.launch({ headless: true })) {}
@@ -157,32 +189,17 @@ export class PlaywrightPageCollector implements PageCollector {
         throw new Error("The target HTML exceeds the collection limit.")
       }
 
-      const captured = await page.evaluate(() => {
-        const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-        const paint = performance.getEntriesByName('first-contentful-paint')[0]
-        const metrics = (window as Window & { __ottimoMetrics?: BrowserMetrics }).__ottimoMetrics
-        return {
-          timing: {
-            dnsMs: nav ? nav.domainLookupEnd - nav.domainLookupStart : undefined,
-            connectionMs: nav ? nav.connectEnd - nav.connectStart : undefined,
-            requestMs: nav ? nav.responseEnd - nav.requestStart : undefined,
-            ttfbMs: nav ? nav.responseStart - nav.requestStart : undefined,
-            domContentLoadedMs: nav?.domContentLoadedEventEnd,
-            loadMs: nav?.loadEventEnd,
-            fcpMs: paint?.startTime,
-            lcpMs: metrics?.lcpMs,
-            transferSize: nav?.transferSize,
-            encodedBodySize: nav?.encodedBodySize,
-            decodedBodySize: nav?.decodedBodySize,
-          },
-          // Load-phase entries: the fallback if the interaction pass
-          // kills the page before the full-lifetime read below.
-          ...readVitalEntries(),
-          title: document.title.trim(),
-          language: document.documentElement.lang || undefined,
-          secureContext: window.isSecureContext,
-        }
-      })
+      // Load-phase metrics and entries. The entries are read in a
+      // separate evaluate call (merged below): the metrics callback
+      // cannot call readVitalEntries — Playwright serialises only the
+      // callback, so the module-scope helper does not exist in the
+      // page. The load-phase entries are the fallback if the
+      // interaction pass kills the page before the full-lifetime
+      // read below.
+      const captured = {
+        ...(await page.evaluate(readLoadPhaseMetrics)),
+        ...(await page.evaluate(readVitalEntries)),
+      }
 
       const resourceMetrics = await page.evaluate(() => {
         const entries = performance.getEntriesByType('resource') as Array<PerformanceResourceTiming & { initiatorType?: string }>
