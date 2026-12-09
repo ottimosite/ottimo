@@ -1,7 +1,8 @@
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { canonicaliseUrl } from '../../src/lib/validation'
-import { MAX_WEBSITES_PER_WORKSPACE, websiteLimitMessage } from '../../src/services/audit-usage'
+import { getWorkspacePlan, planLimitsFor, websiteLimitMessageFor } from '../../src/services/billing-plans'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,
@@ -32,10 +33,18 @@ export default async (request: Request) => {
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
 
-    // M6 metering: 1 website per workspace on the free tier (Adrian,
-    // 2026-12-09 — the differentiator between tiers is the expert
-    // hands-on work, not the website count). The cap lives in
-    // FREE_TIER_LIMITS (audit-usage.ts) so M5 can raise it per plan.
+    // M5 billing: the site cap is the workspace's plan limit — M6's
+    // 1-site number is the free tier (Adrian, 2026-12-09: the
+    // differentiator between tiers is the expert hands-on work, not the
+    // website count). The billing record is read from the durable tenant
+    // store, like the usage records.
+    const adapter = createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })
+    const billing = await getWorkspacePlan(adapter, session.tenantId)
+    const limits = planLimitsFor(billing.plan)
+
+    // M6 metering: 1 website per workspace on the free tier. The cap lives
+    // in PLAN_LIMITS (billing-plans.ts), which extends FREE_TIER_LIMITS
+    // (audit-usage.ts) per plan.
     // Re-adding a URL the workspace already has returns the existing
     // record — a duplicate is not a new site, never counts against the
     // cap and never hits the cap error. The message deliberately does not
@@ -43,8 +52,8 @@ export default async (request: Request) => {
     // (S6, still open).
     const websites = await workspaceRepository.listWebsites(session.tenantId)
     const existing = websites.find(site => canonicaliseUrl(site.url) === canonicalUrl)
-    if (!existing && websites.length >= MAX_WEBSITES_PER_WORKSPACE) {
-      return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessage() } })
+    if (!existing && websites.length >= limits.maxWebsitesPerWorkspace) {
+      return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessageFor(limits) } })
     }
 
     // The list lookup above already found the record when the URL is in

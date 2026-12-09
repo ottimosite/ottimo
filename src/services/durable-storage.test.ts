@@ -3,6 +3,7 @@ import { DurableServerStorageAdapter, type DurableObjectStore } from './durable-
 import { tenantKey } from './persistence'
 import { auditSharePointerKey, shareKey } from './audit-shares'
 import { usageKey } from './audit-usage'
+import { billingKey } from './billing-plans'
 
 class MemoryStore implements DurableObjectStore {
 	private readonly values = new Map<string, unknown>()
@@ -83,6 +84,8 @@ describe('DurableServerStorageAdapter', () => {
 			auditSharePointerKey('tenant-1', 'audit-1'),
 			// M6 monthly usage record: one per tenant per calendar month.
 			usageKey('tenant-1', '2026-12'),
+			// M5 billing record: one per tenant, written by the webhook.
+			billingKey('tenant-1'),
 		]
 
 		for (const key of keys) {
@@ -157,6 +160,25 @@ describe('DurableServerStorageAdapter', () => {
 		await expect(adapter.write('tenant//usage/2026-12', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant//usage/2026-12')
 		// The usage record belongs to a tenant: no unscoped usage key.
 		await expect(adapter.write('usage/2026-12', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: usage/2026-12')
+	})
+
+	it('rejects malformed billing key shapes', async () => {
+		const adapter = new DurableServerStorageAdapter(new MemoryStore())
+		const envelope = {
+			schemaVersion: 1 as const,
+			tenantId: 'tenant-1',
+			updatedAt: '2026-09-20T12:00:00.000Z',
+			data: { ok: true },
+		}
+
+		// The billing record is one segment: no nesting, no traversal, and
+		// it belongs to a tenant — no unscoped billing key.
+		await expect(adapter.write('tenant/tenant-1/billing/extra', envelope))
+			.rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/billing/extra')
+		await expect(adapter.write('tenant/tenant-1/billing/../other', envelope))
+			.rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/billing/../other')
+		await expect(adapter.write('billing', envelope))
+			.rejects.toThrow('INVALID_STORAGE_KEY: billing')
 	})
 
 	it('rejects future schema versions and malformed envelopes', async () => {

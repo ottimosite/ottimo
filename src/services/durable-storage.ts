@@ -5,7 +5,7 @@ export interface DurableObjectStore {
 	set<T>(key: string, value: T): Promise<void>
 }
 
-const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|usage\/[^/]+|audit-jobs\/(latest\/[^/]+|[^/]+)|audit-shares\/[^/]+)$|^shares\/[^/]+$/
+const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|billing|usage\/[^/]+|audit-jobs\/(latest\/[^/]+|[^/]+)|audit-shares\/[^/]+)$|^shares\/[^/]+$/
 
 // Share records (S12): `shares/<token>` is the public lookup — the token is
 // the only key, so a share resolves without a tenant id — and
@@ -17,6 +17,9 @@ const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|usage\/[^/]+|aud
 // Monthly usage records (M6): `tenant/<id>/usage/<YYYY-MM>` holds the ids
 // of the completed, non-partial audits counted in that calendar month.
 // Same rule: the shape must round-trip through the real adapter in tests.
+//
+// Billing record (M5): `tenant/<id>/billing` holds the workspace's plan
+// and Stripe ids. Written only by the Stripe webhook; same rule.
 
 export class DurableServerStorageAdapter implements ServerStorageAdapter {
 	constructor(private readonly store: DurableObjectStore) {}

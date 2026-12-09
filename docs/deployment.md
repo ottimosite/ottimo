@@ -23,7 +23,7 @@ The rewrite is not a redirect: the browser URL remains unchanged and React Route
 
 ## Environment variables
 
-The production functions require four server variables, set in Netlify → Site settings → Environment variables (Production, Deploy Previews and Branch deploys). Changing one requires a redeploy to take effect. Document non-secret variable names in `.env.example` and configure real values only in Netlify's environment settings. Never commit secrets.
+The production functions require eight server variables, set in Netlify → Site settings → Environment variables (Production, Deploy Previews and Branch deploys). Changing one requires a redeploy to take effect. Document non-secret variable names in `.env.example` and configure real values only in Netlify's environment settings. Never commit secrets.
 
 | Variable | Purpose |
 |---|---|
@@ -31,6 +31,10 @@ The production functions require four server variables, set in Netlify → Site 
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key used for Auth API calls |
 | `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key — PostgREST rejects the anon key with `Invalid API key`). The service role also needs the table grants in `supabase/migrations/20261207195000_grant_service_role_data_access.sql` |
 | `OTTIMO_AUDIT_WORKER_SECRET` | Shared secret between `audit-start` and `audit-site-background`; audits return 503 without it |
+| `STRIPE_SECRET_KEY` | **Secret key** for Stripe billing (M5). Until it is set, checkout and the billing portal answer 503 and the free plan keeps working |
+| `STRIPE_WEBHOOK_SECRET` | Webhook signing secret (`whsec_...`) for `/.netlify/functions/billing-webhook`; without it the webhook cannot verify signatures |
+| `STRIPE_PRICE_IMPROVE` | Price id for the Improve plan — $199/month, 1 website |
+| `STRIPE_PRICE_PARTNER` | Price id for the Partner plan — $299/month, up to 3 websites |
 
 Supabase Auth itself is configured in the Supabase dashboard: Site URL `https://ottimo-site.netlify.app`, custom SMTP for verification emails, and the Confirm-signup / Magic-link templates sending `TokenHash` to `/.netlify/functions/auth-verify` (see the README's authentication boundary).
 

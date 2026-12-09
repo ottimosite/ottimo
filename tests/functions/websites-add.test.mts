@@ -1,5 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from '../../netlify/functions/websites-add'
+import { STORAGE_SCHEMA_VERSION, type ServerStorageAdapter } from '../../src/services/persistence'
+import { billingKey } from '../../src/services/billing-plans'
+
+const { storageValues } = vi.hoisted(() => ({ storageValues: new Map<string, unknown>() }))
+
+/**
+ * The handler reads the workspace's billing record through the real
+ * DurableServerStorageAdapter over this in-memory map — the same pattern
+ * as audit-start.test.mts. Without it the real Supabase store would be
+ * called and every test would fail on the unmocked tenant_state request.
+ */
+vi.mock('../../src/services/supabase-storage', async () => {
+  const { DurableServerStorageAdapter } = await import('../../src/services/durable-storage')
+  return {
+    createSupabaseStorageAdapter: (): ServerStorageAdapter =>
+      new DurableServerStorageAdapter({
+        async get<T>(key: string): Promise<T | null> {
+          return (storageValues.get(key) as T | undefined) ?? null
+        },
+        async set<T>(key: string, value: T): Promise<void> {
+          storageValues.set(key, value)
+        },
+      }),
+  }
+})
+
+function seedBilling(record: Record<string, unknown>) {
+  storageValues.set(billingKey('workspace-1'), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: 'workspace-1',
+    updatedAt: '2026-12-09T14:00:00.000Z',
+    data: record,
+  })
+}
 
 function token(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
@@ -81,6 +115,7 @@ function mockSupabase(dedupe: unknown[] = [], list: unknown[] = []) {
 
 describe('websites-add function', () => {
   afterEach(() => {
+    storageValues.clear()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
   })
@@ -190,6 +225,47 @@ describe('websites-add function', () => {
     const response = await handler(signedRequest({ name: 'Example', url: 'https://example.com/' }))
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ website: { id: 'website-1' } })
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/rest/v1/websites'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('allows a second website on the Partner plan (M5: 3 sites)', async () => {
+    stubEnv()
+    mockSupabase([], [websiteRecord()])
+    seedBilling({
+      plan: 'partner',
+      stripeCustomerId: 'cus_test',
+      stripeSubscriptionId: 'sub_test',
+      status: 'active',
+      updatedAt: '2026-12-09T14:00:00.000Z',
+    })
+
+    const response = await handler(signedRequest({ name: 'Other', url: 'https://other.example' }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ website: { id: 'website-1' } })
+  })
+
+  it('refuses a fourth website on the Partner plan (M5: 3 sites)', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase([], [websiteRecord(), websiteRecord(), websiteRecord()])
+    seedBilling({
+      plan: 'partner',
+      stripeCustomerId: 'cus_test',
+      stripeSubscriptionId: 'sub_test',
+      status: 'active',
+      updatedAt: '2026-12-09T14:00:00.000Z',
+    })
+
+    const response = await handler(signedRequest({ name: 'Fourth', url: 'https://fourth.example' }))
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'WEBSITE_LIMIT_REACHED',
+        message: 'You can add up to 3 websites per workspace. This workspace already has 3 websites.',
+      },
+    })
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining('/rest/v1/websites'),
       expect.objectContaining({ method: 'POST' }),

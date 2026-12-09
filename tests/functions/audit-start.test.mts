@@ -3,6 +3,7 @@ import handler from '../../netlify/functions/audit-start'
 import { initialLifecycle, transitionLifecycle } from '../../src/services/account-lifecycle'
 import { STORAGE_SCHEMA_VERSION, tenantKey, type PersistedEnvelope, type ServerStorageAdapter } from '../../src/services/persistence'
 import { monthKey } from '../../src/services/audit-usage'
+import { billingKey } from '../../src/services/billing-plans'
 
 const { storageValues } = vi.hoisted(() => ({ storageValues: new Map<string, unknown>() }))
 
@@ -108,6 +109,25 @@ function seedMonthlyUsage(count: number) {
     updatedAt: new Date().toISOString(),
     data: { month, auditIds: Array.from({ length: count }, (_, i) => `audit-${i + 1}`) },
   })
+}
+
+function seedBilling(record: Record<string, unknown>) {
+  storageValues.set(billingKey('workspace-1'), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: 'workspace-1',
+    updatedAt: '2026-12-09T14:00:00.000Z',
+    data: record,
+  })
+}
+
+function partnerBilling(): Record<string, unknown> {
+  return {
+    plan: 'partner',
+    stripeCustomerId: 'cus_test',
+    stripeSubscriptionId: 'sub_test',
+    status: 'active',
+    updatedAt: '2026-12-09T14:00:00.000Z',
+  }
 }
 
 function readJob(jobId: string) {
@@ -394,6 +414,35 @@ describe('audit-start function', () => {
     const response = await handler(signedRequest({ websiteId: 'website-1' }))
     expect(response.status).toBe(202)
     expect(await response.json()).toMatchObject({ jobId: 'job-existing', state: 'audit_queued', websiteId: 'website-1' })
+  })
+
+  it('refuses to queue for a Partner workspace that used all 10 audits (M5: paid tiers share the 10/month cap)', async () => {
+    stubEnv()
+    mockSupabase()
+    seedMonthlyUsage(10)
+    seedBilling(partnerBilling())
+
+    // Partner's audit cap is the free number (10/month) by design — the
+    // tier difference is the expert work, not the quota — so 10 used is
+    // still the cap. This test pins the shared cap; raise PLAN_LIMITS
+    // to move it.
+    const response = await handler(signedRequest({ websiteId: 'website-1' }))
+    expect(response.status).toBe(429)
+    expect(await response.json()).toMatchObject({
+      error: { code: 'AUDIT_MONTHLY_LIMIT_REACHED' },
+    })
+  })
+
+  it('creates the website for a bare URL on a Partner workspace with one site already (M5: 3 sites)', async () => {
+    stubEnv()
+    mockSupabase([], [websiteRecord()], [websiteRecord()])
+    seedBilling(partnerBilling())
+
+    const response = await handler(signedRequest({ url: 'https://other.example' }))
+    expect(response.status).toBe(202)
+    const payload = await response.json() as { jobId: string; state: string; websiteId: string }
+    expect(payload.state).toBe('audit_queued')
+    expect(payload.websiteId).toBe('website-1')
   })
 
   it('rate-limits audit starts from one IP (M6 burst guard)', async () => {

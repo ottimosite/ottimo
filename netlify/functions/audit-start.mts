@@ -6,14 +6,13 @@ import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { canonicaliseUrl } from '../../src/lib/validation'
 import { SlidingWindowRateLimiter } from '../../src/services/audit-safety'
 import { clientIp } from '../../src/services/supabase-email-auth'
+import { getMonthlyAuditCount, secondsUntilNextMonth } from '../../src/services/audit-usage'
 import {
-  AUDITS_PER_MONTH,
-  MAX_WEBSITES_PER_WORKSPACE,
-  getMonthlyAuditCount,
-  monthlyLimitMessage,
-  secondsUntilNextMonth,
-  websiteLimitMessage,
-} from '../../src/services/audit-usage'
+  getWorkspacePlan,
+  monthlyLimitMessageFor,
+  planLimitsFor,
+  websiteLimitMessageFor,
+} from '../../src/services/billing-plans'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status,
@@ -73,6 +72,14 @@ export default async (request: Request) => {
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
 
+    // M5 billing: the workspace's plan decides its caps — M6's numbers are
+    // the free tier. The storage adapter is created here, before the
+    // website resolution, because the bare-URL path enforces the site cap
+    // and the monthly cap below both read through it.
+    const storage = createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })
+    const billing = await getWorkspacePlan(storage, session.tenantId)
+    const limits = planLimitsFor(billing.plan)
+
     // A website id must already belong to the workspace. A bare URL honours
     // the audit setup promise — "A website record will be created
     // automatically when you run the audit" — by creating the record for
@@ -85,18 +92,18 @@ export default async (request: Request) => {
     } else {
       const canonicalUrl = canonicaliseUrl(input.url as string)
       if (!canonicalUrl) return json(400, { error: { code: 'INVALID_WEBSITE', message: 'A valid http(s) URL is required.' } })
-      // M6 metering: a bare URL auto-creates a website record, so the
-      // 1-site-per-workspace cap has to be enforced here too, not just in
-      // websites-add. A URL the workspace already has is a re-audit, not
-      // a new site: the existing record is reused and the cap never fires
-      // for it — the cap counts distinct sites only.
+      // M6 metering (M5: plan-aware): a bare URL auto-creates a website
+      // record, so the per-plan site cap has to be enforced here too, not
+      // just in websites-add. A URL the workspace already has is a
+      // re-audit, not a new site: the existing record is reused and the
+      // cap never fires for it — the cap counts distinct sites only.
       const existingWebsites = await workspaceRepository.listWebsites(session.tenantId)
       const existing = existingWebsites.find(site => canonicaliseUrl(site.url) === canonicalUrl)
       if (existing) {
         website = existing
       } else {
-        if (existingWebsites.length >= MAX_WEBSITES_PER_WORKSPACE) {
-          return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessage() } })
+        if (existingWebsites.length >= limits.maxWebsitesPerWorkspace) {
+          return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessageFor(limits) } })
         }
         website = await workspaceRepository.createWebsite(
           session.tenantId,
@@ -107,7 +114,6 @@ export default async (request: Request) => {
       }
     }
 
-    const storage = createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })
     const repository = createAuditRepository(storage)
     const now = new Date()
     const nowIso = now.toISOString()
@@ -150,20 +156,21 @@ export default async (request: Request) => {
     // per-tenant audit counting must check the saved audit's partial
     // flag before incrementing, and a retry of a partial audit must not
     // be charged as a second audit either.
-    // M6 metering: the durable per-tenant monthly audit cap. Checked
-    // here, after the active-job reuse above, so resubmitting a running
-    // audit still returns 202 instead of a cap error — and before
-    // queueing, so a capped workspace never starts a Chromium run.
+    // M6 metering (M5: the cap is the workspace's plan limit): the
+    // durable per-tenant monthly audit cap. Checked here, after the
+    // active-job reuse above, so resubmitting a running audit still
+    // returns 202 instead of a cap error — and before queueing, so a
+    // capped workspace never starts a Chromium run.
     // Counting happens at completion in the worker (recordCompletedAudit),
     // not here, per the M4 rule above. The one-concurrent-audit rule
     // makes this check safe against overshoot — no second audit can start
     // while one is running, so the count cannot be stale by more than one
     // in-flight run.
     const usedThisMonth = await getMonthlyAuditCount(storage, session.tenantId)
-    if (usedThisMonth >= AUDITS_PER_MONTH) {
+    if (usedThisMonth >= limits.auditsPerMonth) {
       return json(
         429,
-        { error: { code: 'AUDIT_MONTHLY_LIMIT_REACHED', message: monthlyLimitMessage() } },
+        { error: { code: 'AUDIT_MONTHLY_LIMIT_REACHED', message: monthlyLimitMessageFor(limits) } },
         { 'retry-after': String(secondsUntilNextMonth()) },
       )
     }
