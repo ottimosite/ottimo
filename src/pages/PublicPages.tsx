@@ -13,7 +13,7 @@ const coverage = [
   { title: 'Accessibility', body: 'Identify barriers across keyboard use, structure, content and assistive technology.', status: 'Live audit' },
   { title: 'Experience', body: 'Find friction in navigation, content hierarchy, forms and the moments where visitors need to act.', status: 'Planned for live audit' },
   { title: 'Technical quality', body: 'Surface crawl, security, resource and implementation signals that can undermine the experience.', status: 'Live audit' },
-  { title: 'AI readiness', body: 'Turn useful facts, services and policies into clearer structured knowledge for emerging interfaces.', status: 'Planned for live audit' },
+  { title: 'AI readiness', body: 'Turn useful facts, services and policies into clearer structured knowledge for emerging interfaces.', status: 'Live audit' },
 ] as const
 
 const pageContent = {
@@ -25,7 +25,7 @@ const pageContent = {
     // (scripts/generate-public-pages.mjs, public-rendering test), so
     // the mounted app must set the same title.
     metaTitle: 'Services',
-    intro: 'Live audits currently measure performance, search visibility, accessibility and technical quality. Experience and AI readiness are in the product roadmap but are not included in live results yet.',
+    intro: 'Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality. Experience is in the product roadmap but is not included in live results yet.',
   },
   '/methodology': {
     eyebrow: 'Methodology',
@@ -127,16 +127,16 @@ function TrustRow() {
 }
 
 export function Home() {
-  usePublicMetadata('Make your website work better. Know what to fix next.', 'Ottimo live audits measure performance, search visibility, accessibility and technical quality. Usability and AI readiness are planned for live measurement.')
+  usePublicMetadata('Make your website work better. Know what to fix next.', 'Ottimo live audits measure performance, search visibility, accessibility, AI readiness and technical quality. Usability is planned for live measurement.')
 
   return <div className="public-home lead-home">
     <section className="hero lead-hero">
-      <div className="hero-kicker">Live audits: performance · search · accessibility · technical quality</div>
+      <div className="hero-kicker">Live audits: performance · search · accessibility · AI readiness · technical quality</div>
       <div className="lead-hero-grid">
         <div>
           <span className="eyebrow">Website intelligence & optimisation</span>
           <h1>Make your website work better.<br /><em>Know what to fix next.</em></h1>
-          <p className="hero-copy">Ottimo measures performance, search, accessibility and technical quality in live audits. Experience and AI readiness remain part of the product direction while their live evidence collectors are developed.</p>
+          <p className="hero-copy">Ottimo measures performance, search, accessibility, AI readiness and technical quality in live audits. Experience remains part of the product direction while its live evidence collector is developed.</p>
           <div className="hero-actions">
             <a className="btn btn-primary" href="#start">Analyse your website <span aria-hidden="true">↗</span></a>
             <a className="text-link" href="#method">See how it works →</a>
@@ -180,7 +180,7 @@ export function Home() {
     </section>
 
     <section className="coverage-section" id="coverage">
-      <div className="section-intro"><span className="eyebrow">What Ottimo covers</span><h2>Four live audit lenses. Two planned domains.</h2><p>Live results currently cover performance, search visibility, accessibility and technical quality. Experience/usability and AI readiness are planned for live measurement.</p></div>
+      <div className="section-intro"><span className="eyebrow">What Ottimo covers</span><h2>Five live audit lenses. One planned domain.</h2><p>Live results currently cover performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is planned for live measurement.</p></div>
       <div className="coverage-grid">{coverage.map(({ title, body, status }, index) => <article className="coverage-item" key={title}><span>0{index + 1}</span><span className="eyebrow">{status}</span><h3>{title}</h3><p>{body}</p><Link to="/example-audit">See the sample audit →</Link></article>)}</div>
     </section>
 
@@ -349,8 +349,8 @@ function ServicesPage() {
     <section className="focused-section">
       <div className="focused-section-heading">
         <span className="eyebrow">What Ottimo examines</span>
-        <h2>Four live audit lenses. Two planned domains.</h2>
-        <p>Current live audit results measure performance, search visibility, accessibility and technical quality. Experience/usability and AI readiness are in product development and are not yet included in live results.</p>
+        <h2>Five live audit lenses. One planned domain.</h2>
+        <p>Current live audit results measure performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is in product development and is not yet included in live results.</p>
       </div>
       <div className="lens-grid">
         {coverage.map(({ title, body, status }, index) => <article key={title}>

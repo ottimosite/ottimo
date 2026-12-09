@@ -29,7 +29,7 @@ export class AuditEngine {
       const findings: AuditFinding[] = []
       runAuditRules(
         { page, evidence, measurements, checks, findings },
-        request.categories ?? ['performance', 'accessibility', 'seo', 'technical'],
+        request.categories ?? ['performance', 'accessibility', 'seo', 'technical', 'ai'],
       )
       return {
         engineVersion: AUDIT_ENGINE_VERSION,
