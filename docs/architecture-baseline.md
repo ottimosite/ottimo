@@ -2,6 +2,8 @@
 
 > Baseline for refactor programme #167. Captured from the repository state on 20 September 2026. This document records observed structure; candidates are not deletion instructions. Historical measurements remain intentionally preserved where noted.
 
+> **Status note (9 December 2026):** this is a baseline captured on 20 September 2026; its measurements and descriptions are historical evidence, not current state. Since the baseline, PR #336 (M1, 2026-12-07) made the dashboard, websites and audit pages server-backed and gated the seed fallback to e2e/test mode only, so §6 and the local-repository read boundary below no longer describe production behaviour — the pages listed there are server-backed, and the seed fallback only fires in e2e/test mode. The historical text is preserved intentionally; see `docs/architecture.md` for the current architecture.
+
 ## 1. Scope
 
 This baseline covers:

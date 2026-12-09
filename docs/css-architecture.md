@@ -38,7 +38,7 @@ The import order remains an explicit contract, but ownership and specificity sho
 
 ## Current inventory
 
-Measured from the current stylesheet source on 8 December 2026 (master @ `a174ff6`).
+Measured from the current stylesheet source on 9 December 2026 (master @ `5cf58263`); re-measured for the S1 docs catch-up — the figures are unchanged from the 8 December measurement.
 
 | Stylesheet | Source units | Selector occurrences | Media queries | !important | Current role |
 |---|---:|---:|---:|---:|---|
