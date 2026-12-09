@@ -24,6 +24,26 @@ describe('audit engine security', () => {
     expect(isBlockedAddress('2001:4860:4860::8888')).toBe(false)
   })
 
+  it('blocks NAT64, Teredo and 6to4 transition prefixes', () => {
+    // NAT64 well-known prefix 64:ff9b::/96 — the last 32 bits embed an IPv4
+    // address, so the whole prefix is blocked even when the embedded
+    // address is public; the private-embedded case is the one that matters.
+    expect(isBlockedAddress('64:ff9b::192.0.2.1')).toBe(true)
+    expect(isBlockedAddress('64:ff9b::10.0.0.1')).toBe(true)
+    expect(isBlockedAddress('64:ff9b::c000:0201')).toBe(true)
+    expect(isBlockedAddress('64:ff9b::8.8.8.8')).toBe(true)
+    expect(isBlockedAddress('0064:ff9b::10.0.0.1')).toBe(true)
+    // Teredo 2001::/32 — second group zero, compressed or written out.
+    expect(isBlockedAddress('2001::4136:e378:8000:63bf:3fff:fdd2')).toBe(true)
+    expect(isBlockedAddress('2001:0:4136:e378:8000:63bf:3fff:fdd2')).toBe(true)
+    expect(isBlockedAddress('2001:0000:4136:e378:8000:63bf:3fff:fdd2')).toBe(true)
+    // 6to4 2002::/16.
+    expect(isBlockedAddress('2002:0808:0808::1')).toBe(true)
+    expect(isBlockedAddress('2002::1')).toBe(true)
+    // Same first group, second group non-zero: not Teredo, stays allowed.
+    expect(isBlockedAddress('2001:4860:4860::8888')).toBe(false)
+  })
+
   it('blocks IPv4-mapped IPv6 private targets', () => {
     expect(isBlockedAddress('::ffff:127.0.0.1')).toBe(true)
     expect(isBlockedAddress('::ffff:192.168.1.10')).toBe(true)
@@ -43,6 +63,12 @@ describe('audit engine security', () => {
     expect(() => assertSafeUrlShape('http://127.0.0.1')).toThrow(AuditSecurityError)
     expect(() => assertSafeUrlShape('http://169.254.169.254')).toThrow(AuditSecurityError)
     expect(() => assertSafeUrlShape('http://[::1]')).toThrow(AuditSecurityError)
+  })
+
+  it('rejects literal NAT64, Teredo and 6to4 targets before DNS resolution', () => {
+    expect(() => assertSafeUrlShape('http://[64:ff9b::10.0.0.1]')).toThrow(AuditSecurityError)
+    expect(() => assertSafeUrlShape('http://[2001::4136:e378:8000:63bf:3fff:fdd2]')).toThrow(AuditSecurityError)
+    expect(() => assertSafeUrlShape('http://[2002:0808:0808::1]')).toThrow(AuditSecurityError)
   })
 
   it('keeps public URL validation available', () => {

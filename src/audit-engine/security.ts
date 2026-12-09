@@ -37,7 +37,23 @@ const blocked6 = (ip: string) => {
     value.startsWith('feb') ||
     value.startsWith('ff') ||
     value.startsWith('2001:db8:') ||
-    value.startsWith('2001:0db8:')
+    value.startsWith('2001:0db8:') ||
+    // NAT64 well-known prefix 64:ff9b::/96 — the last 32 bits embed an IPv4
+    // address, which the mapped-IPv6 unwrap below does not see, so the
+    // whole prefix is blocked (first/second group zero-padded forms too).
+    value.startsWith('64:ff9b:') ||
+    value.startsWith('0064:ff9b:') ||
+    value.startsWith('64:0ff9b:') ||
+    value.startsWith('0064:0ff9b:') ||
+    // Teredo 2001::/32 — the second group must be zero, compressed or
+    // written out.
+    value.startsWith('2001::') ||
+    value.startsWith('2001:0:') ||
+    value.startsWith('2001:00:') ||
+    value.startsWith('2001:000:') ||
+    value.startsWith('2001:0000:') ||
+    // 6to4 2002::/16 — the whole first group is the prefix.
+    value.startsWith('2002:')
   )
 }
 

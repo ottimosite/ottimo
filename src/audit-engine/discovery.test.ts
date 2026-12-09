@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { discoverAiReadiness, discoverRobots, discoverSitemaps, isAllowedByRobots } from './discovery'
+import { discoverAiReadiness, discoverRobots, discoverSitemaps, isAllowedByRobots, type RobotsPolicy } from './discovery'
 
 const responses = new Map<string, { status: number; body: string }>()
 
@@ -106,5 +106,66 @@ describe('discoverAiReadiness', () => {
     expect(profile.llmsTxt?.bytes).toBe(0)
     expect(profile.llmsTxt?.headings).toBe(0)
     expect(profile.llmsTxt?.links).toBe(0)
+  })
+})
+
+describe('isAllowedByRobots', () => {
+  const robotsPolicy = (disallow: string[], allow: string[] = []): RobotsPolicy => ({
+    found: true,
+    sitemaps: [],
+    disallow,
+    allow,
+  })
+
+  it('disallows paths matching a wildcard rule', () => {
+    const policy = robotsPolicy(['/private/*.pdf'])
+    expect(isAllowedByRobots('https://example.com/private/report.pdf', policy)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/private/report.html', policy)).toBe(true)
+    expect(isAllowedByRobots('https://example.com/public/report.pdf', policy)).toBe(true)
+  })
+
+  it('supports the $ end-anchor', () => {
+    const anchored = robotsPolicy(['/*.pdf$'])
+    expect(isAllowedByRobots('https://example.com/a.pdf', anchored)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/a.pdf/b', anchored)).toBe(true)
+    expect(isAllowedByRobots('https://example.com/a.pdf?x=1', anchored)).toBe(true)
+    const unanchored = robotsPolicy(['/*.pdf'])
+    expect(isAllowedByRobots('https://example.com/a.pdf/b', unanchored)).toBe(false)
+  })
+
+  it('keeps plain prefix rules working', () => {
+    const policy = robotsPolicy(['/private'])
+    expect(isAllowedByRobots('https://example.com/private', policy)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/private/page', policy)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/public', policy)).toBe(true)
+  })
+
+  it('treats Disallow: / as matching every path', () => {
+    const policy = robotsPolicy(['/'])
+    expect(isAllowedByRobots('https://example.com/anything', policy)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/', policy)).toBe(false)
+  })
+
+  it('lets an equal-length Allow beat a Disallow', () => {
+    const policy = robotsPolicy(['/'], ['/'])
+    expect(isAllowedByRobots('https://example.com/anything', policy)).toBe(true)
+  })
+
+  it('lets a longer wildcard Allow beat a shorter Disallow', () => {
+    const policy = robotsPolicy(['/private'], ['/private/*.pdf'])
+    expect(isAllowedByRobots('https://example.com/private/x.pdf', policy)).toBe(true)
+    expect(isAllowedByRobots('https://example.com/private/x.html', policy)).toBe(false)
+  })
+
+  it('parses wildcard rules from robots.txt and enforces them', async () => {
+    responses.set('https://example.com/robots.txt', {
+      status: 200,
+      body: 'User-agent: *\nDisallow: /private/*.pdf\nAllow: /private/public',
+    })
+
+    const robots = await discoverRobots('https://example.com/')
+    expect(robots.disallow).toEqual(['/private/*.pdf'])
+    expect(isAllowedByRobots('https://example.com/private/report.pdf', robots)).toBe(false)
+    expect(isAllowedByRobots('https://example.com/private/report.html', robots)).toBe(true)
   })
 })
