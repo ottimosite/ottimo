@@ -98,3 +98,23 @@ describe('Plans page billing (M5)', () => {
     expect(screen.getByText(/Checkout was cancelled — nothing was charged./)).toBeInTheDocument()
   })
 })
+
+describe('Public page document titles', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('sets the browser tab title to Services — Ottimo while keeping the heading', () => {
+    render(<MemoryRouter initialEntries={['/services']}><App /></MemoryRouter>)
+
+    expect(document.title).toBe('Services — Ottimo')
+    expect(screen.getByRole('heading', { name: 'One website. One improvement system.' })).toBeInTheDocument()
+  })
+
+  it('sets the browser tab title to Methodology — Ottimo while keeping the heading', () => {
+    render(<MemoryRouter initialEntries={['/methodology']}><App /></MemoryRouter>)
+
+    expect(document.title).toBe('Methodology — Ottimo')
+    expect(screen.getByRole('heading', { name: 'Measure first. Explain clearly. Improve progressively.' })).toBeInTheDocument()
+  })
+})
