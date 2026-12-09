@@ -40,6 +40,11 @@ const pageContent = {
   '/pricing': {
     eyebrow: 'Plans',
     title: 'Start with evidence. Scale when the work demands it.',
+    // The browser tab title is separate from the visible heading: the
+    // generated static shell uses 'Plans — Ottimo'
+    // (scripts/generate-public-pages.mjs, public-rendering test), so
+    // the mounted app must set the same title.
+    metaTitle: 'Plans',
     intro: 'Ottimo is designed for progressive adoption: understand the current state first, then add the workflow and monitoring capabilities your team actually needs.',
   },
 } as const
@@ -451,7 +456,7 @@ function MethodologyPage() {
 }
 
 function PlansPage() {
-  usePublicMetadata(pageContent['/pricing'].title, pageContent['/pricing'].intro)
+  usePublicMetadata(pageContent['/pricing'].metaTitle, pageContent['/pricing'].intro)
   const [searchParams] = useSearchParams()
   const [currentPlan, setCurrentPlan] = useState<PlanId | null>(null)
   const [billingConfigured, setBillingConfigured] = useState(true)
