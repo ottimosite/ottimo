@@ -15,8 +15,11 @@
 // Safety rules, all enforced here and in the collector:
 // - Only elements that cannot navigate away: buttons (never submit),
 //   toggles, checkboxes/radios, and text-like inputs (typed into, never
-//   submitted). Links, submit buttons, file inputs and reset buttons are
-//   never candidates.
+//   submitted). Links are candidates too, but only with the click guard
+//   installed (see installLinkClickGuard): the guard cancels the click's
+//   default action, so the page's own handlers still run — their
+//   latency is what INP measures — while the href is never followed.
+//   Submit buttons, file inputs and reset buttons are never candidates.
 // - The collector aborts any document navigation while the pass runs, so
 //   even a button whose handler navigates cannot leave the page.
 // - The pass is time-boxed (default 5 s) and capped (default 16
@@ -38,6 +41,8 @@ export interface InteractionCandidate {
   kind: 'click' | 'type'
   selector: string
   label: string
+  /** True when the candidate is a link: the pass must guard its click against navigation. */
+  isLink?: boolean
 }
 
 export interface InteractionPassResult {
@@ -113,22 +118,30 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
     if (text) return text.slice(0, 40)
     return element.tagName.toLowerCase()
   }
-  const push = (el: Element, kind: InteractionCandidate['kind']) => {
+  const push = (el: Element, kind: InteractionCandidate['kind'], isLink = false) => {
     if (!isVisible(el)) return
     // Never drive anything wrapped in a link: a click would navigate.
-    if (el.closest('a[href]')) return
+    // (The link itself is fine — the pass guards its click, see
+    // installLinkClickGuard — so only skip when the link is an
+    // ancestor, not the element itself.)
+    const wrappingLink = el.closest('a[href]')
+    if (wrappingLink && wrappingLink !== el) return
     if (el.closest('[aria-hidden="true"]')) return
     const selector = selectorFor(el)
     if (seen.has(selector)) return
     seen.add(selector)
-    collected.push({ kind, selector, label: labelFor(el), inView: inViewport(el) })
+    collected.push({ kind, selector, label: labelFor(el), inView: inViewport(el), isLink })
   }
 
   const textInputTypes = new Set(['text', 'search', 'email', 'url', 'tel', 'password'])
-  for (const el of document.querySelectorAll('button, [role="button"], [role="tab"], summary, input, textarea')) {
+  for (const el of document.querySelectorAll('button, [role="button"], [role="tab"], summary, input, textarea, a[href]')) {
     const element = el as HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement
     if (element.disabled) continue
     const tag = el.tagName.toLowerCase()
+    if (tag === 'a') {
+      push(el, 'click', true)
+      continue
+    }
     if (tag === 'input') {
       const type = (element.type || 'text').toLowerCase()
       // Never submit a form, upload a file, or reset one.
@@ -163,10 +176,50 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
     push(el, 'click')
   }
 
-  // In-viewport first (no scrolling needed), DOM order otherwise. Sort
-  // is stable, so DOM order survives within each group.
-  collected.sort((a, b) => Number(b.inView) - Number(a.inView))
-  return collected.slice(0, 32).map(({ kind, selector, label }) => ({ kind, selector, label }))
+  // In-viewport first (no scrolling needed), DOM order otherwise; and
+  // non-link candidates before links within each group, so the pass
+  // drives buttons and inputs first on mixed pages and only falls
+  // back to links. Sort is stable, so DOM order survives within each
+  // group.
+  collected.sort((a, b) => Number(b.inView) - Number(a.inView) || Number(a.isLink ?? false) - Number(b.isLink ?? false))
+  return collected.slice(0, 32).map(({ kind, selector, label, isLink }) => ({ kind, selector, label, isLink }))
+}
+
+/**
+ * In-page click guard for link candidates. Runs in the audited page.
+ * Self-contained (no closures) so Playwright can serialise it into
+ * the page.
+ *
+ * A trusted click on a link would follow the href — a navigation the
+ * audit must never make. The collector's route guard already aborts
+ * document navigations, but same-document (hash) clicks, new-tab
+ * clicks and downloads never reach it. This capture-phase listener
+ * cancels the click's default action instead, so the page's own
+ * handlers still run (their latency is what INP measures) while the
+ * navigation never starts. Installed only while the pass drives link
+ * candidates, and removed afterwards. Its own cost is a single
+ * closest() call per click — negligible next to the interaction it
+ * guards.
+ */
+export function installLinkClickGuard(): void {
+  const win = window as Window & { __ottimoLinkClickGuard?: (event: Event) => void }
+  if (win.__ottimoLinkClickGuard) return
+  const guard = (event: Event) => {
+    const target = event.target as Element | null
+    if (target && typeof target.closest === 'function' && target.closest('a[href]')) {
+      event.preventDefault()
+    }
+  }
+  win.__ottimoLinkClickGuard = guard
+  document.addEventListener('click', guard, true)
+}
+
+export function removeLinkClickGuard(): void {
+  const win = window as Window & { __ottimoLinkClickGuard?: (event: Event) => void }
+  const guard = win.__ottimoLinkClickGuard
+  if (!guard) return
+  document.removeEventListener('click', guard, true)
+  delete win.__ottimoLinkClickGuard
 }
 
 export async function runInteractionPass(
@@ -188,41 +241,61 @@ export async function runInteractionPass(
     return { attempted: 0, completed: 0, timedOut: false, durationMs: Date.now() - started }
   }
 
+  // Links are only driven with the click guard installed: without it
+  // a trusted click would follow the href. If the guard cannot be
+  // installed, drop the link candidates rather than risk a
+  // navigation — the remaining candidates are still driven.
+  let guardInstalled = false
+  if (candidates.some(candidate => candidate.isLink)) {
+    try {
+      await page.evaluate(installLinkClickGuard)
+      guardInstalled = true
+    } catch {
+      candidates = candidates.filter(candidate => !candidate.isLink)
+    }
+  }
+
   let attempted = 0
   let completed = 0
-  for (const candidate of candidates.slice(0, maxInteractions)) {
-    if (Date.now() >= deadline) {
-      return { attempted, completed, timedOut: true, durationMs: Date.now() - started }
-    }
-    attempted++
-    try {
-      const locator = page.locator(candidate.selector).first()
-      if (candidate.kind === 'type') {
-        await locator.pressSequentially(SYNTHETIC_INPUT_TEXT, { timeout: 1000, delay: 15 })
-      } else {
-        await locator.click({ timeout: 1000 })
+  try {
+    for (const candidate of candidates.slice(0, maxInteractions)) {
+      if (Date.now() >= deadline) {
+        return { attempted, completed, timedOut: true, durationMs: Date.now() - started }
       }
-      completed++
-    } catch {
-      // Element gone, covered, or not clickable — move on to the next.
-    }
-    // A navigation (or history push) during the pass means the page is
-    // no longer the one being audited. The collector's route guard
-    // aborts real navigations, but a pushState/hash change can still
-    // move the URL — restore it if possible, then stop the pass.
-    if (page.url() !== startUrl) {
+      attempted++
       try {
-        await page.goBack({ timeout: 1000 })
+        const locator = page.locator(candidate.selector).first()
+        if (candidate.kind === 'type') {
+          await locator.pressSequentially(SYNTHETIC_INPUT_TEXT, { timeout: 1000, delay: 15 })
+        } else {
+          await locator.click({ timeout: 1000 })
+        }
+        completed++
       } catch {
-        // Best effort only — the snapshot records the final URL.
+        // Element gone, covered, or not clickable — move on to the next.
       }
-      break
+      // A navigation (or history push) during the pass means the page is
+      // no longer the one being audited. The collector's route guard
+      // aborts real navigations, but a pushState/hash change can still
+      // move the URL — restore it if possible, then stop the pass.
+      if (page.url() !== startUrl) {
+        try {
+          await page.goBack({ timeout: 1000 })
+        } catch {
+          // Best effort only — the snapshot records the final URL.
+        }
+        break
+      }
+      if (settleMs > 0) {
+        await page.waitForTimeout(settleMs).catch(() => undefined)
+      }
+      if (Date.now() >= deadline) {
+        return { attempted, completed, timedOut: true, durationMs: Date.now() - started }
+      }
     }
-    if (settleMs > 0) {
-      await page.waitForTimeout(settleMs).catch(() => undefined)
-    }
-    if (Date.now() >= deadline) {
-      return { attempted, completed, timedOut: true, durationMs: Date.now() - started }
+  } finally {
+    if (guardInstalled) {
+      await page.evaluate(removeLinkClickGuard).catch(() => undefined)
     }
   }
   return { attempted, completed, timedOut: false, durationMs: Date.now() - started }
