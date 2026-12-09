@@ -26,3 +26,33 @@ export function clampAuditLimits(input: Partial<AuditSafetyLimits> = {}): AuditS
     maxRedirects: Math.min(Math.max(Math.floor(input.maxRedirects ?? DEFAULT_AUDIT_SAFETY_LIMITS.maxRedirects), 0), 5),
   }
 }
+
+export interface RateLimitResult {
+  allowed: boolean
+  remaining: number
+  retryAfterSeconds: number
+}
+
+export class SlidingWindowRateLimiter {
+  private readonly buckets = new Map<string, number[]>()
+
+  constructor(private readonly maxRequests: number, private readonly windowMs: number) {}
+
+  check(key: string, now = Date.now()): RateLimitResult {
+    const cutoff = now - this.windowMs
+    const timestamps = (this.buckets.get(key) ?? []).filter(timestamp => timestamp > cutoff)
+    if (timestamps.length >= this.maxRequests) {
+      const retryAfterSeconds = Math.max(1, Math.ceil(((timestamps[0] + this.windowMs) - now) / 1000))
+      this.buckets.set(key, timestamps)
+      return { allowed: false, remaining: 0, retryAfterSeconds }
+    }
+    timestamps.push(now)
+    this.buckets.set(key, timestamps)
+    return { allowed: true, remaining: this.maxRequests - timestamps.length, retryAfterSeconds: 0 }
+  }
+}
+
+export function rateLimitKey(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return forwarded || request.headers.get('x-nf-client-connection-ip') || 'anonymous'
+}
