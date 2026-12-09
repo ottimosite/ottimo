@@ -59,6 +59,13 @@ describe('Plans page billing (M5)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('sets the browser tab title to Plans — Ottimo while keeping the heading', () => {
+    render(<MemoryRouter initialEntries={['/pricing']}><App /></MemoryRouter>)
+
+    expect(document.title).toBe('Plans — Ottimo')
+    expect(screen.getByRole('heading', { name: 'Start with evidence. Scale when the work demands it.' })).toBeInTheDocument()
+  })
+
   it('marks the signed-in workspace’s current plan and starts checkout for another', async () => {
     localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify({ authenticated: true }))
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
