@@ -1,4 +1,4 @@
-import type { AuditResult, AuditIssue, Category, Severity, AuditStats } from '../types/domain'
+import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats } from '../types/domain'
 import type { AuditJob } from './persistence'
 import { calculateHealth } from '../audit-engine/scoring'
 import { aggregateFindings } from '../audit-engine/aggregation'
@@ -329,6 +329,30 @@ export class ServerAuditProvider {
   }
 
   /**
+   * Shareable report links (S12): one active link per audit, 30-day
+   * expiry, revocable. The owner endpoints need the session (401s route
+   * the user to sign in, as for every other provider call); the public
+   * read is a separate function, getSharedAudit, below.
+   */
+  async createShare(auditId: string): Promise<{ url: string; expiresAt: string }> {
+    return this.request('/.netlify/functions/audit-share-create', {
+      method: 'POST',
+      body: JSON.stringify({ auditId }),
+    })
+  }
+
+  async getShareStatus(auditId: string): Promise<{ active: boolean; url?: string; expiresAt?: string }> {
+    return this.request('/.netlify/functions/audit-share-create?auditId=' + encodeURIComponent(auditId))
+  }
+
+  async revokeShare(auditId: string): Promise<{ revoked: boolean }> {
+    return this.request('/.netlify/functions/audit-share-revoke', {
+      method: 'POST',
+      body: JSON.stringify({ auditId }),
+    })
+  }
+
+  /**
    * Persist an action edit (lifecycle transition and/or work context) to
    * the server copy of the audit. Action edits used to write to browser
    * localStorage only, so they never survived a different browser and
@@ -344,4 +368,27 @@ export class ServerAuditProvider {
       body: JSON.stringify({ auditId, actionId, ...changes }),
     })
   }
+}
+
+/**
+ * Public shared-report read (S12): no session — the token in the URL is
+ * the only credential. Any failure surfaces as the server's plain
+ * "link is not available" message, which SharedAuditView shows verbatim
+ * for unknown, expired and revoked links alike.
+ */
+export async function getSharedAudit(token: string): Promise<{ audit: Audit; websiteName: string }> {
+  const response = await fetch('/.netlify/functions/audit-share-get?token=' + encodeURIComponent(token))
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error('This shared report link is not available. It may have expired or been revoked.')
+  }
+  if (!response.ok) {
+    const message = typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'object' && payload.error !== null && 'message' in payload.error
+      ? String(payload.error.message)
+      : 'This shared report link is not available. It may have expired or been revoked.'
+    throw new Error(message)
+  }
+  return payload as { audit: Audit; websiteName: string }
 }

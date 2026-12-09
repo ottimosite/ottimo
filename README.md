@@ -224,6 +224,9 @@ Production authentication is provider-managed through Supabase Auth:
 - `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job. Returns 503 `AUDIT_SERVICE_NOT_CONFIGURED` when the worker secret is not set.
 - `/.netlify/functions/audit-status?jobId=...`: returns tenant-scoped queued/running/ready/failed job state.
 - `/.netlify/functions/audits-list` and `/.netlify/functions/audit-get?id=...`: expose only released tenant-owned audit data.
+- `/.netlify/functions/audit-share-create`: with a verified session, creates a shareable report link for an owned audit (one active link per audit, 30-day expiry) and returns its URL; with `?auditId=...` it returns the current share status for that audit.
+- `/.netlify/functions/audit-share-get?token=...`: public, no session — returns only `{ audit, websiteName }` for a valid share token, and the same 404 for unknown, expired and revoked tokens.
+- `/.netlify/functions/audit-share-revoke`: with a verified session, revokes the active share link for an owned audit with immediate effect.
 - `/.netlify/functions/admin-users`: lists accounts and changes platform roles; admin-only.
 - The audit worker runs as a Netlify Background Function; its initial HTTP invocation returns immediately while the crawl can continue within the background execution limit.
 

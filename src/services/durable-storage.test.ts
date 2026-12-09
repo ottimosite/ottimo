@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DurableServerStorageAdapter, type DurableObjectStore } from './durable-storage'
 import { tenantKey } from './persistence'
+import { auditSharePointerKey, shareKey } from './audit-shares'
 
 class MemoryStore implements DurableObjectStore {
 	private readonly values = new Map<string, unknown>()
@@ -75,6 +76,10 @@ describe('DurableServerStorageAdapter', () => {
 			tenantKey(principal, 'lifecycle'),
 			tenantKey(principal, 'audit-jobs', 'job-1'),
 			tenantKey(principal, 'audit-jobs', 'latest/website-1'),
+			// S12 share records: the public token lookup and the owner
+			// pointer. Both shapes must pass the adapter's own validation.
+			shareKey('550e8400-e29b-41d4-a716-446655440000'),
+			auditSharePointerKey('tenant-1', 'audit-1'),
 		]
 
 		for (const key of keys) {
@@ -112,6 +117,25 @@ describe('DurableServerStorageAdapter', () => {
 
 		await expect(adapter.write('tenant/tenant-1/audit-jobs/other/website-1', envelope))
 			.rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/audit-jobs/other/website-1')
+	})
+
+	it('rejects malformed share key shapes', async () => {
+		const adapter = new DurableServerStorageAdapter(new MemoryStore())
+		const envelope = {
+			schemaVersion: 1 as const,
+			tenantId: 'tenant-1',
+			updatedAt: '2026-09-20T12:00:00.000Z',
+			data: { ok: true },
+		}
+
+		// A token is one segment: no nesting, no bare prefix, no traversal.
+		await expect(adapter.write('shares', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: shares')
+		await expect(adapter.write('shares/a/b', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: shares/a/b')
+		await expect(adapter.write('shares/../other', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: shares/../other')
+		await expect(adapter.write('tenant/tenant-1/audit-shares', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/audit-shares')
+		await expect(adapter.write('tenant/tenant-1/audit-shares/audit-1/extra', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/audit-shares/audit-1/extra')
+		// The pointer belongs to a tenant: no unscoped audit-shares key.
+		await expect(adapter.write('audit-shares/audit-1', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: audit-shares/audit-1')
 	})
 
 	it('rejects future schema versions and malformed envelopes', async () => {

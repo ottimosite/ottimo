@@ -1,8 +1,9 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { categoryLabels, seedAudits } from '../../data/mock'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'
+import { auditCoverage } from '../../lib/audit-coverage'
 import { auditStandards } from '../../services/audit'
 import { Badge, Button, Card, Progress, Score } from '../../components/ui'
 import { formatDate } from '../../lib/format'
@@ -51,7 +52,10 @@ function MetricCard({ metric }: { metric: MetricDefinition }) {
   </article>
 }
 
-function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<typeof seedAudits[number]['stats']>['performance']> | undefined }) {
+// Exported for the shared public report (SharedAuditView, S12): the
+// presentational panels are the same report in both places, so the shared
+// view reuses them instead of re-rendering the audit a second way.
+export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<typeof seedAudits[number]['stats']>['performance']> | undefined }) {
   const definitions: MetricDefinition[] = [
     { label: 'Time to first byte', unit: 'ms', value: metrics?.ttfbMs, state: classifyThreshold(metrics?.ttfbMs, 800, 1800), meaning: 'How long the browser waited before the server started responding.', impact: 'A slow response delays everything that follows, especially on slower networks.', action: 'Check server processing time, caching, CDN coverage and backend requests.', benchmark: 'Good ≤ 800 ms · Needs improvement 801–1,800 ms · Poor > 1,800 ms' },
     { label: 'First contentful paint', unit: 'ms', value: metrics?.fcpMs, state: classifyThreshold(metrics?.fcpMs, 1800, 3000), meaning: 'How quickly the first piece of page content becomes visible.', impact: 'Earlier visible content makes a page feel faster and gives visitors immediate feedback.', action: 'Reduce render-blocking work, improve server response and prioritise above-the-fold assets.', benchmark: 'Good ≤ 1.8 s · Needs improvement 1.8–3 s · Poor > 3 s' },
@@ -75,7 +79,7 @@ function AuditModeSwitch({ mode, setMode }: { mode: 'customer' | 'engineer'; set
   </div>
 }
 
-function IntelligencePanel({ stats }: { stats: Audit['stats'] }) {
+export function IntelligencePanel({ stats }: { stats: Audit['stats'] }) {
   const technologies = stats?.discovery?.technologySignals ?? []
   const search = stats?.discovery?.searchVisibility
   const social = stats?.discovery?.socialPresence
@@ -89,7 +93,7 @@ function IntelligencePanel({ stats }: { stats: Audit['stats'] }) {
   </div>
 }
 
-function EvidenceCoveragePanel({ audit }: { audit: Audit }) {
+export function EvidenceCoveragePanel({ audit }: { audit: Audit }) {
   const issues = audit.issues
   const measured = issues.filter(issue => issue.evidence?.status === 'measured').length
   const inferred = issues.filter(issue => issue.evidence?.status === 'inferred').length
@@ -134,7 +138,7 @@ function EngineerDiagnostics({ audit }: { audit: Audit }) {
 }
 
 
-function HealthModelPanel({ audit }: { audit: Audit }) {
+export function HealthModelPanel({ audit }: { audit: Audit }) {
   const model = audit.healthModel
   if (!model) return null
   const archetypes = model.pages.reduce<Record<string, number>>((counts: Record<string, number>, page: { archetype: string }) => ({ ...counts, [page.archetype]: (counts[page.archetype] ?? 0) + 1 }), {})
@@ -149,7 +153,7 @@ function HealthModelPanel({ audit }: { audit: Audit }) {
 }
 
 
-function ChangePanel({ audit }: { audit: Audit }) {
+export function ChangePanel({ audit }: { audit: Audit }) {
   const comparison = audit.comparison
   if (!comparison) return null
   const changes = comparison.changes.filter(change => change.type !== 'unchanged').slice(0, 8)
@@ -162,6 +166,90 @@ function ChangePanel({ audit }: { audit: Audit }) {
   </Card>
 }
 
+type SharePanelStatus =
+  | { state: 'loading' }
+  | { state: 'active'; url: string; expiresAt: string }
+  | { state: 'inactive' }
+  | { state: 'error'; message: string }
+
+/**
+ * Shareable report link (S12): one active link per audit, 30-day expiry,
+ * revocable. The status is loaded only when the panel opens, so the
+ * workspace report makes no extra request for readers who never share.
+ */
+function SharePanel({ auditId }: { auditId: string }) {
+  const provider = useMemo(() => new ServerAuditProvider(), [])
+  const [status, setStatus] = useState<SharePanelStatus>({ state: 'loading' })
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const linkRef = useRef<HTMLInputElement>(null)
+
+  const loadStatus = useCallback(async () => {
+    setStatus({ state: 'loading' })
+    try {
+      const value = await provider.getShareStatus(auditId)
+      setStatus(value.active && value.url && value.expiresAt
+        ? { state: 'active', url: value.url, expiresAt: value.expiresAt }
+        : { state: 'inactive' })
+    } catch (cause) {
+      setStatus({ state: 'error', message: cause instanceof Error ? cause.message : 'Sharing status could not be loaded.' })
+    }
+  }, [auditId, provider])
+
+  useEffect(() => { void loadStatus() }, [loadStatus])
+
+  async function create() {
+    setBusy(true)
+    setCopied(false)
+    try {
+      const created = await provider.createShare(auditId)
+      setStatus({ state: 'active', url: created.url, expiresAt: created.expiresAt })
+    } catch (cause) {
+      setStatus({ state: 'error', message: cause instanceof Error ? cause.message : 'The share link could not be created.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revoke() {
+    setBusy(true)
+    try {
+      await provider.revokeShare(auditId)
+      setStatus({ state: 'inactive' })
+    } catch (cause) {
+      setStatus({ state: 'error', message: cause instanceof Error ? cause.message : 'The share link could not be revoked.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      linkRef.current?.select()
+    }
+  }
+
+  return <Card className="audit-share-panel">
+    <div className="section-head"><div><span className="eyebrow">Share</span><h2>Share this report</h2></div></div>
+    <p className="muted">Anyone with the link can read this report — no sign-in. The link expires 30 days after it is created, and you can revoke it at any time. Creating a new link revokes the old one.</p>
+    {status.state === 'loading' && <p className="muted">Loading sharing status…</p>}
+    {status.state === 'error' && <><p>{status.message}</p><Button variant="secondary" onClick={() => void loadStatus()}>Try again</Button></>}
+    {status.state === 'inactive' && <Button onClick={() => void create()} disabled={busy}>{busy ? 'Creating…' : 'Create link'}</Button>}
+    {status.state === 'active' && <>
+      <div className="share-link-row">
+        <label htmlFor="share-link">Share link</label>
+        <input id="share-link" ref={linkRef} type="text" readOnly value={status.url} aria-label="Share link" />
+        <Button variant="secondary" onClick={() => void copyLink(status.url)}>{copied ? 'Copied' : 'Copy link'}</Button>
+      </div>
+      <p className="muted">Expires {formatDate(status.expiresAt)}</p>
+      <Button variant="ghost" onClick={() => void revoke()} disabled={busy}>{busy ? 'Revoking…' : 'Revoke link'}</Button>
+    </>}
+  </Card>
+}
+
 export function AuditOverview() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -169,6 +257,7 @@ export function AuditOverview() {
   const [websites, setWebsites] = useState<Array<{ id: string; name: string; url: string }>>([])
   const [loadError, setLoadError] = useState('')
   const [mode, setMode] = useState<'customer' | 'engineer'>('customer')
+  const [shareOpen, setShareOpen] = useState(false)
   const demoMode = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
 
   useEffect(() => {
@@ -200,25 +289,10 @@ export function AuditOverview() {
   // The headline score is calculated from the pages that measured only
   // (see toResult): when the audit is partial, both the banner and the
   // score below say so, so a half-measured report never presents as a
-  // full one.
-  const measuredPageCount = audit.healthModel?.pages.length ?? 0
-  const failedPageCount = audit.failedPages?.length ?? 0
-
-  // Crawl coverage (issue #365): the engine caps a run at 10 pages and
-  // reports `truncated` when more pages were discovered than measured.
-  // A truncated run with no failed pages is not partial, so the M4
-  // partial message alone cannot carry the coverage — the hero caveat
-  // below states the full figure, and the banner uses the discovered
-  // total as its denominator when the crawl was cut short.
-  const discoveredPageCount = audit.stats?.discovery?.discoveredPageCount
-  const truncated = audit.truncated === true && typeof discoveredPageCount === 'number' && discoveredPageCount > measuredPageCount
-  const coverageTotal = truncated ? discoveredPageCount : measuredPageCount + failedPageCount
-  const coverageNote = (() => {
-    if (truncated && audit.partial && failedPageCount > 0) return `Based on ${measuredPageCount} of ${discoveredPageCount} pages — ${failedPageCount} page${failedPageCount === 1 ? '' : 's'} couldn’t be measured, and the crawl stopped at the page limit.`
-    if (truncated) return `Based on ${measuredPageCount} of ${discoveredPageCount} pages — the crawl stopped at the page limit, so ${discoveredPageCount - measuredPageCount} page${discoveredPageCount - measuredPageCount === 1 ? '' : 's'} weren’t measured.`
-    if (audit.partial && failedPageCount > 0) return `Based on ${measuredPageCount} of ${measuredPageCount + failedPageCount} pages — ${failedPageCount} page${failedPageCount === 1 ? '' : 's'} couldn’t be measured.`
-    return null
-  })()
+  // full one. The coverage figures come from the shared helper in
+  // src/lib/audit-coverage.ts, so the shared public report states the
+  // same caveat as this workspace report.
+  const { measuredPageCount, failedPageCount, truncated, coverageTotal, coverageNote } = auditCoverage(audit)
 
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
@@ -240,9 +314,12 @@ export function AuditOverview() {
           <Button onClick={() => navigate(`/app/audits/new/run?audit=${encodeURIComponent(audit.id)}`)}>Run again</Button>
           <Button variant="secondary" onClick={() => downloadAuditReport(audit, website?.name)}>Export report</Button>
           <Button variant="ghost" onClick={() => window.print()}>Print</Button>
+          <Button variant="secondary" onClick={() => setShareOpen(open => !open)}>{shareOpen ? 'Close sharing' : 'Share'}</Button>
         </div>
       </div>
     </header>
+
+    {shareOpen && <SharePanel auditId={audit.id} />}
 
     {audit.partial && failedPageCount > 0 && <Card className="partial-audit-banner">
       <div className="section-head"><div><span className="eyebrow">Partial audit</span><h2>{failedPageCount} page{failedPageCount === 1 ? '' : 's'} couldn’t be loaded.</h2></div><Badge tone="medium">{failedPageCount} failed page{failedPageCount === 1 ? '' : 's'}</Badge></div>
