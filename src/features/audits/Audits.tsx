@@ -142,6 +142,14 @@ export function NewAudit() {
   const navigate = useNavigate()
   const startedRef = useRef(false)
 
+  // Under `npm run dev` the audit runs in-process on this machine, so it
+  // dies with the dev server (Ctrl+C) or a sleeping laptop — unlike
+  // production, where the background worker keeps going. The run page says
+  // so locally instead of promising the audit keeps running. The flag is
+  // set by scripts/dev-local.mjs for the Vite child only, so builds and
+  // tests keep the production copy.
+  const isLocalDev = import.meta.env.VITE_LOCAL_AUDIT === 'true'
+
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
@@ -228,7 +236,7 @@ export function NewAudit() {
     <div className="audit-loading-copy">
       <span className="eyebrow">Ottimo audit</span>
       <h1>{status === 'error' ? 'We could not complete the audit.' : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
-      <p>{status === 'error' ? 'The audit service returned an error. You can retry without starting the onboarding process again.' : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
+      <p>{status === 'error' ? 'The audit service returned an error. You can retry without starting the onboarding process again.' : isLocalDev ? <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open, but keep this terminal running — the audit runs on this machine and stops if local dev stops or the laptop sleeps. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
     </div>
     <Card className="audit-loading-card">
       <div className="audit-loading-site">

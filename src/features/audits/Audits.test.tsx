@@ -231,6 +231,7 @@ describe('NewAudit', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
     localStorage.clear()
   })
 
@@ -323,6 +324,17 @@ describe('NewAudit', () => {
     })
     expect(screen.queryByText(/You do not need to keep this page open/)).not.toBeInTheDocument()
     expect(screen.getByText(/your audit keeps running and stays listed in/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Audits' })).toHaveAttribute('href', '/app/audits')
+  })
+
+  it('warns that a local audit stops when local dev stops', async () => {
+    vi.stubEnv('VITE_LOCAL_AUDIT', 'true')
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/keep this terminal running/)).toBeInTheDocument()
+    expect(screen.getByText(/stops if local dev stops or the laptop sleeps/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Audits' })).toHaveAttribute('href', '/app/audits')
   })
 })
