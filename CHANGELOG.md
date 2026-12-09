@@ -28,6 +28,7 @@
 - Account management, legal pages and a support contact: change-email, delete-account and data export, Terms and Privacy pages (PR #370, M7, #342).
 - Shareable audit reports: a signed, expiring link to a read-only report view — one active link per audit, 30-day expiry, revocable (PR #380, S12, #372).
 - Local development from a fresh clone: `npm run setup:local` writes `.env` from the running local Supabase stack, and the local sign-up click-through now completes via a local magic-link template (PR #381).
+- Stripe billing with monthly subscriptions: Explore (free, 1 website, 10 audits a month), Improve ($199/month, 1 website) and Partner ($299/month, up to 3 websites), all in US dollars with UK customers paying the GBP equivalent; plan entitlements are enforced server-side in `audit-start` and `websites-add`, with Stripe Checkout, a billing portal, cancellation at period end, and a webhook that sets the workspace plan (PR #388, M5). No Stripe account exists yet, so checkout answers 503 until the keys are set.
 
 ### Changed
 
