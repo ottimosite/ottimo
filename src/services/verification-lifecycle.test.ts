@@ -37,6 +37,8 @@ function workspaceRepository(overrides: Partial<WorkspaceRepository> = {}): Work
 			return { id: 'workspace-1', name, createdBy: userId, createdAt: '2026-09-25T20:00:00Z' }
 		},
 		async createWebsite() { throw new Error('not used') },
+		async deleteWebsite() { throw new Error('not used') },
+		async renameWebsite() { throw new Error('not used') },
 		...overrides,
 	}
 }
