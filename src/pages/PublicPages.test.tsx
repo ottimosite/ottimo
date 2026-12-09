@@ -6,20 +6,42 @@ import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 
 describe('Plans page billing (M5)', () => {
   let redirectedTo = ''
+  // jsdom's Location defines href as non-configurable, so the redirect
+  // cannot be captured by redefining window.location.href — that throws
+  // "Cannot redefine property: href" (Quality Gate #1752). window.location
+  // itself is [Replaceable] and configurable on window in jsdom, so
+  // redefine that instead: href is backed by redirectedTo, and the other
+  // readable URL parts are copied from the real location so other code
+  // keeps reading the real URL.
+  const realLocation = window.location
 
   beforeEach(() => {
-    redirectedTo = ''
+    redirectedTo = realLocation.href
     localStorage.clear()
-    // Capture the checkout redirect instead of letting jsdom navigate.
-    Object.defineProperty(window.location, 'href', {
+    const { search, pathname, hash, origin, host, hostname, protocol, port } = realLocation
+    Object.defineProperty(window, 'location', {
       configurable: true,
-      get: () => redirectedTo,
-      set: (value: string) => { redirectedTo = value },
+      value: {
+        get href() { return redirectedTo },
+        set href(value: string) { redirectedTo = value },
+        search,
+        pathname,
+        hash,
+        origin,
+        host,
+        hostname,
+        protocol,
+        port,
+        assign: (url: string) => { redirectedTo = url },
+        replace: (url: string) => { redirectedTo = url },
+        reload: () => {},
+      },
     })
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+    Object.defineProperty(window, 'location', { configurable: true, value: realLocation })
   })
 
   it('shows the real prices and sends visitors to sign up first', () => {
