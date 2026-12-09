@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { ServerAuditProvider, AuthenticationRequiredError } from '../../services/server-audit'
 import { saveReturnTo } from '../auth/return-to'
+import { describeAuditError } from '../../services/audit-jobs'
 import { localRepository } from '../../services/local-repository'
 import type { AuditJob } from '../../services/persistence'
 import type { Audit, Category, Severity, Status } from '../../types/domain'
@@ -37,7 +38,7 @@ export function ActiveAuditJobs({ jobs, websites }: { jobs: AuditJob[]; websites
           <span><strong>{website?.name ?? website?.url ?? job.websiteId}</strong><small>
             {jobStateLabel(job.state)} · started {formatDateTime(job.createdAt)}
             {progress ? ` · ${progress.currentStep === 'discovering' ? 'Discovering pages' : 'Measuring pages'} — ${progress.pagesTotal ? `${progress.pagesMeasured} of ${progress.pagesTotal} pages measured` : `${progress.pagesMeasured} page${progress.pagesMeasured === 1 ? '' : 's'} measured so far`}` : ''}
-            {job.error ? ` · ${job.error.message}` : ''}
+            {job.error ? ` · ${describeAuditError(job.error.message)}` : ''}
           </small></span>
           <span>{job.state === 'audit_failed_retryable' ? 'Retry →' : 'View run →'}</span>
         </Link>
@@ -192,7 +193,7 @@ export function NewAudit() {
 
         if (cancelled) return
         if (current.state === 'audit_failed_retryable') {
-          throw new Error(current.error?.message ?? 'The audit could not be completed.')
+          throw new Error(describeAuditError(current.error?.message))
         }
 
         const audit = await provider.getAudit(current.auditId ?? job.jobId)

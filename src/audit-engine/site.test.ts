@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SiteAuditEngine } from './site'
+import { describeAuditError } from '../services/audit-jobs'
 import type { AuditErrorCode, AuditProgress, AuditReport, PageSnapshot } from './types'
 
 // The site engine's job here is orchestration, not URL validation: the
@@ -127,6 +128,31 @@ describe('SiteAuditEngine', () => {
     expect(attempts.get('https://example.com/flaky')).toBe(3)
     // The run still completes: one failed page makes it partial, not failed.
     expect(result.run.status).toBe('completed')
+  })
+
+  it('fails the whole run when the first page dies at goto three times, with a browser_error the run page maps to plain language', async () => {
+    // The Gymshark failure: every attempt dies the same way at the first
+    // navigation, so the retry cannot save it — the run fails, and the
+    // stored error is the raw Playwright message the mapper translates.
+    const attempts = new Map<string, number>()
+    const gotoCrash = (url: string): AuditReport => ({
+      engineVersion: 'test',
+      run: { id: crypto.randomUUID(), status: 'failed', startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), durationMs: 1 },
+      evidence: [], measurements: [], checks: [], findings: [],
+      error: { code: 'browser_error', message: 'page.goto: Target page, context or browser has been closed\nCall log:\n  - navigating to "https://example.com/", waiting until "domcontentloaded"', recoverable: true },
+    })
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        attempts.set(url, (attempts.get(url) ?? 0) + 1)
+        return gotoCrash(url)
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 2 })
+    expect(attempts.get('https://example.com/')).toBe(3)
+    expect(result.run.status).toBe('failed')
+    expect(result.error?.code).toBe('browser_error')
+    expect(result.error?.recoverable).toBe(true)
+    expect(describeAuditError(result.error?.message)).toBe('The browser closed while loading this site. It may be too heavy to render here — try again, or try a lighter page.')
   })
 
   it('does not retry a page blocked for safety reasons', async () => {

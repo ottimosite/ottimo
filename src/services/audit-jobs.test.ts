@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { initialLifecycle, transitionLifecycle } from './account-lifecycle'
-import { queueAuditJob, normaliseAuditCategories, auditJobError, findActiveAuditJob, recoverStaleAuditJob, isStaleAuditJob, STALE_AUDIT_JOB_MS } from './audit-jobs'
+import { queueAuditJob, normaliseAuditCategories, auditJobError, describeAuditError, findActiveAuditJob, recoverStaleAuditJob, isStaleAuditJob, STALE_AUDIT_JOB_MS } from './audit-jobs'
 import type { ServerStorageAdapter } from './persistence'
 import { TenantRepository, tenantKey, STORAGE_SCHEMA_VERSION } from './persistence'
 
@@ -105,5 +105,44 @@ describe('audit jobs', () => {
     const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
     await repository.saveAuditJob(principal, { ...job, state: 'audit_ready', updatedAt: '2026-09-25T20:02:00Z', auditId: job.id })
     expect(await findActiveAuditJob(repository, principal, 'site-1')).toBeUndefined()
+  })
+})
+
+describe('describeAuditError', () => {
+  // Pure string logic, run in Node against the exact messages the engine
+  // produces — no page, no browser, no fake needed.
+  const browserClosed = 'The browser closed while loading this site. It may be too heavy to render here — try again, or try a lighter page.'
+
+  it('maps the Gymshark goto crash to plain language', () => {
+    expect(describeAuditError(
+      'page.goto: Target page, context or browser has been closed\nCall log:\n  - navigating to "https://www.gymshark.com/", waiting until "domcontentloaded"',
+    )).toBe(browserClosed)
+  })
+
+  it('maps the page-content browser death the same way', () => {
+    expect(describeAuditError('page.content: Target page, context or browser has been closed')).toBe(browserClosed)
+    expect(describeAuditError('The browser closed while loading the page.')).toBe(browserClosed)
+    expect(describeAuditError('page.goto: Target page, context or browser has been closed: Error: ERR_INSUFFICIENT_RESOURCES')).toBe(browserClosed)
+  })
+
+  it('maps timeouts and unreachable sites', () => {
+    expect(describeAuditError('page.goto: Timeout 30000ms exceeded.')).toBe('The site took too long to load. Try again in a few minutes.')
+    expect(describeAuditError('net::ERR_NAME_NOT_RESOLVED at https://example.com/')).toBe('We could not reach this website. Check the address and that the site is online.')
+    expect(describeAuditError('The audit target hostname could not be resolved.')).toBe('We could not reach this website. Check the address and that the site is online.')
+  })
+
+  it('maps an oversized page', () => {
+    expect(describeAuditError('The target HTML exceeds the collection limit.')).toBe('The page is too large for an audit. Try a smaller page.')
+  })
+
+  it('passes already-plain and unknown messages through unchanged', () => {
+    expect(describeAuditError('Internal audit targets are not permitted.')).toBe('Internal audit targets are not permitted.')
+    expect(describeAuditError('The audit did not progress for 10 minutes, so it was marked as failed.')).toBe('The audit did not progress for 10 minutes, so it was marked as failed.')
+    expect(describeAuditError('Something entirely new went wrong.')).toBe('Something entirely new went wrong.')
+  })
+
+  it('falls back to a default for a missing message', () => {
+    expect(describeAuditError(undefined)).toBe('The audit could not be completed.')
+    expect(describeAuditError('')).toBe('The audit could not be completed.')
   })
 })
