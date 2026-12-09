@@ -25,6 +25,11 @@
   status = 200
 
 [[redirects]]
+  from = "/s/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/auth/error"
   to = "/index.html"
   status = 200

@@ -9,6 +9,7 @@ import { AccountPage } from './features/account/AccountPage'
 import { Websites } from './features/websites/Websites'
 import { AuditList, NewAudit } from './features/audits/Audits'
 import { AuditOverview } from './features/audits/AuditOverview'
+import { SharedAuditView } from './features/audits/SharedAuditView'
 import { Recommendations } from './features/recommendations/Recommendations'
 import { CategoryPage, HistoryPage, InsightsPage, ReportsPage, WebsiteDetail } from './features/platform/PlatformPages'
 import { AuditOnboarding } from './features/audits/AuditOnboarding'
@@ -27,6 +28,7 @@ export default function App() {
 			<Route path="/privacy" element={<PrivacyPage />} />
 			<Route path="/contact" element={<ContactPage />} />
 			<Route path="/example-audit" element={<PublicAuditExample />} />
+			<Route path="/s/:token" element={<SharedAuditView />} />
 			<Route path="/start" element={<OnboardingPage />} />
 			<Route path="/signin" element={<SignInPage />} />
 			<Route path="/auth/error" element={<AuthErrorPage />} />
