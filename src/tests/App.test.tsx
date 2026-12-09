@@ -133,4 +133,15 @@ describe('app', () => {
     expect(screen.getAllByText(/measured findings/i).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/inspect supporting evidence/i).length).toBeGreaterThan(0)
   })
+
+  it.each([
+    ['/app/search'],
+    ['/app/ai-readiness'],
+    ['/no-such-page'],
+  ])('shows a helpful page for unknown routes (%s) instead of a blank shell', (path) => {
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: /this page doesn't exist/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to the homepage/i })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: /go to your workspace/i })).toHaveAttribute('href', '/app/dashboard')
+  })
 })
