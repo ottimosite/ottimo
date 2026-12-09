@@ -275,13 +275,63 @@ describe('NewAudit', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
-  it('surfaces a stalled job instead of polling forever', async () => {
+  it('surfaces a stalled job instead of polling forever, and offers Audits instead of an immediate retry', async () => {
     renderRunPage()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AUDIT_POLL_TIMEOUT_MS + 5_000)
     })
     expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+    // A stalled job may still be running: no immediate resubmit — the
+    // audit stays listed in Audits instead.
+    expect(screen.getByRole('link', { name: /View Audits/ })).toHaveAttribute('href', '/app/audits')
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Contact us/ })).toHaveAttribute('href', '/contact')
+  })
+
+  it('retries a retryable failure in place, with plain language, instead of reloading the page', async () => {
+    providerMocks.startAudit.mockRejectedValueOnce(new Error('Target page, context or browser has been closed'))
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/The browser closed while loading this site/)).toBeInTheDocument()
+    await act(async () => {
+      screen.getByRole('button', { name: /try again/i }).click()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(providerMocks.startAudit).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Your report is being built.')).toBeInTheDocument()
+    expect(screen.queryByText(/The browser closed while loading this site/)).not.toBeInTheDocument()
+  })
+
+  it('offers Websites instead of a retry when the website is not part of the workspace', async () => {
+    render(
+      <MemoryRouter initialEntries={['/app/audits/new/run?website=missing-id']}>
+        <NewAudit />
+      </MemoryRouter>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/The requested website is not part of your workspace/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Go to Websites/ })).toHaveAttribute('href', '/app/websites')
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Contact us/ })).toHaveAttribute('href', '/contact')
+    expect(providerMocks.startAudit).not.toHaveBeenCalled()
+  })
+
+  it('offers Plans instead of a retry when the monthly allowance is used up', async () => {
+    providerMocks.startAudit.mockRejectedValueOnce(new Error("You've used all 10 audits for this month. Your allowance renews on 1 January."))
+    renderRunPage()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(screen.getByText(/used all 10 audits for this month/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /See plans/ })).toHaveAttribute('href', '/pricing')
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Contact us/ })).toHaveAttribute('href', '/contact')
   })
 
   it('routes to sign-in with the run page stored when the session dies mid-poll', async () => {
