@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   discoverInteractionCandidates,
+  installLinkClickGuard,
+  removeLinkClickGuard,
   runInteractionPass,
   SYNTHETIC_INPUT_TEXT,
   type InteractionCandidate,
@@ -42,7 +44,7 @@ describe('discoverInteractionCandidates', () => {
 
   it('excludes anything that could navigate, submit or reset', () => {
     document.body.innerHTML = `
-      <a href="/other"><button id="linked">Linked</button></a>
+      <a href="/other" id="wrap-link"><button id="linked">Linked</button></a>
       <button type="submit">Submit</button>
       <form><button id="untyped-in-form">Go</button></form>
       <form><button type="button" id="typed-in-form">Safe</button></form>
@@ -58,7 +60,10 @@ describe('discoverInteractionCandidates', () => {
     expect(selectors).not.toContain('#linked')
     expect(selectors).toContain('#typed-in-form')
     expect(selectors).not.toContain('#untyped-in-form')
-    expect(found).toHaveLength(1)
+    // The wrapping link itself is a candidate (guarded); the button
+    // inside it is not.
+    expect(found).toHaveLength(2)
+    expect(found.find(item => item.selector === '#wrap-link')?.isLink).toBe(true)
   })
 
   it('includes checkboxes, radios, summaries and role=button toggles as clicks', () => {
@@ -109,11 +114,38 @@ describe('discoverInteractionCandidates', () => {
     expect(found).toHaveLength(1)
     expect(found[0].kind).toBe('type')
   })
+
+  it('finds links as click candidates, marked as links', () => {
+    document.body.innerHTML = `
+      <nav><a href="/work">Work</a><a href="/about">About</a></nav>
+      <a href="https://example.com/x">External</a>
+      <a href="#main">Skip</a>
+    `
+    const found = discoverInteractionCandidates()
+    expect(found).toHaveLength(4)
+    expect(found.every(item => item.kind === 'click' && item.isLink)).toBe(true)
+  })
+
+  it('still excludes buttons inside links, and orders non-links before links', () => {
+    document.body.innerHTML = `
+      <a href="/x" id="first-link">First</a>
+      <button id="btn">Button</button>
+      <a href="/y" id="wrap-link"><button id="linked-btn">Linked</button></a>
+      <a href="/z" id="last-link">Last</a>
+    `
+    const found = discoverInteractionCandidates()
+    const selectors = found.map(item => item.selector)
+    expect(selectors).not.toContain('#linked-btn')
+    // The wrapping link is itself a candidate; the button inside it is not.
+    expect(selectors).toEqual(['#btn', '#first-link', '#wrap-link', '#last-link'])
+    expect(found.filter(item => item.isLink).map(item => item.selector)).toEqual(['#first-link', '#wrap-link', '#last-link'])
+  })
 })
 
 function fakePassPage(candidates: InteractionCandidate[], behaviour: {
   failSelectors?: string[]
   changeUrlAfter?: number
+  failGuardInstall?: boolean
 } = {}) {
   const clicked: string[] = []
   const typed: string[] = []
@@ -123,7 +155,10 @@ function fakePassPage(candidates: InteractionCandidate[], behaviour: {
     url = 'https://example.com/'
   })
   const page = {
-    evaluate: vi.fn(async () => candidates),
+    evaluate: vi.fn(async (fn: unknown) => {
+      if (behaviour.failGuardInstall && fn === installLinkClickGuard) throw new Error('guard failed')
+      return candidates
+    }),
     locator: vi.fn((selector: string) => ({
       first: () => ({
         click: vi.fn(async () => {
@@ -204,6 +239,40 @@ describe('runInteractionPass', () => {
     const result = await runInteractionPass(page as never, { settleMs: 0 })
     expect(result).toMatchObject({ attempted: 1, completed: 1 })
     expect(goBack).toHaveBeenCalled()
+  })
+
+  it('installs the link guard when links are present, and removes it after', async () => {
+    const { page } = fakePassPage([
+      { kind: 'click', selector: '#home', label: 'Home', isLink: true },
+      { kind: 'click', selector: '#menu', label: 'Menu' },
+    ])
+    const result = await runInteractionPass(page as never, { settleMs: 0 })
+    expect(result).toMatchObject({ attempted: 2, completed: 2 })
+    const calls = page.evaluate.mock.calls.map(([fn]) => fn)
+    expect(calls[0]).toBe(discoverInteractionCandidates)
+    expect(calls).toContain(installLinkClickGuard)
+    expect(calls).toContain(removeLinkClickGuard)
+  })
+
+  it('does not install the link guard when there are no link candidates', async () => {
+    const { page } = fakePassPage([{ kind: 'click', selector: '#menu', label: 'Menu' }])
+    await runInteractionPass(page as never, { settleMs: 0 })
+    const calls = page.evaluate.mock.calls.map(([fn]) => fn)
+    expect(calls).not.toContain(installLinkClickGuard)
+    expect(calls).not.toContain(removeLinkClickGuard)
+  })
+
+  it('skips link candidates when the guard cannot be installed, but still drives the rest', async () => {
+    const { page, clicked } = fakePassPage(
+      [
+        { kind: 'click', selector: '#home', label: 'Home', isLink: true },
+        { kind: 'click', selector: '#menu', label: 'Menu' },
+      ],
+      { failGuardInstall: true },
+    )
+    const result = await runInteractionPass(page as never, { settleMs: 0 })
+    expect(result).toMatchObject({ attempted: 1, completed: 1 })
+    expect(clicked).toEqual(['#menu'])
   })
 
   it('reports no interactions when there are no candidates', async () => {

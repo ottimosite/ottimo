@@ -20,23 +20,98 @@ type BrowserMetrics = {
   lcpMs?: number
 }
 
-// Raw performance entries for the Core Web Vitals calculations. Read
-// twice: once after load (the fallback if the interaction pass kills
-// the page) and once after the interaction pass (the full lifetime
-// entries, which is what CLS and INP are computed from). Self-contained
-// so Playwright can serialise it into the page.
-export const readVitalEntries = () => ({
-  layoutShiftEntries: (performance.getEntriesByType('layout-shift') as Array<PerformanceEntry & { value?: number; hadRecentInput?: boolean }>).map(entry => ({
-    startTime: entry.startTime,
-    value: entry.value ?? 0,
-    hadRecentInput: entry.hadRecentInput ?? false,
-  })),
-  eventEntries: (performance.getEntriesByType('event') as Array<PerformanceEntry & { duration?: number; interactionId?: number }>).map(entry => ({
-    startTime: entry.startTime,
-    duration: entry.duration ?? 0,
-    interactionId: entry.interactionId,
-  })),
-})
+// In-page observers for the Core Web Vitals, installed via
+// addInitScript before navigation (see collect()). Self-contained —
+// Playwright serialises this function into the page, so it must not
+// reference any module-scope value.
+//
+// 'event' and 'layout-shift' entries are NEVER returned by
+// performance.getEntriesByType() — MDN lists them as observer-only —
+// so reading them from the timeline buffer always returned [].
+// That is why INP was "Not measured" on every audit, not just
+// link-only pages: the synthetic pass drove real interactions, but
+// the entries were never read (and CLS 0.000 on the live audits was
+// the same hole, not proof of no shifts). The observers below record
+// plain values into window state as entries arrive, and
+// readVitalEntries reads that state back in Node. This is the same
+// mechanism the web-vitals reference library uses, and the same
+// pattern as the LCP observer that already lived here.
+export function installPageObservers(): void {
+  const win = window as Window & {
+    __ottimoMetrics?: { lcpMs?: number }
+    __ottimoVitalEntries?: {
+      layoutShift: Array<{ startTime: number; value: number; hadRecentInput: boolean }>
+      event: Array<{ startTime: number; duration: number; interactionId?: number }>
+    }
+  }
+  const metrics = { lcpMs: undefined as number | undefined }
+  win.__ottimoMetrics = metrics
+  try {
+    new PerformanceObserver(list => {
+      const entries = list.getEntries() as PerformanceEntry[]
+      const last = entries.at(-1)
+      if (last) metrics.lcpMs = last.startTime
+    }).observe({ type: 'largest-contentful-paint', buffered: true })
+  } catch { metrics.lcpMs = undefined }
+  const vital = {
+    layoutShift: [] as Array<{ startTime: number; value: number; hadRecentInput: boolean }>,
+    event: [] as Array<{ startTime: number; duration: number; interactionId?: number }>,
+  }
+  win.__ottimoVitalEntries = vital
+  try {
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean }
+        vital.layoutShift.push({
+          startTime: shift.startTime,
+          value: shift.value ?? 0,
+          hadRecentInput: shift.hadRecentInput ?? false,
+        })
+      }
+    }).observe({ type: 'layout-shift', buffered: true })
+  } catch { /* Observer unavailable — entries stay empty. */ }
+  try {
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        const event = entry as PerformanceEntry & { duration?: number; interactionId?: number }
+        vital.event.push({
+          startTime: event.startTime,
+          duration: event.duration ?? 0,
+          interactionId: event.interactionId,
+        })
+      }
+    // durationThreshold is not in this TS version's
+    // PerformanceObserverInit type, but Chrome supports it: without
+    // durationThreshold: 0, short interactions are not reported, and
+    // INP stays undefined on pages whose handlers are fast (the
+    // mobile e2e tests failed exactly this way when it was removed).
+    }).observe({
+      type: 'event',
+      buffered: true,
+      durationThreshold: 0,
+    } as PerformanceObserverInit)
+  } catch { /* Observer unavailable — entries stay empty. */ }
+}
+
+// Raw performance entries for the Core Web Vitals calculations, as
+// recorded by installPageObservers. Read twice: once after load (the
+// fallback if the interaction pass kills the page) and once after the
+// interaction pass (the full lifetime entries, which is what CLS and
+// INP are computed from). Self-contained so Playwright can serialise
+// it into the page. If the observers were never installed, the
+// entries are empty — CLS 0 and INP unavailable — never a failure.
+export const readVitalEntries = () => {
+  const vital = (window as Window & {
+    __ottimoVitalEntries?: {
+      layoutShift: Array<{ startTime: number; value: number; hadRecentInput: boolean }>
+      event: Array<{ startTime: number; duration: number; interactionId?: number }>
+    }
+  }).__ottimoVitalEntries
+  return {
+    layoutShiftEntries: [...(vital?.layoutShift ?? [])],
+    eventEntries: [...(vital?.event ?? [])],
+  }
+}
 
 // Load-phase page metrics (navigation timing, paint, LCP, title).
 // Self-contained, like readVitalEntries: it must not reference any
@@ -124,22 +199,15 @@ export class PlaywrightPageCollector implements PageCollector {
       await route.continue()
     })
 
-    await page.addInitScript(() => {
-      // Only LCP is collected in-page. CLS and INP are computed in Node
-      // from the raw performance entries (see the captured evaluate
-      // below): the old in-page code summed every layout shift and took
-      // the maximum event duration, neither of which is the metric the
-      // name claims. FCP/LCP collection is unchanged.
-      const state = { lcpMs: undefined as number | undefined }
-      ;(window as Window & { __ottimoMetrics?: typeof state }).__ottimoMetrics = state
-      try {
-        new PerformanceObserver(list => {
-          const entries = list.getEntries() as PerformanceEntry[]
-          const last = entries.at(-1)
-          if (last) state.lcpMs = last.startTime
-        }).observe({ type: 'largest-contentful-paint', buffered: true })
-      } catch { state.lcpMs = undefined }
-    })
+    // Page observers (LCP, layout-shift, event) are installed before
+    // navigation, so they capture the whole page lifetime. CLS and INP
+    // are computed in Node from the observed entries (see
+    // installPageObservers): the old in-page code summed every layout
+    // shift and took the maximum event duration, neither of which is
+    // the metric the name claims, and the buffer read that replaced
+    // it never returned 'event' or 'layout-shift' entries at all.
+    // FCP/LCP collection is unchanged.
+    await page.addInitScript(installPageObservers)
 
     await page.addInitScript({ content: axeSource })
 

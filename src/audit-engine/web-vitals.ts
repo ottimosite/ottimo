@@ -14,9 +14,13 @@
 //   interaction and are ignored. See web-vitals
 //   src/lib/InteractionManager.ts.
 //
-// The collector reads the raw entries from the performance timeline
-// buffer and computes the metrics here, in Node, so the maths is
+// The collector observes the raw entries with PerformanceObserver
+// (installed before navigation, see installPageObservers in
+// collector.ts) and computes the metrics here, in Node, so the maths is
 // unit-testable instead of buried in a serialised in-page script.
+// The entries cannot be read from the performance timeline buffer:
+// getEntriesByType() never returns 'event' or 'layout-shift' entries,
+// they are observer-only (MDN).
 //
 // A lab page load performs no user interactions, so a real INP cannot
 // be observed from the load alone. The collector therefore runs a
@@ -78,7 +82,7 @@ export function computeInp(entries: Array<EventTimingEntry> | undefined): number
   const sorted = [...latencies.values()].sort((a, b) => b - a)
   // The reference implementation indexes into the longest-interaction
   // list by floor(totalInteractions / 50); the distinct interaction
-  // ids seen in the buffer are the interaction count available here.
+  // ids observed are the interaction count available here.
   const candidateIndex = Math.min(sorted.length - 1, Math.floor(latencies.size / 50))
   return sorted[candidateIndex]
 }
