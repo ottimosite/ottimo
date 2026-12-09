@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { STORAGE_SCHEMA_VERSION, TenantRepository, migrateEnvelope, tenantKey, type ServerStorageAdapter } from './persistence'
+import { describe, expect, it } from 'vitest'
+import { STORAGE_SCHEMA_VERSION, TenantRepository, tenantKey, type ServerStorageAdapter } from './persistence'
 import { initialLifecycle, transitionLifecycle } from './account-lifecycle'
 
 const principal = { userId: 'user-1', tenantId: 'tenant-1' }
@@ -11,6 +11,15 @@ function adapter(): ServerStorageAdapter & { values: Map<string, unknown> } {
     async read<T>(key: string) { return values.get(key) as { schemaVersion: 1; tenantId: string; updatedAt: string; data: T } | undefined },
     async write<T>(key: string, value: { schemaVersion: 1; tenantId: string; updatedAt: string; data: T }) { values.set(key, value) },
   }
+}
+
+function seedWebsites(storage: ServerStorageAdapter & { values: Map<string, unknown> }, owner: typeof principal, websites: Array<{ id: string; name: string; url: string; createdAt: string }>): void {
+  storage.values.set(tenantKey(owner, 'websites'), {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    tenantId: owner.tenantId,
+    updatedAt: new Date().toISOString(),
+    data: websites,
+  })
 }
 
 describe('tenant-safe persistence boundary', () => {
@@ -33,12 +42,6 @@ describe('tenant-safe persistence boundary', () => {
       data: [{ id: 'other', name: 'Other', url: 'https://other.test', createdAt: '2026-09-20T00:00:00Z' }],
     })
     await expect(new TenantRepository(storage).listWebsites(principal)).resolves.toEqual([])
-  })
-
-  it('migrates supported envelopes deterministically and rejects future schemas', () => {
-    const migrated = migrateEnvelope({ schemaVersion: 0, tenantId: 'tenant-1', updatedAt: '2026-09-20T00:00:00Z', data: ['audit'] })
-    expect(migrated.schemaVersion).toBe(STORAGE_SCHEMA_VERSION)
-    expect(() => migrateEnvelope({ schemaVersion: STORAGE_SCHEMA_VERSION + 1, tenantId: 'tenant-1', updatedAt: '2026-09-20T00:00:00Z', data: [] })).toThrow('UNSUPPORTED_STORAGE_SCHEMA')
   })
 
   it('persists audit jobs under the authenticated tenant', async () => {
@@ -72,8 +75,10 @@ describe('tenant-safe persistence boundary', () => {
   it('lists the jobs a user can still come back to, newest first', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
-    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
-    await repository.saveWebsite(principal, { id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' })
+    seedWebsites(storage, principal, [
+      { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' },
+      { id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' },
+    ])
     const running = { id: 'job-running', websiteId: 'site-1', state: 'audit_running' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', progress: { pagesMeasured: 2, pagesTotal: 10, currentStep: 'measuring' as const } }
     const queued = { id: 'job-queued', websiteId: 'site-2', state: 'audit_queued' as const, createdAt: '2026-09-25T21:00:00Z', updatedAt: '2026-09-25T21:00:00Z' }
     await repository.saveAuditJob(principal, running)
@@ -89,7 +94,7 @@ describe('tenant-safe persistence boundary', () => {
   it('keeps the latest failed job listed so a failed audit stays discoverable', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
-    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' }])
     const failed = { id: 'job-failed', websiteId: 'site-1', state: 'audit_failed_retryable' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', error: { code: 'AUDIT_EXECUTION_FAILED', message: 'The audit could not be completed.', retryable: true } }
     await repository.saveAuditJob(principal, failed)
     await repository.saveLatestAuditJobId(principal, 'site-1', 'job-failed')
@@ -102,7 +107,7 @@ describe('tenant-safe persistence boundary', () => {
   it('does not list jobs whose audit completed, and never another tenant’s jobs', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
-    await repository.saveWebsite(principal, { id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' })
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'One', url: 'https://one.test', createdAt: '2026-09-20T00:00:00Z' }])
     const ready = { id: 'job-ready', websiteId: 'site-1', state: 'audit_ready' as const, createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z', auditId: 'audit-1' }
     await repository.saveAuditJob(principal, ready)
     await repository.saveLatestAuditJobId(principal, 'site-1', 'job-ready')
@@ -110,7 +115,7 @@ describe('tenant-safe persistence boundary', () => {
     // stored under tenant 1's envelope: the tenant check in getAuditJob
     // must keep it out of tenant 2's listing.
     const otherPrincipal = { ...principal, tenantId: 'tenant-2' }
-    await repository.saveWebsite(otherPrincipal, { id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' })
+    seedWebsites(storage, otherPrincipal, [{ id: 'site-2', name: 'Two', url: 'https://two.test', createdAt: '2026-09-20T00:00:00Z' }])
     storage.values.set(tenantKey(otherPrincipal, 'audit-jobs', 'latest/site-2'), {
       schemaVersion: STORAGE_SCHEMA_VERSION,
       tenantId: 'tenant-2',
@@ -133,9 +138,7 @@ describe('tenant-safe persistence boundary', () => {
     lifecycle = transitionLifecycle(lifecycle, 'start_audit')
     lifecycle = transitionLifecycle(lifecycle, 'complete_audit')
     await repository.saveLifecycle(principal, lifecycle)
-    await repository.saveWebsite(principal, {
-      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
-    })
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }])
     await repository.saveAudit(principal, {
       id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
       durationMs: 100, scores: [], issues: [], actions: [],
@@ -158,9 +161,7 @@ describe('tenant-safe persistence boundary', () => {
     lifecycle = transitionLifecycle(lifecycle, 'request_verification')
     lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
     await repository.saveLifecycle(principal, lifecycle)
-    await repository.saveWebsite(principal, {
-      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
-    })
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }])
     await repository.saveAudit(principal, {
       id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
       durationMs: 100, scores: [], issues: [], actions: [],
@@ -183,9 +184,7 @@ describe('tenant-safe persistence boundary', () => {
     lifecycle = transitionLifecycle(lifecycle, 'request_verification')
     lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
     await repository.saveLifecycle(principal, lifecycle)
-    await repository.saveWebsite(principal, {
-      id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
-    })
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }])
 
     await expect(repository.listAuditsForListing(principal)).resolves.toEqual([])
     expect(await repository.listWebsites(principal)).toHaveLength(1)
@@ -195,12 +194,8 @@ describe('tenant-safe persistence boundary', () => {
   it('rejects audits linked to a website outside the authenticated tenant', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
-    await repository.saveWebsite({ userId: 'user-1', tenantId: 'tenant-1' }, {
-      id: 'site-1', name: 'Tenant 1', url: 'https://tenant1.test', createdAt: '2026-09-20T00:00:00Z',
-    })
-    await repository.saveWebsite({ userId: 'user-2', tenantId: 'tenant-2' }, {
-      id: 'site-2', name: 'Tenant 2', url: 'https://tenant2.test', createdAt: '2026-09-20T00:00:00Z',
-    })
+    seedWebsites(storage, { userId: 'user-1', tenantId: 'tenant-1' }, [{ id: 'site-1', name: 'Tenant 1', url: 'https://tenant1.test', createdAt: '2026-09-20T00:00:00Z' }])
+    seedWebsites(storage, { userId: 'user-2', tenantId: 'tenant-2' }, [{ id: 'site-2', name: 'Tenant 2', url: 'https://tenant2.test', createdAt: '2026-09-20T00:00:00Z' }])
 
     await expect(repository.saveAudit({ userId: 'user-1', tenantId: 'tenant-1' }, {
       id: 'cross-tenant-audit', websiteId: 'site-2', url: 'https://tenant2.test', createdAt: '2026-09-20T00:00:00Z',

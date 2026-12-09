@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { AuthenticatedTenantRepository } from '../services/authenticated-repository'
-import type { AuthenticatedSession, SessionVerifier } from '../services/auth'
-import { TenantRepository, STORAGE_SCHEMA_VERSION, tenantKey, type ServerStorageAdapter } from '../services/persistence'
+import { TenantRepository, STORAGE_SCHEMA_VERSION, tenantKey, type ServerStorageAdapter, type TenantPrincipal } from '../services/persistence'
 
-const tenantA: AuthenticatedSession = {
-  sessionId: 'session-a',
+const tenantA: TenantPrincipal = {
   userId: 'user-a',
   tenantId: 'tenant-a',
-  expiresAt: '2099-01-01T00:00:00Z',
 }
 
 function adapter(): ServerStorageAdapter & { values: Map<string, unknown> } {
@@ -24,20 +20,15 @@ function adapter(): ServerStorageAdapter & { values: Map<string, unknown> } {
 }
 
 describe('production security regression boundary', () => {
-  it('denies unauthenticated protected-resource access', async () => {
-    const verifier: SessionVerifier = { async verify() { return undefined } }
-    const repository = new AuthenticatedTenantRepository(verifier, adapter())
-
-    await expect(repository.listWebsites(new Request('https://ottimo.test/app/websites')))
-      .rejects.toThrow('AUTHENTICATION_REQUIRED')
-  })
-
   it('keeps tenant resource reads isolated even when another tenant id is known', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
 
-    await repository.saveWebsite(tenantA, {
-      id: 'site-a', name: 'Tenant A', url: 'https://a.test', createdAt: '2026-09-20T00:00:00Z',
+    storage.values.set(tenantKey(tenantA, 'websites'), {
+      schemaVersion: STORAGE_SCHEMA_VERSION,
+      tenantId: 'tenant-a',
+      updatedAt: new Date().toISOString(),
+      data: [{ id: 'site-a', name: 'Tenant A', url: 'https://a.test', createdAt: '2026-09-20T00:00:00Z' }],
     })
     storage.values.set(tenantKey({ userId: 'user-b', tenantId: 'tenant-b' }, 'websites'), {
       schemaVersion: STORAGE_SCHEMA_VERSION,

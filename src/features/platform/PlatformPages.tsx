@@ -103,7 +103,7 @@ export function WebsiteDetail() {
           <Link to={`/app/seo?website=${encodeURIComponent(website.id)}`}>Search</Link>
           <Link to={`/app/usability?website=${encodeURIComponent(website.id)}`}>Experience</Link>
           <Link to={`/app/technical?website=${encodeURIComponent(website.id)}`}>Technical</Link>
-          <Link to={`/app/ai-readiness?website=${encodeURIComponent(website.id)}`}>AI readiness</Link>
+          <Link to={`/app/ai?website=${encodeURIComponent(website.id)}`}>AI readiness</Link>
           <Link to={`/app/recommendations?website=${encodeURIComponent(website.id)}`}>Actions</Link>
           <Link to="/app/history">History</Link>
           <Link to="/app/reports">Reports</Link>
@@ -117,7 +117,7 @@ export function WebsiteDetail() {
             const categoryScore = latestAudit.scores.find(item => item.category === category)
             const coverage = model?.categoryCoverage[category] ?? (categoryScore?.score === undefined ? 'unavailable' : 'measured')
             const scoreLabel = categoryScore?.score === undefined ? '—' : categoryScore.score
-            const href = `/app/${category === 'seo' ? 'search' : category === 'ai' ? 'ai-readiness' : category}?website=${encodeURIComponent(website.id)}`
+            const href = `/app/${category}?website=${encodeURIComponent(website.id)}`
             return <div className="health-domain" key={category}>
               <div className="health-domain__head"><span>{categoryLabels[category]}</span><strong>{scoreLabel}</strong></div>
               <div className="progress" aria-label={`${categoryLabels[category]} score`}><span style={{ width: `${categoryScore?.score ?? 0}%` }} /></div>

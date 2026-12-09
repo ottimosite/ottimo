@@ -1,7 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { categoryLabels, seedAudits } from '../../data/mock'
-import { storage } from '../../services/storage'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'
 import { auditStandards } from '../../services/audit'

@@ -51,7 +51,6 @@ export interface PersistentRepository {
   saveAuditJob(principal: TenantPrincipal, job: AuditJob): Promise<void>
   getLifecycle(principal: TenantPrincipal): Promise<LifecycleState | undefined>
   saveLifecycle(principal: TenantPrincipal, state: LifecycleState): Promise<void>
-  saveWebsite(principal: TenantPrincipal, website: Website): Promise<void>
   saveAudit(principal: TenantPrincipal, audit: Audit): Promise<void>
 }
 
@@ -67,8 +66,7 @@ export interface ServerStorageAdapter {
  * nothing else ever writes the envelope), so every server-backed account
  * listed zero websites and the audit check could never pass. Workspace
  * websites are therefore read from the SQL table; the envelope read below
- * remains only as the fallback for callers without a source (tests and the
- * legacy authenticated repository).
+ * remains only as the fallback for callers without a source (tests).
  */
 export interface WebsiteSource {
   listWebsites(principal: TenantPrincipal): Promise<Website[]>
@@ -77,18 +75,6 @@ export interface WebsiteSource {
 export function tenantKey(principal: TenantPrincipal, resource: 'websites' | 'audits' | 'audit-jobs' | 'lifecycle', id?: string): string {
   const suffix = id ? `/${id}` : ''
   return `tenant/${principal.tenantId}/${resource}${suffix}`
-}
-
-export function assertTenantOwnership<T extends { websiteId?: string }>(
-  principal: TenantPrincipal,
-  resource: { tenantId?: string; websiteId?: string },
-): void {
-  if (resource.tenantId && resource.tenantId !== principal.tenantId) {
-    throw new Error('TENANT_ACCESS_DENIED')
-  }
-  if (!principal.userId || !principal.tenantId) {
-    throw new Error('AUTHENTICATION_REQUIRED')
-  }
 }
 
 export class TenantRepository implements PersistentRepository {
@@ -230,17 +216,6 @@ export class TenantRepository implements PersistentRepository {
     })
   }
 
-  async saveWebsite(principal: TenantPrincipal, website: Website): Promise<void> {
-    requirePrincipal(principal)
-    const existing = await this.listWebsites(principal)
-    await this.adapter.write(tenantKey(principal, 'websites'), {
-      schemaVersion: STORAGE_SCHEMA_VERSION,
-      tenantId: principal.tenantId,
-      updatedAt: new Date().toISOString(),
-      data: [...existing.filter(item => item.id !== website.id), website],
-    })
-  }
-
   async saveAudit(principal: TenantPrincipal, audit: Audit): Promise<void> {
     requirePrincipal(principal)
     const websites = await this.listWebsites(principal)
@@ -259,14 +234,4 @@ export class TenantRepository implements PersistentRepository {
 
 function requirePrincipal(principal: TenantPrincipal): void {
   if (!principal.userId || !principal.tenantId) throw new Error('AUTHENTICATION_REQUIRED')
-}
-
-export function migrateEnvelope<T>(input: { schemaVersion: number; tenantId: string; updatedAt: string; data: T }): PersistedEnvelope<T> {
-  if (input.schemaVersion > STORAGE_SCHEMA_VERSION) throw new Error('UNSUPPORTED_STORAGE_SCHEMA')
-  return {
-    schemaVersion: STORAGE_SCHEMA_VERSION,
-    tenantId: input.tenantId,
-    updatedAt: input.updatedAt,
-    data: input.data,
-  }
 }
