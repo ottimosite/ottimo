@@ -50,9 +50,10 @@ function websiteRecord() {
 
 /**
  * Routes fetch by URL, as the handler makes several Supabase calls:
- * session verification, tenant resolution, then the website dedupe/insert.
+ * session verification, tenant resolution, then the website list,
+ * dedupe lookup and insert.
  */
-function mockSupabase(dedupe: unknown[] = []) {
+function mockSupabase(dedupe: unknown[] = [], list: unknown[] = []) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
     const method = (init as RequestInit | undefined)?.method ?? 'GET'
@@ -63,8 +64,13 @@ function mockSupabase(dedupe: unknown[] = []) {
     if (url.includes('/rest/v1/workspaces?select=')) {
       return new Response(JSON.stringify([workspaceRecord()]), { status: 200 })
     }
-    if (url.includes('/rest/v1/websites') && method === 'GET') {
+    if (url.includes('/rest/v1/websites') && method === 'GET' && url.includes('url=eq.')) {
       return new Response(JSON.stringify(dedupe), { status: 200 })
+    }
+    // The workspace website list (M6 site cap): the dedupe lookup also
+    // carries workspace_id=eq., so it matches first.
+    if (url.includes('/rest/v1/websites') && method === 'GET') {
+      return new Response(JSON.stringify(list), { status: 200 })
     }
     if (url.includes('/rest/v1/websites') && method === 'POST') {
       return new Response(JSON.stringify([websiteRecord()]), { status: 201 })
@@ -149,6 +155,37 @@ describe('websites-add function', () => {
   it('returns the existing record when the canonical URL is already in the workspace', async () => {
     stubEnv()
     const fetchMock = mockSupabase([websiteRecord()])
+
+    const response = await handler(signedRequest({ name: 'Example', url: 'https://example.com/' }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ website: { id: 'website-1' } })
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/rest/v1/websites'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('refuses a second website (M6 site cap: 1 per workspace on the free tier)', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase([], [websiteRecord()])
+
+    const response = await handler(signedRequest({ name: 'Other', url: 'https://other.example' }))
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'WEBSITE_LIMIT_REACHED',
+        message: 'You can add up to 1 website per workspace. This workspace already has 1 website.',
+      },
+    })
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/rest/v1/websites'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('returns the existing record when the URL is already the workspace’s one website (M6: a duplicate is not a second site)', async () => {
+    stubEnv()
+    const fetchMock = mockSupabase([], [websiteRecord()])
 
     const response = await handler(signedRequest({ name: 'Example', url: 'https://example.com/' }))
     expect(response.status).toBe(200)

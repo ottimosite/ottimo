@@ -4,11 +4,29 @@ import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-
 import { queueAuditJob, normaliseAuditCategories, createAuditRepository, findActiveAuditJob, isStaleAuditJob, recoverStaleAuditJob, STALE_AUDIT_JOB_MS } from '../../src/services/audit-jobs'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { canonicaliseUrl } from '../../src/lib/validation'
+import { SlidingWindowRateLimiter } from '../../src/services/audit-safety'
+import { clientIp } from '../../src/services/supabase-email-auth'
+import {
+  AUDITS_PER_MONTH,
+  MAX_WEBSITES_PER_WORKSPACE,
+  getMonthlyAuditCount,
+  monthlyLimitMessage,
+  secondsUntilNextMonth,
+  websiteLimitMessage,
+} from '../../src/services/audit-usage'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 })
+
+// M6 metering: per-IP burst guard. This is in-memory and only a burst
+// guard — the per-tenant monthly audit cap below is the durable limiter
+// and is what actually protects function minutes, because it survives
+// across function instances. 30 starts per IP per hour is far above any
+// legitimate use (one concurrent audit per workspace) and low enough to
+// blunt a signup-and-burn script from a single address.
+const auditStartRateLimiter = new SlidingWindowRateLimiter(30, 60 * 60 * 1000)
 
 export default async (request: Request) => {
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' })
@@ -19,6 +37,24 @@ export default async (request: Request) => {
   const workerSecret = process.env.OTTIMO_AUDIT_WORKER_SECRET
   if (!supabaseUrl || !publishableKey || !secretKey || !workerSecret) {
     return json(503, { error: { code: 'AUDIT_SERVICE_NOT_CONFIGURED', message: 'Audit service is not configured.' } })
+  }
+
+  // M6 metering: burst guard on the calling IP, keyed by Netlify's
+  // verified client IP (x-nf-client-connection-ip) so x-forwarded-for
+  // spoofing cannot dodge it. Runs before auth so a script hammering
+  // the endpoint is stopped without touching Supabase.
+  const rateLimit = auditStartRateLimiter.check(`audit-start:${clientIp(request)}`)
+  if (!rateLimit.allowed) {
+    return json(
+      429,
+      {
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many audit requests from this connection. Please wait a few minutes and try again.',
+        },
+      },
+      { 'retry-after': String(rateLimit.retryAfterSeconds) },
+    )
   }
 
   try {
@@ -49,15 +85,30 @@ export default async (request: Request) => {
     } else {
       const canonicalUrl = canonicaliseUrl(input.url as string)
       if (!canonicalUrl) return json(400, { error: { code: 'INVALID_WEBSITE', message: 'A valid http(s) URL is required.' } })
-      website = await workspaceRepository.createWebsite(
-        session.tenantId,
-        session.userId,
-        new URL(canonicalUrl).hostname.slice(0, 160),
-        canonicalUrl,
-      )
+      // M6 metering: a bare URL auto-creates a website record, so the
+      // 1-site-per-workspace cap has to be enforced here too, not just in
+      // websites-add. A URL the workspace already has is a re-audit, not
+      // a new site: the existing record is reused and the cap never fires
+      // for it — the cap counts distinct sites only.
+      const existingWebsites = await workspaceRepository.listWebsites(session.tenantId)
+      const existing = existingWebsites.find(site => canonicaliseUrl(site.url) === canonicalUrl)
+      if (existing) {
+        website = existing
+      } else {
+        if (existingWebsites.length >= MAX_WEBSITES_PER_WORKSPACE) {
+          return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessage() } })
+        }
+        website = await workspaceRepository.createWebsite(
+          session.tenantId,
+          session.userId,
+          new URL(canonicalUrl).hostname.slice(0, 160),
+          canonicalUrl,
+        )
+      }
     }
 
-    const repository = createAuditRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
+    const storage = createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })
+    const repository = createAuditRepository(storage)
     const now = new Date()
     const nowIso = now.toISOString()
 
@@ -99,6 +150,24 @@ export default async (request: Request) => {
     // per-tenant audit counting must check the saved audit's partial
     // flag before incrementing, and a retry of a partial audit must not
     // be charged as a second audit either.
+    // M6 metering: the durable per-tenant monthly audit cap. Checked
+    // here, after the active-job reuse above, so resubmitting a running
+    // audit still returns 202 instead of a cap error — and before
+    // queueing, so a capped workspace never starts a Chromium run.
+    // Counting happens at completion in the worker (recordCompletedAudit),
+    // not here, per the M4 rule above. The one-concurrent-audit rule
+    // makes this check safe against overshoot — no second audit can start
+    // while one is running, so the count cannot be stale by more than one
+    // in-flight run.
+    const usedThisMonth = await getMonthlyAuditCount(storage, session.tenantId)
+    if (usedThisMonth >= AUDITS_PER_MONTH) {
+      return json(
+        429,
+        { error: { code: 'AUDIT_MONTHLY_LIMIT_REACHED', message: monthlyLimitMessage() } },
+        { 'retry-after': String(secondsUntilNextMonth()) },
+      )
+    }
+
     const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories), nowIso)
     console.log(`[audit-start] queued audit job ${job.id} for website ${website.id}`)
 

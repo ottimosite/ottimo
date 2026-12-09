@@ -1,6 +1,7 @@
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { canonicaliseUrl } from '../../src/lib/validation'
+import { MAX_WEBSITES_PER_WORKSPACE, websiteLimitMessage } from '../../src/services/audit-usage'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,
@@ -30,6 +31,21 @@ export default async (request: Request) => {
     )
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
+
+    // M6 metering: 1 website per workspace on the free tier (Adrian,
+    // 2026-12-09 — the differentiator between tiers is the expert
+    // hands-on work, not the website count). The cap lives in
+    // FREE_TIER_LIMITS (audit-usage.ts) so M5 can raise it per plan.
+    // Re-adding a URL the workspace already has returns the existing
+    // record (createWebsite dedupes by canonical URL) — a duplicate is
+    // not a new site, never counts against the cap and never hits the
+    // cap error. The message deliberately does not promise website
+    // removal — there is no way to remove a website yet (S6, still open).
+    const websites = await workspaceRepository.listWebsites(session.tenantId)
+    const existing = websites.find(site => canonicaliseUrl(site.url) === canonicalUrl)
+    if (!existing && websites.length >= MAX_WEBSITES_PER_WORKSPACE) {
+      return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessage() } })
+    }
 
     // createWebsite dedupes by canonical URL, so adding a website that is
     // already in the workspace returns the existing record.

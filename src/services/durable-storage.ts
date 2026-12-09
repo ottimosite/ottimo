@@ -5,7 +5,7 @@ export interface DurableObjectStore {
 	set<T>(key: string, value: T): Promise<void>
 }
 
-const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|audit-jobs\/(latest\/[^/]+|[^/]+)|audit-shares\/[^/]+)$|^shares\/[^/]+$/
+const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|usage\/[^/]+|audit-jobs\/(latest\/[^/]+|[^/]+)|audit-shares\/[^/]+)$|^shares\/[^/]+$/
 
 // Share records (S12): `shares/<token>` is the public lookup — the token is
 // the only key, so a share resolves without a tenant id — and
@@ -13,6 +13,10 @@ const KEY_PATTERN = /^tenant\/[^/]+\/(websites|audits|lifecycle|audit-jobs\/(lat
 // audit to its current token, needed because the store has no key listing.
 // Both shapes must round-trip through the real adapter in tests (see
 // durable-storage.test.ts); the PR #335 lesson applies here too.
+//
+// Monthly usage records (M6): `tenant/<id>/usage/<YYYY-MM>` holds the ids
+// of the completed, non-partial audits counted in that calendar month.
+// Same rule: the shape must round-trip through the real adapter in tests.
 
 export class DurableServerStorageAdapter implements ServerStorageAdapter {
 	constructor(private readonly store: DurableObjectStore) {}
