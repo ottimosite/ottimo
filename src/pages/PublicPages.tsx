@@ -468,7 +468,14 @@ function PlansPage() {
     return () => { cancelled = true }
   }, [])
 
-  const startCheckout = async (plan: 'improve' | 'partner') => {
+  const startCheckout = async (plan: PlanId) => {
+    // The plan grid only offers checkout for Improve and Partner, but the
+    // parameter is PlanId: TypeScript does not narrow plan.id to
+    // 'improve' | 'partner' through the nested ternaries in the grid
+    // below (Quality Gate #1753: "Argument of type 'PlanId' is not
+    // assignable to parameter of type 'improve' | 'partner'"), so the
+    // free plan is guarded out here instead of at the call site.
+    if (plan === 'free') return
     setCheckoutError('')
     setCheckoutPlan(plan)
     try {
