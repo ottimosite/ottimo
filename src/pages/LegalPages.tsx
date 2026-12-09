@@ -5,9 +5,11 @@ import { Link } from 'react-router-dom'
 /**
  * Terms, Privacy and Contact pages.
  *
- * Keep every claim on these pages true of the product as it is now: no
- * prices (the Plans page says none are finalised), no teams, no billing,
- * no analytics. The same text is mirrored in the static shell
+ * Keep every claim on these pages true of the product as it is now: paid
+ * plans are monthly subscriptions (Improve $199/month, Partner $299/month,
+ * US dollars, UK pays the equivalent in pounds), cancellation takes effect
+ * at the end of the paid period, no teams, no analytics. The same text is
+ * mirrored in the static shell
  * (scripts/generate-public-pages.mjs) so the pages exist as real HTML
  * before JavaScript loads — update both places together.
  */
@@ -85,7 +87,7 @@ export function TermsPage() {
     </LegalSection>
 
     <LegalSection title="5. Availability and changes">
-      <p>Ottimo is in active development. Features may change, and the service may be unavailable at times without notice. There is no paid plan yet, and the <Link to="/pricing">Plans page</Link> does not list prices that have not been finalised.</p>
+      <p>Ottimo is in active development. Features may change, and the service may be unavailable at times without notice. Paid plans are monthly subscriptions: Improve at $199 per month and Partner at $299 per month, listed on the <Link to="/pricing">Plans page</Link>. Prices are in US dollars; if you are in the UK, you pay the equivalent in pounds. You can cancel from your <Link to="/app/account">account page</Link>, and your plan stays active until the end of the current billing period, then returns to the free plan.</p>
       <p>These terms may change. When they do, this page is updated with a new date, and continued use of Ottimo after a change means you accept the updated terms.</p>
     </LegalSection>
 
