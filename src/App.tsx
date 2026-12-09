@@ -4,6 +4,7 @@ import { Home, InfoPage, PublicAuditExample } from './pages/PublicPages'
 import { ContactPage, PrivacyPage, TermsPage } from './pages/LegalPages'
 import { AuthConfirmPage, AuthErrorPage, OnboardingPage } from './pages/OnboardingPages'
 import { SignInPage } from './pages/SignInPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { Dashboard } from './features/dashboard/Dashboard'
 import { AccountPage } from './features/account/AccountPage'
 import { Websites } from './features/websites/Websites'
@@ -47,6 +48,7 @@ export default function App() {
 			<Route path="/concepts/reliability" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/speed" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/friendly" element={<Navigate to="/methodology" replace />} />
+			<Route path="*" element={<NotFoundPage />} />
 		</Route>
 		<Route path="/app" element={<AuthProvider><ProtectedWorkspace><AppLayout /></ProtectedWorkspace></AuthProvider>}>
 			<Route index element={<Navigate to="/app/dashboard" replace />} />
@@ -69,6 +71,7 @@ export default function App() {
 			<Route path="reports" element={<ReportsPage />} />
 							<Route path="history" element={<HistoryPage />} />
 							<Route path="admin" element={<AdminGate><AdminConsole /></AdminGate>} />
+			<Route path="*" element={<NotFoundPage />} />
 		</Route>
 	</Routes>
 }
