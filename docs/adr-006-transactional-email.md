@@ -11,7 +11,9 @@ Ottimo's sign-in is passwordless: the only way in is an emailed link. If email d
 
 ADR-001 §4 decided this: Resend as the transactional email provider, connected to Supabase Auth via custom SMTP, with a dedicated sending identity/domain. **That decision was not implemented as written.** What is live today is different, and this record corrects it:
 
-- **Live:** custom SMTP configured in the Supabase dashboard, using Gmail (`smtp.gmail.com:587`), sender `Ottimo <badzerr@gmail.com>`, authenticated with a Gmail app password entered by Adrian on 2026-12-07. The Confirm-signup and Magic-link templates send a `TokenHash` to `/.netlify/functions/auth-verify` (see the README's authentication boundary); the emailed link only redirects, and only an explicit "Sign me in" POST verifies the token.
+- **Live:** custom SMTP configured in the Supabase dashboard, using Gmail (`smtp.gmail.com:587`), sender `Ottimo` from the operator's personal Gmail address, authenticated with a Gmail app password entered by Adrian on 2026-12-07. The Confirm-signup and Magic-link templates send a `TokenHash` to `/.netlify/functions/auth-verify` (see the README's authentication boundary); the emailed link only redirects, and only an explicit "Sign me in" POST verifies the token.
+
+> Note (8 December 2026): the operator's exact email address was removed from this record for privacy. The live sender is still the same personal Gmail account, configured in the Supabase dashboard — not in this repo.
 - **Why Gmail, why then:** Supabase's built-in sender is limited to 2 auth emails per hour per project. During the sign-in work on 2026-12-07 that limit was hit repeatedly ("Too many requests"), and custom SMTP was the fix. Gmail was chosen the same day because it was the quickest option that needed no domain: Adrian already had the account, and an app password could be created immediately. Supabase warned that Gmail is for personal rather than transactional mail; the settings were saved anyway.
 - **Resend is still the tentative long-term plan**, not a decided one: Resend with a proper domain, once `ottimo.site` resolves and a domain can be verified. It needs Adrian's go-ahead and a verified domain; neither exists yet. Nothing about Resend is configured anywhere today.
 
@@ -19,7 +21,7 @@ ADR-001 §4 decided this: Resend as the transactional email provider, connected 
 
 Keep custom Gmail SMTP as the live sender for now. Resend on a proper domain remains the tentative long-term plan, to be decided and implemented only when there is a verified domain and a reason to move — not on a schedule.
 
-The sending identity stays `Ottimo <badzerr@gmail.com>` until that move. No second sending identity is introduced, and no marketing email goes through this channel: it carries sign-in links, email confirmation, and email-change confirmation only.
+The sending identity stays the operator's personal Gmail address until that move. No second sending identity is introduced, and no marketing email goes through this channel: it carries sign-in links, email confirmation, and email-change confirmation only.
 
 ## Alternatives considered
 

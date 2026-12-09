@@ -1,7 +1,6 @@
-import { useEffect } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { SUPPORT_EMAIL, supportMailto } from '../lib/contact'
 
 /**
  * Terms, Privacy and Contact pages.
@@ -72,7 +71,7 @@ export function TermsPage() {
 
     <LegalSection title="2. Your account">
       <p>You sign in with your email address. There is no password: we send a sign-in link to your address, and that link signs you in. Keep access to that address — anyone who can read its email can sign in as you.</p>
-      <p>You are responsible for what happens on your account. If you think someone else has access to it, change your email address from your <Link to="/app/account">account page</Link> or <a href={supportMailto('Account access problem')}>contact support</a>.</p>
+      <p>You are responsible for what happens on your account. If you think someone else has access to it, change your email address from your <Link to="/app/account">account page</Link> or <Link to="/contact">contact support</Link>.</p>
     </LegalSection>
 
     <LegalSection title="3. Using Ottimo">
@@ -99,7 +98,7 @@ export function TermsPage() {
     </LegalSection>
 
     <LegalSection title="8. Contact">
-      <p>Questions about these terms: email support at <a href={supportMailto('Question about the terms')}>{SUPPORT_EMAIL}</a>, or use the <Link to="/contact">contact page</Link>.</p>
+      <p>Questions about these terms: see the <Link to="/contact">contact page</Link>.</p>
     </LegalSection>
   </div>
 }
@@ -113,6 +112,7 @@ export function PrivacyPage() {
 
     <LegalSection title="What we collect">
       <p><strong>Your email address</strong> — to create your account, send sign-in links, and confirm an email change.</p>
+      <p><strong>Contact messages</strong> — if you write to us through the contact form: your name if you give one, your email address, and your message.</p>
       <p><strong>Website addresses you submit</strong> — the sites you ask Ottimo to audit.</p>
       <p><strong>Audit results</strong> — the pages, resources, timings and findings the audit observes, and the actions you plan from them.</p>
       <p><strong>Workspace and account records</strong> — the workspace your websites and audits belong to, and your account role.</p>
@@ -133,30 +133,88 @@ export function PrivacyPage() {
 
     <LegalSection title="How long we keep it">
       <p>Until you delete your account. Deleting your account removes your workspace, its websites, its audits and the account itself. There is no separate retention period after deletion.</p>
+      <p>Contact messages are kept only as long as needed to answer them, and deleted on request — write to us through the contact form to ask.</p>
     </LegalSection>
 
     <LegalSection title="Your choices">
-      <p>Export your data or delete your account at any time from your <Link to="/app/account">account page</Link>. For anything else — a question about your data, or a correction — <a href={supportMailto('Privacy question')}>contact support</a>.</p>
+      <p>Export your data or delete your account at any time from your <Link to="/app/account">account page</Link>. For anything else — a question about your data, or a correction — <Link to="/contact">contact support</Link>.</p>
     </LegalSection>
   </div>
 }
 
 export function ContactPage() {
-  useLegalMetadata('Contact', 'Contact Ottimo support by email: what to include and what happens next.')
+  useLegalMetadata('Contact', 'How to get help with Ottimo: send us a message, or use the self-service account page.')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [message, setMessage] = useState('')
+  const [company, setCompany] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(
+    () => new URLSearchParams(window.location.search).get('sent') === '1',
+  )
+  const [error, setError] = useState('')
+
+  async function sendMessage(event: FormEvent) {
+    event.preventDefault()
+    if (sending) return
+    setSending(true)
+    setError('')
+    try {
+      const response = await fetch('/.netlify/functions/contact-message', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, email, message, company }),
+      })
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string } | null
+        setError(body?.error ?? 'Your message could not be sent. Please try again later.')
+        setSending(false)
+        return
+      }
+      setSent(true)
+    } catch {
+      setError('Your message could not be sent. Please try again later.')
+      setSending(false)
+    }
+  }
 
   return <div className="public-focused-page legal-page">
-    <LegalHero eyebrow="Contact" title="Talk to a person." intro="Support is by email. Tell us what happened and we will get back to you at the address you write from." />
+    <LegalHero eyebrow="Contact" title="Get help." intro="Tell us what happened and we will get back to you at the address you give." />
     <p className="muted">Last updated: {LAST_UPDATED}</p>
 
-    <LegalSection title="Email support">
-      <p>Email us at <a href={supportMailto()}>{SUPPORT_EMAIL}</a>.</p>
-      <p>Include the email address on your Ottimo account, what happened, and — if it is about an audit — the website address involved. Screenshots of any error message help.</p>
+    <LegalSection title="Send us a message">
+      {sent ? <div role="status">
+        <p>Thanks — your message is with us. We will get back to you at the address you gave.</p>
+        <p className="muted">Most account tasks are self-service on your <Link to="/app/account">account page</Link> — change your email address, export your data, or delete your account there.</p>
+      </div> : <form action="/.netlify/functions/contact-message" method="post" onSubmit={sendMessage} noValidate>
+        <p>
+          <label htmlFor="contact-name">Your name</label>
+          <input id="contact-name" name="name" type="text" autoComplete="name" value={name} onChange={event => setName(event.target.value)} placeholder="Ada Lovelace" maxLength={100} />
+        </p>
+        <p>
+          <label htmlFor="contact-email">Your email address</label>
+          <input id="contact-email" name="email" type="email" autoComplete="email" value={email} onChange={event => { setEmail(event.target.value); setError('') }} placeholder="you@example.com" maxLength={254} required />
+        </p>
+        <p>
+          <label htmlFor="contact-message">What happened</label>
+          <textarea id="contact-message" name="message" value={message} onChange={event => { setMessage(event.target.value); setError('') }} placeholder="Tell us what happened, and — if it is about an audit — the website address involved." minLength={10} maxLength={2000} rows={6} required />
+        </p>
+        <p aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }}>
+          <label htmlFor="contact-company">Company</label>
+          <input id="contact-company" name="company" type="text" autoComplete="off" tabIndex={-1} value={company} onChange={event => setCompany(event.target.value)} />
+        </p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <p><button className="btn btn-primary" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send message'}</button></p>
+      </form>}
     </LegalSection>
 
     <LegalSection title="Before you write">
       <p><strong>Account, data or deletion:</strong> most of it is self-service on your <Link to="/app/account">account page</Link> — change your email address, export your data, or delete your account there.</p>
       <p><strong>Sign-in problems:</strong> sign-in links last one hour and can only be used once; request a new link from the <Link to="/signin">sign-in page</Link>.</p>
-      <p><strong>What Ottimo does:</strong> the <Link to="/methodology">methodology</Link> explains how audits work, and the <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link> cover accounts and data.</p>
+    </LegalSection>
+
+    <LegalSection title="What Ottimo does">
+      <p>The <Link to="/methodology">methodology</Link> explains how audits work, and the <Link to="/terms">terms</Link> and <Link to="/privacy">privacy notice</Link> cover accounts and data.</p>
     </LegalSection>
   </div>
 }

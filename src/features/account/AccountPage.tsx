@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, PageHeading } from '../../components/ui'
 import { SESSION_CACHE_KEY } from '../auth/AuthBoundary'
-import { SUPPORT_EMAIL, supportMailto } from '../../lib/contact'
 
 interface AccountDetails {
   userId: string
@@ -154,7 +153,7 @@ export function AccountPage() {
       <PageHeading eyebrow="Account" title="Your account." description="Manage the email address on your account, export your data, or delete your account." />
       <Card>
         <p role="alert">{loadError || 'Your account could not be loaded.'}</p>
-        <p className="muted">If you signed out in another tab, <Link to="/signin">sign in</Link> and try again. If the problem continues, <a href={supportMailto('Account access problem')}>contact support</a>.</p>
+        <p className="muted">If you signed out in another tab, <Link to="/signin">sign in</Link> and try again. If the problem continues, <Link to="/contact">contact support</Link>.</p>
       </Card>
     </div>
   }
@@ -212,7 +211,7 @@ export function AccountPage() {
 
     <Card>
       <h2>Need help?</h2>
-      <p>Questions about your account, an audit, or something that went wrong? Email support at <a href={supportMailto()}>{SUPPORT_EMAIL}</a>, or read the <Link to="/contact">contact page</Link>.</p>
+      <p>Questions about your account, an audit, or something that went wrong? See the <Link to="/contact">contact page</Link>.</p>
     </Card>
   </div>
 }
