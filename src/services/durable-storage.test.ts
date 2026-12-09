@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DurableServerStorageAdapter, type DurableObjectStore } from './durable-storage'
 import { tenantKey } from './persistence'
 import { auditSharePointerKey, shareKey } from './audit-shares'
+import { usageKey } from './audit-usage'
 
 class MemoryStore implements DurableObjectStore {
 	private readonly values = new Map<string, unknown>()
@@ -80,6 +81,8 @@ describe('DurableServerStorageAdapter', () => {
 			// pointer. Both shapes must pass the adapter's own validation.
 			shareKey('550e8400-e29b-41d4-a716-446655440000'),
 			auditSharePointerKey('tenant-1', 'audit-1'),
+			// M6 monthly usage record: one per tenant per calendar month.
+			usageKey('tenant-1', '2026-12'),
 		]
 
 		for (const key of keys) {
@@ -136,6 +139,24 @@ describe('DurableServerStorageAdapter', () => {
 		await expect(adapter.write('tenant/tenant-1/audit-shares/audit-1/extra', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/audit-shares/audit-1/extra')
 		// The pointer belongs to a tenant: no unscoped audit-shares key.
 		await expect(adapter.write('audit-shares/audit-1', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: audit-shares/audit-1')
+	})
+
+	it('rejects malformed usage key shapes', async () => {
+		const adapter = new DurableServerStorageAdapter(new MemoryStore())
+		const envelope = {
+			schemaVersion: 1 as const,
+			tenantId: 'tenant-1',
+			updatedAt: '2026-09-20T12:00:00.000Z',
+			data: { ok: true },
+		}
+
+		// The month is one segment: no bare prefix, no nesting, no traversal.
+		await expect(adapter.write('tenant/tenant-1/usage', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/usage')
+		await expect(adapter.write('tenant/tenant-1/usage/2026-12/extra', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/usage/2026-12/extra')
+		await expect(adapter.write('tenant/tenant-1/usage/../other', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant/tenant-1/usage/../other')
+		await expect(adapter.write('tenant//usage/2026-12', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: tenant//usage/2026-12')
+		// The usage record belongs to a tenant: no unscoped usage key.
+		await expect(adapter.write('usage/2026-12', envelope)).rejects.toThrow('INVALID_STORAGE_KEY: usage/2026-12')
 	})
 
 	it('rejects future schema versions and malformed envelopes', async () => {
