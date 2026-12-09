@@ -240,10 +240,20 @@ export class PlaywrightPageCollector implements PageCollector {
       })
     })
     page.on('requestfailed', event => {
+      const url = event.url()
       failures.push({
-        url: event.url(),
+        url,
         errorText: event.failure()?.errorText ?? 'Unknown network failure',
       })
+      // A failed request never fires a `response` event, so without
+      // this the resource would be invisible to every rule that reads
+      // the resource list (including the failed-resource count).
+      const existing = resources.get(url)
+      if (existing) {
+        existing.failed = true
+      } else if (resources.size < MAX_RESOURCES) {
+        resources.set(url, { url, type: event.resourceType(), failed: true })
+      }
     })
 
     try {

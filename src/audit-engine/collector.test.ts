@@ -398,4 +398,37 @@ describe('PlaywrightPageCollector subresource validation', () => {
     expect(mockedDiscoverAiReadiness).toHaveBeenCalledTimes(1)
     expect(second.aiReadiness).toEqual(first.aiReadiness)
   })
+
+  it('marks a network-failed subresource failed in the snapshot', async () => {
+    const page = fakePage()
+    const failedUrl = 'https://example.com/app.js'
+    // The failure happens while the page is loading — after the
+    // handlers are registered and before the snapshot is assembled.
+    // Fire it from goto, which runs in exactly that window.
+    page.goto = vi.fn(async () => {
+      const failedCall = page.on.mock.calls.find(call => call[0] === 'requestfailed')
+      const handler = failedCall?.[1] as (event: never) => void
+      handler({
+        url: () => failedUrl,
+        failure: () => ({ errorText: 'net::ERR_ABORTED' }),
+        resourceType: () => 'script',
+      } as never)
+      return fakeResponse()
+    })
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({ timing: { ttfbMs: 100 }, title: 'Test', language: 'en', secureContext: true })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(snapshot.requestFailures).toEqual([{ url: failedUrl, errorText: 'net::ERR_ABORTED' }])
+    expect(snapshot.resources).toContainEqual(
+      expect.objectContaining({ url: failedUrl, type: 'script', failed: true }),
+    )
+    expect(browser.close).toHaveBeenCalled()
+  })
 })

@@ -54,6 +54,57 @@ describe('audit engine rules', () => {
     expect(context.evidence.every(item => item.id)).toBe(true)
   })
 
+  it('fails the network-failed-resources check for a same-origin script failure', () => {
+    const context = {
+      page: {
+        ...page,
+        requestFailures: [{ url: 'https://example.test/app.js', errorText: 'net::ERR_ABORTED' }],
+        resources: [
+          ...page.resources,
+          { url: 'https://example.test/app.js', type: 'script', failed: true },
+        ],
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['technical'])
+    expect(context.checks.find(item => item.criterion === 'network-failed-resources')?.status).toBe('fail')
+    const finding = context.findings.find(item => item.title === 'Resource could not be loaded')
+    expect(finding?.severity).toBe('high')
+    expect(finding?.resourceUrl).toBe('https://example.test/app.js')
+    expect(finding?.summary).toContain('net::ERR_ABORTED')
+  })
+
+  it('rates a third-party image failure low', () => {
+    const context = {
+      page: {
+        ...page,
+        requestFailures: [{ url: 'https://tracker.example/pixel.gif', errorText: 'net::ERR_NAME_NOT_RESOLVED' }],
+        resources: [
+          ...page.resources,
+          { url: 'https://tracker.example/pixel.gif', type: 'image', failed: true },
+        ],
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['technical'])
+    expect(context.checks.find(item => item.criterion === 'network-failed-resources')?.status).toBe('fail')
+    const finding = context.findings.find(item => item.resourceUrl === 'https://tracker.example/pixel.gif')
+    expect(finding?.severity).toBe('low')
+  })
+
+  it('passes the network-failed-resources check when nothing failed', () => {
+    const context = { page, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(context, ['technical'])
+    expect(context.checks.find(item => item.criterion === 'network-failed-resources')?.status).toBe('pass')
+    expect(context.findings.some(item => item.title === 'Resource could not be loaded')).toBe(false)
+  })
+
   it('labels a synthetic INP measurement as lab data, not real-user data', () => {
     const context = {
       page: { ...page, timing: { ...page.timing, inpMs: 150, inpSynthetic: true, inpInteractions: 4 } },

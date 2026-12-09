@@ -686,6 +686,71 @@ export function runAuditRules(
         evidenceIds: [resourceEvidence.id],
       })
     }
+
+    // Network failures never produce a resource entry of their own:
+    // the request dies before any response, so the only record is
+    // requestFailures (the collector also marks the resource failed).
+    // Without this check a page whose scripts or stylesheets fail to
+    // load would show no finding at all.
+    const networkFailures = page.requestFailures ?? []
+    let pageOrigin = ''
+    try {
+      pageOrigin = new URL(page.finalUrl).origin
+    } catch {
+      pageOrigin = ''
+    }
+
+    const networkEvidence = evidence(context, {
+      category: 'technical',
+      kind: 'network',
+      description: 'Resources that failed to load',
+      value: networkFailures.length,
+      unit: 'resources',
+      source: 'playwright',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'technical',
+      criterion: 'network-failed-resources',
+      status: networkFailures.length ? 'fail' : 'pass',
+      message: networkFailures.length
+        ? 'Collected resources failed to load.'
+        : 'No collected resource failed to load.',
+      evidenceIds: [networkEvidence.id],
+    })
+
+    for (const failure of networkFailures.slice(0, 20)) {
+      let failureOrigin = ''
+      try {
+        failureOrigin = new URL(failure.url).origin
+      } catch {
+        failureOrigin = ''
+      }
+      const sameOrigin = failureOrigin !== '' && failureOrigin === pageOrigin
+      const type = page.resources.find(
+        resource => resource.url === failure.url,
+      )?.type
+      const critical = type === 'script' || type === 'stylesheet'
+      finding(context, {
+        category: 'technical',
+        severity:
+          sameOrigin && critical ? 'high' : sameOrigin || critical ? 'medium' : 'low',
+        title: 'Resource could not be loaded',
+        summary:
+          'The resource at ' +
+          failure.url +
+          ' could not be loaded (' +
+          failure.errorText +
+          ').',
+        impact: 'Broken resources can remove content or functionality.',
+        recommendation:
+          'Investigate why the resource fails to load and restore it, or remove the reference.',
+        scope: 'resource',
+        resourceUrl: failure.url,
+        evidenceIds: [networkEvidence.id],
+      })
+    }
   }
 
   if (categories.includes('ai')) {
