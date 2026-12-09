@@ -37,9 +37,9 @@ describe('AuditOnboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Advanced options' }))
 
     expect(screen.getByRole('button', { name: /Full live audit/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /AI readiness/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /User experience/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /AI readiness/ })).not.toBeInTheDocument()
-    expect(screen.getByText(/Live audits currently measure performance, search visibility, accessibility and technical quality/)).toBeInTheDocument()
+    expect(screen.getByText(/Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality/)).toBeInTheDocument()
   })
 
   it('previews a website supplied by the onboarding link', () => {

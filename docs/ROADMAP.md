@@ -314,7 +314,7 @@ Website management is server-backed (PR #332): any workspace owner can add websi
 
 Still pending: a fresh `/start` onboarding retest for a brand-new user and the live dashboard check after M1. Live retests ran on 2026-12-09: the portfolio audit scored 96/100 with INP measured at 88 ms ("Good"), Gymshark failed with the plain-language browser-closed message, and the contact form passed; Bleame failed twice with the same browser-closed message, so its INP remains unmeasured. The M4 live retest (a fresh audit proving the retry within the run) is deferred until after 13 December 2026. Running-audit visibility shipped in PR #369 (M9); issue #344 stays open for verification. The PR #361 revert was re-applied by PR #368 on 2026-12-08 (react-router 7.18.7, repo-owned HSTS header live); issue #351 stays open because the XSS advisory needs react-router 8.x.
 
-The live audit engine currently measures four categories: performance, search/SEO, accessibility and technical quality. Experience/usability and AI readiness remain product direction until their live evidence collectors are implemented. The onboarding in-memory rate limiter is per runtime instance; a shared or provider-level abuse-control decision remains open under #154. CSS architecture issue #167 remains open for evidence-based final reassessment.
+The live audit engine currently measures five categories: performance, search/SEO, accessibility, AI readiness and technical quality. Experience/usability remains product direction until its live evidence collector is implemented. The onboarding in-memory rate limiter is per runtime instance; a shared or provider-level abuse-control decision remains open under #154. CSS architecture issue #167 remains open for evidence-based final reassessment.
 
 Unless new evidence changes the plan:
 
@@ -322,7 +322,7 @@ Unless new evidence changes the plan:
 2. Verify and close #344: the audit-run progress indicator shipped in PR #363 (#349) and running-audit visibility in PR #369 (M9).
 3. Complete and verify the remaining Phase 2 account, verification, session, audit-gating and authorization criteria in #151 and #154.
 4. Resolve the durable/distributed onboarding abuse-control approach under #154 before claiming production-wide rate limiting.
-5. Expand live audit measurement only when evidence contracts and collectors are ready for usability and AI readiness; preserve explicit unavailable and inferred states. Add real-user field data (CrUX) as the complement to lab INP. The 10-page crawl cap (`truncated` flag) is recorded in the saved report since PR #367.
+5. Expand live audit measurement only when evidence contracts and collectors are ready for usability; preserve explicit unavailable and inferred states. Add real-user field data (CrUX) as the complement to lab INP. The 10-page crawl cap (`truncated` flag) is recorded in the saved report since PR #367.
 6. Improve audit reporting so customers can move from findings to evidence, affected pages and prioritized actions. Shareable reports (S12) shipped in PR #380 and are live.
 7. Connect findings to action lifecycle, re-audit and verification.
 8. Strengthen website history, comparisons and recurring-issue intelligence.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlaywrightPageCollector } from './collector'
+import { discoverAiReadiness } from './discovery'
 import { assertRedirectTarget } from './security'
 import { runInteractionPass } from './interaction-pass'
 
@@ -12,6 +13,20 @@ vi.mock('./interaction-pass', () => ({
 }))
 
 const mockedRunInteractionPass = vi.mocked(runInteractionPass)
+
+// The collector fetches the site-level AI readiness files through
+// discovery; those fetches are covered by discovery.test.ts. Here
+// the module is stubbed so these tests stay hermetic (no network)
+// and cover the collector's wiring: attaching the profile to the
+// snapshot and fetching once per origin per collector instance.
+vi.mock('./discovery', () => ({
+  discoverAiReadiness: vi.fn(async () => ({
+    llmsTxt: { status: 200, bytes: 42, headings: 2, links: 1 },
+    robots: { status: 200, groups: [], sitemaps: ['https://example.com/sitemap.xml'] },
+  })),
+}))
+
+const mockedDiscoverAiReadiness = vi.mocked(discoverAiReadiness)
 
 // The collector's job here is the browser lifecycle, not URL validation:
 // the real security check does a live DNS lookup, so it is stubbed out
@@ -334,5 +349,53 @@ describe('PlaywrightPageCollector subresource validation', () => {
     await expect(handler(route as never)).rejects.toThrow('blocked target')
     expect(route.abort).not.toHaveBeenCalled()
     expect(route.continue).not.toHaveBeenCalled()
+  })
+
+  it('attaches the AI readiness profile to the snapshot', async () => {
+    mockedDiscoverAiReadiness.mockClear()
+    const page = fakePage()
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({ timing: { ttfbMs: 100 }, title: 'Test', language: 'en', secureContext: true })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(mockedDiscoverAiReadiness).toHaveBeenCalledWith('https://example.com')
+    expect(snapshot.aiReadiness).toEqual({
+      llmsTxt: { status: 200, bytes: 42, headings: 2, links: 1 },
+      robots: { status: 200, groups: [], sitemaps: ['https://example.com/sitemap.xml'] },
+    })
+    expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('fetches the AI readiness files once per origin per collector instance', async () => {
+    mockedDiscoverAiReadiness.mockClear()
+    const page = fakePage()
+    // Two collects queue two full evaluate chains on the same mock.
+    // A fresh mock (not page.evaluate's typed stub, whose resolved
+    // type is {}) so the axe evaluate can resolve to null — the
+    // "axe not present" case — exactly like the other tests here,
+    // which chain off a fresh vi.fn() expression.
+    const evaluate = vi.fn()
+    page.evaluate = evaluate
+    for (let i = 0; i < 2; i += 1) {
+      evaluate
+        .mockResolvedValueOnce({ timing: { ttfbMs: 100 }, title: 'Test', language: 'en', secureContext: true })
+        .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+    }
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const first = await collector.collect({ url: 'https://example.com/' })
+    const second = await collector.collect({ url: 'https://example.com/other' })
+    expect(mockedDiscoverAiReadiness).toHaveBeenCalledTimes(1)
+    expect(second.aiReadiness).toEqual(first.aiReadiness)
   })
 })

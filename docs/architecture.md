@@ -89,10 +89,10 @@ Provider failures produce a failed `AuditRun` with an explicit error; they do no
 
 ### Scoring rule
 
-Overall and category scores come from rendered measurement by the server-side Chromium engine (see `docs/audit-engine.md`): browser timings and resource evidence for performance, axe-core plus language/alt checks for accessibility, technical SEO signals for search, and main-document/resource HTTP behaviour for technical quality. Unsupported live scores are represented as unavailable, never invented. CLS is computed per the web-vitals session-window definition; INP is measured in lab audits by the bounded synthetic interaction pass and labelled as synthetic lab data, not real-user data. Usability and AI readiness have no live collectors yet and are not scored.
+Overall and category scores come from rendered measurement by the server-side Chromium engine (see `docs/audit-engine.md`): browser timings and resource evidence for performance, axe-core plus language/alt checks for accessibility, technical SEO signals for search, main-document/resource HTTP behaviour for technical quality, and structured-data/llms.txt/robots.txt signals for AI readiness. Unsupported live scores are represented as unavailable, never invented. CLS is computed per the web-vitals session-window definition; INP is measured in lab audits by the bounded synthetic interaction pass and labelled as synthetic lab data, not real-user data. Usability has no live collector yet and is not scored.
 
 Saved demo fixtures may still contain illustrative scores, but those are fixture data and must not be presented as measured live results.
 
 ### Next step
 
-Discovery is already a bounded multi-page page inventory (10-page cap in the worker). The next audit-engine stages are live measurement for the remaining categories (usability, AI readiness) and real-user field data (CrUX) to complement the lab figures — both only when their evidence contracts are ready. The evidence model remains provider-agnostic so accessibility, SEO, technical, usability and rendered-performance engines can contribute independently.
+Discovery is already a bounded multi-page page inventory (10-page cap in the worker). The next audit-engine stages are live measurement for the remaining category (usability) and real-user field data (CrUX) to complement the lab figures — both only when their evidence contracts are ready. The evidence model remains provider-agnostic so accessibility, SEO, technical, usability and rendered-performance engines can contribute independently.

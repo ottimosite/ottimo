@@ -23,9 +23,9 @@ React code must not import Playwright, Node DNS APIs or collectors. Server-side 
 
 ## Active live audit scope
 
-The live engine currently accepts four categories: performance, accessibility, SEO and technical quality. Usability/experience and AI readiness remain part of the product direction, but the live audit engine does not collect those categories yet. Do not present them as measured in an individual live audit or convert their absence into a score.
+The live engine currently accepts five categories: performance, accessibility, SEO, AI readiness and technical quality. Usability/experience remains part of the product direction, but the live audit engine does not collect that category yet. Do not present it as measured in an individual live audit or convert its absence into a score.
 
-The audit category contract is shared by the onboarding controls and server-side job normalisation. Requests with no supported category selection default to the four active categories.
+The audit category contract is shared by the onboarding controls and server-side job normalisation. Requests with no supported category selection default to the five active categories.
 
 ## Runtime boundary
 
@@ -47,7 +47,7 @@ CLS is computed per the web-vitals session-window definition from the raw `layou
 
 Verification requires proof: a finding that merely disappears does not verify an action unless every affected page was measured in the re-audit; otherwise the action is `inconclusive` ("not detected in this audit"). Actions are matched to findings by fingerprint, never by action id.
 
-Automated accessibility findings are observations, not proof of full WCAG conformance. Search and technical signals are not rankings, organic traffic or conversion outcomes. AI readiness signals, when introduced, must not imply guaranteed visibility in AI systems.
+Automated accessibility findings are observations, not proof of full WCAG conformance. Search and technical signals are not rankings, organic traffic or conversion outcomes. AI readiness signals must not imply guaranteed visibility in AI systems.
 
 ## Security
 

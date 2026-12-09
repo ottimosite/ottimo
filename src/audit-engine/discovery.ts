@@ -1,4 +1,5 @@
 import { assertPublicTarget } from './security'
+import type { AiReadinessProfile } from './types'
 
 const MAX_SITEMAP_DOCUMENTS = 20
 const MAX_SITEMAP_URLS = 5_000
@@ -79,6 +80,48 @@ const directivePath = (value: string) => {
   } catch {
     return value.trim()
   }
+}
+
+// Same safe fetch as fetchText, but the HTTP status is part of the
+// result: a 404 is a real observation (the file is absent), while
+// undefined means the fetch itself failed (network error, timeout,
+// redirect problem, or the SSRF check refusing the target).
+const fetchTextWithStatus = async (rawUrl: string): Promise<{ status: number; body: string } | undefined> => {
+  let current = rawUrl
+  for (let redirects = 0; redirects <= 5; redirects += 1) {
+    const target = await assertPublicTarget(current)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+    try {
+      const response = await fetch(target.href, {
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          accept: 'text/plain,application/xml,text/xml;q=0.9,*/*;q=0.1',
+          'user-agent': 'OttimoAuditEngine/0.1 (+https://ottimo-site.netlify.app/)',
+        },
+      })
+
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location')
+        if (!location || redirects === 5) return undefined
+        const redirected = normaliseUrl(location, target.href)
+        const safeRedirect = await assertPublicTarget(redirected)
+        if (!sameOrigin(safeRedirect.href, target.href)) return undefined
+        current = safeRedirect.href
+        continue
+      }
+
+      const buffer = await response.arrayBuffer()
+      if (buffer.byteLength > MAX_BODY_BYTES) return undefined
+      return { status: response.status, body: new TextDecoder().decode(buffer) }
+    } catch {
+      return undefined
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return undefined
 }
 
 export async function discoverRobots(baseUrl: string): Promise<RobotsPolicy> {
@@ -199,4 +242,88 @@ export async function discoverSitemaps(baseUrl: string, robots: RobotsPolicy): P
   }
 
   return { found: documents.size > 0, documents: [...documents], urls: [...urls] }
+}
+
+export interface RobotsGroup {
+  userAgents: string[]
+  disallow: string[]
+  allow: string[]
+}
+
+// robots.txt groups, kept per user-agent so a rule can be matched to
+// a specific crawler. Consecutive User-agent lines belong to the same
+// group; a User-agent line after rules starts a new group. An empty
+// Disallow value means "allow all", so it is not recorded as a rule.
+const parseRobotsGroups = (body: string, baseUrl: string) => {
+  const groups: RobotsGroup[] = []
+  const sitemaps = new Set<string>()
+  let current: RobotsGroup | null = null
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*/, '').trim()
+    if (!line) continue
+    const separator = line.indexOf(':')
+    if (separator < 0) continue
+    const key = line.slice(0, separator).trim().toLowerCase()
+    const value = line.slice(separator + 1).trim()
+    if (key === 'user-agent') {
+      if (!current || current.disallow.length || current.allow.length) {
+        current = { userAgents: [], disallow: [], allow: [] }
+        groups.push(current)
+      }
+      if (value) current.userAgents.push(value)
+      continue
+    }
+    if (key === 'sitemap') {
+      try {
+        sitemaps.add(normaliseUrl(value, baseUrl))
+      } catch { /* Ignore malformed sitemap declarations. */ }
+      continue
+    }
+    if (!current) continue
+    if (key === 'disallow' && value) current.disallow.push(directivePath(value))
+    if (key === 'allow' && value) current.allow.push(directivePath(value))
+  }
+  return { groups, sitemaps: [...sitemaps] }
+}
+
+// The structure llms.txt is supposed to carry: markdown headings
+// that name sections, and links to the pages that back them. A file
+// with neither is a stub, not a machine-readable summary.
+const summariseLlmsTxt = (body: string) => {
+  const lines = body.split(/\r?\n/)
+  const headings = lines.filter(line => /^#{1,6}\s+\S/.test(line.trim())).length
+  const markdownLinks = (body.match(/\]\([^)]*\)/g) ?? []).length
+  const autolinks = (body.match(/<https?:\/\/[^>]+>/g) ?? []).length
+  const bareUrlLines = lines.filter(line => /^\s*https?:\/\/\S+\s*$/.test(line)).length
+  return { bytes: new TextEncoder().encode(body).byteLength, headings, links: markdownLinks + autolinks + bareUrlLines }
+}
+
+/**
+ * Fetch the two site-level files AI readiness depends on, once per
+ * origin. This deliberately re-reads robots.txt even though site
+ * discovery already fetched it during the crawl: a single-page audit
+ * never runs discovery, and the two reads are small, cached per
+ * collector instance, and bounded by the same SSRF rules and 5 s
+ * timeout as every other engine fetch.
+ */
+export async function discoverAiReadiness(baseUrl: string): Promise<AiReadinessProfile> {
+  // Each fetch is individually caught: a target the SSRF check
+  // refuses (for example an unresolvable host) is an unfetched file,
+  // not a reason for this function to throw — the rules turn a null
+  // file into an 'unavailable' check.
+  const [llms, robots] = await Promise.all([
+    fetchTextWithStatus(new URL('/llms.txt', baseUrl).href).catch(() => undefined),
+    fetchTextWithStatus(new URL('/robots.txt', baseUrl).href).catch(() => undefined),
+  ])
+  const llmsTxt = llms === undefined
+    ? null
+    : llms.status === 200
+      ? { status: 200, ...summariseLlmsTxt(llms.body) }
+      : { status: llms.status, bytes: 0, headings: 0, links: 0 }
+  const robotsProfile = robots === undefined
+    ? null
+    : robots.status === 200
+      ? { status: 200, ...parseRobotsGroups(robots.body, baseUrl) }
+      : { status: robots.status, groups: [], sitemaps: [] }
+  return { llmsTxt, robots: robotsProfile }
 }

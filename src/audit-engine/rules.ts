@@ -83,6 +83,73 @@ const seo = (html: string) => ({
   viewport: /<meta[^>]+name=["']viewport["']/i.test(html),
 })
 
+// Well-known AI crawlers and training-data fetchers, by the
+// user-agent token they advertise. The check is about
+// discoverability, not endorsement: a site that blocks one of these
+// has chosen to, and the finding says so.
+const AI_CRAWLERS = [
+  'GPTBot',
+  'ChatGPT-User',
+  'OAI-SearchBot',
+  'ClaudeBot',
+  'Claude-Web',
+  'PerplexityBot',
+  'Google-Extended',
+  'CCBot',
+  'Applebot-Extended',
+  'Meta-ExternalAgent',
+  'Bytespider',
+  'cohere-ai',
+  'DuckAssistBot',
+] as const
+
+// The longest matching rule wins; on a tie an Allow beats a Disallow
+// (RFC 9309). A crawler is fully blocked when a Disallow covering
+// the whole site survives that comparison for the site root.
+const isCrawlerBlocked = (
+  crawler: string,
+  groups: Array<{ userAgents: string[]; disallow: string[]; allow: string[] }>,
+) => {
+  const applies = groups.filter(group =>
+    group.userAgents.some(agent => agent === '*' || agent.toLowerCase() === crawler.toLowerCase()),
+  )
+  const disallow = applies.flatMap(group => group.disallow)
+  const allow = applies.flatMap(group => group.allow)
+  const matchesRoot = (rule: string) => rule === '/' || '/'.startsWith(rule)
+  const denied = disallow.filter(matchesRoot).sort((a, b) => b.length - a.length)[0]
+  const permitted = allow.filter(matchesRoot).sort((a, b) => b.length - a.length)[0]
+  if (!denied) return false
+  return !(permitted && permitted.length >= denied.length)
+}
+
+const extractJsonLdBlocks = (html: string) => {
+  const blocks: Array<{ raw: string; parsed?: unknown; error?: string }> = []
+  const pattern = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  for (const match of html.matchAll(pattern)) {
+    const raw = match[1].trim()
+    if (!raw) continue
+    try {
+      blocks.push({ raw, parsed: JSON.parse(raw) })
+    } catch {
+      blocks.push({ raw, error: 'The block is not valid JSON.' })
+    }
+  }
+  return blocks
+}
+
+const hasJsonLdType = (value: unknown): boolean => {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Record<string, unknown>
+  if (typeof record['@type'] === 'string' || Array.isArray(record['@type'])) return true
+  if (Array.isArray(record['@graph'])) return record['@graph'].some(item => hasJsonLdType(item))
+  return false
+}
+
+const isValidJsonLd = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.length > 0 && value.every(item => hasJsonLdType(item))
+  return hasJsonLdType(value)
+}
+
 export function runAuditRules(
   context: AuditRuleContext,
   categories: AuditCategory[],
@@ -617,6 +684,226 @@ export function runAuditRules(
         scope: 'resource',
         resourceUrl: resource.url,
         evidenceIds: [resourceEvidence.id],
+      })
+    }
+  }
+
+  if (categories.includes('ai')) {
+    // The profile is absent on snapshots taken before this lens
+    // existed; a null file means the fetch itself failed. Both are
+    // "unknown", never a pass or a fail.
+    const profile = page.aiReadiness
+    const llms = profile?.llmsTxt ?? null
+    const robotsProfile = profile?.robots ?? null
+    const search = page.searchVisibility
+    const jsonLd = extractJsonLdBlocks(page.html)
+
+    const structuredDataEvidence = evidence(context, {
+      category: 'ai',
+      kind: 'dom',
+      description: 'Structured data blocks (JSON-LD) in the document',
+      value: jsonLd.length,
+      unit: 'blocks',
+      source: 'playwright',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'ai',
+      criterion: 'structured-data-present',
+      status: jsonLd.length ? 'pass' : 'fail',
+      message: jsonLd.length
+        ? jsonLd.length + ' structured data block' + (jsonLd.length === 1 ? '' : 's') + ' found in the document.'
+        : 'No structured data (JSON-LD) was found in the document.',
+      evidenceIds: [structuredDataEvidence.id],
+    })
+
+    if (!jsonLd.length) {
+      finding(context, {
+        category: 'ai',
+        severity: 'medium',
+        title: 'No structured data for AI systems to read',
+        summary: 'The page carries no JSON-LD structured data.',
+        impact: 'AI systems that summarise or answer from the page have only the visible text to work from, with no typed facts about the business, products or content.',
+        recommendation: 'Add JSON-LD describing the page — for example the organisation, product or article — so machine readers can identify what it is about.',
+        scope: 'page',
+        evidenceIds: [structuredDataEvidence.id],
+      })
+    }
+
+    const invalid = jsonLd.filter(block => block.error || !isValidJsonLd(block.parsed))
+    const validEvidence = evidence(context, {
+      category: 'ai',
+      kind: 'dom',
+      description: 'Structured data blocks that parse and carry a type',
+      value: jsonLd.length - invalid.length,
+      unit: 'blocks',
+      source: 'playwright',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'ai',
+      criterion: 'structured-data-valid',
+      status: !jsonLd.length ? 'not_applicable' : invalid.length ? 'fail' : 'pass',
+      message: !jsonLd.length
+        ? 'There is no structured data to validate.'
+        : invalid.length
+          ? invalid.length + ' structured data block' + (invalid.length === 1 ? '' : 's') + ' could not be read as typed JSON-LD.'
+          : 'Every structured data block parses as JSON and carries a type.',
+      evidenceIds: [validEvidence.id],
+    })
+
+    if (invalid.length) {
+      finding(context, {
+        category: 'ai',
+        severity: 'high',
+        title: 'Structured data block is not usable',
+        summary: invalid.length === 1
+          ? invalid[0].error ?? 'The block parses as JSON but carries no @type, so a machine reader cannot tell what it describes.'
+          : invalid.length + ' structured data blocks could not be read as typed JSON-LD — they do not parse as JSON or carry no @type.',
+        impact: 'Broken structured data is ignored by the systems it is meant to inform, and can make the page look less reliable than a page with none.',
+        recommendation: 'Fix the JSON-LD blocks so each one parses and declares an @type for what it describes.',
+        scope: 'page',
+        evidenceIds: [validEvidence.id],
+      })
+    }
+
+    const llmsEvidence = evidence(context, {
+      category: 'ai',
+      kind: 'http',
+      description: 'llms.txt response',
+      value: llms === null ? undefined : llms.status,
+      source: 'server-fetch',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'ai',
+      criterion: 'llms-txt-present',
+      status: llms === null ? 'unavailable' : llms.status === 200 && llms.bytes > 0 ? 'pass' : 'fail',
+      message: llms === null
+        ? 'llms.txt could not be fetched, so its presence is unknown.'
+        : llms.status === 200 && llms.bytes > 0
+          ? 'llms.txt is published at the site root.'
+          : llms.status === 200
+            ? 'llms.txt exists but is empty.'
+            : 'No llms.txt was found at the site root (HTTP ' + llms.status + ').',
+      evidenceIds: [llmsEvidence.id],
+    })
+
+    if (llms !== null && !(llms.status === 200 && llms.bytes > 0)) {
+      finding(context, {
+        category: 'ai',
+        severity: 'low',
+        title: 'No llms.txt for AI systems to read',
+        summary: llms.status === 200 ? 'llms.txt exists but is empty.' : 'The site publishes no llms.txt (HTTP ' + llms.status + ').',
+        impact: 'AI systems that look for a machine-readable summary of the site find nothing to start from.',
+        recommendation: 'Publish an llms.txt at the site root listing the site’s key pages with a short description of each.',
+        scope: 'site',
+        evidenceIds: [llmsEvidence.id],
+      })
+    }
+
+    check(context, {
+      category: 'ai',
+      criterion: 'llms-txt-content',
+      status: llms === null ? 'unavailable' : llms.status !== 200 || llms.bytes === 0 ? 'not_applicable' : llms.headings > 0 && llms.links > 0 ? 'pass' : 'fail',
+      message: llms === null
+        ? 'llms.txt could not be fetched, so its content is unknown.'
+        : llms.status !== 200 || llms.bytes === 0
+          ? 'There is no llms.txt content to assess.'
+          : llms.headings > 0 && llms.links > 0
+            ? 'llms.txt has ' + llms.headings + ' heading' + (llms.headings === 1 ? '' : 's') + ' and ' + llms.links + ' link' + (llms.links === 1 ? '' : 's') + '.'
+            : 'llms.txt has no clear structure: it needs headings that name sections and links to the pages behind them.',
+      evidenceIds: [llmsEvidence.id],
+    })
+
+    if (llms !== null && llms.status === 200 && llms.bytes > 0 && !(llms.headings > 0 && llms.links > 0)) {
+      finding(context, {
+        category: 'ai',
+        severity: 'low',
+        title: 'llms.txt has no usable structure',
+        summary: 'llms.txt exists but carries no headings and links a machine reader can follow.',
+        impact: 'A file with no structure gives AI systems no more guidance than the pages themselves.',
+        recommendation: 'Structure llms.txt with markdown headings for each section and a link to every page listed.',
+        scope: 'site',
+        evidenceIds: [llmsEvidence.id],
+      })
+    }
+
+    const blocked = robotsProfile?.status === 200
+      ? AI_CRAWLERS.filter(crawler => isCrawlerBlocked(crawler, robotsProfile.groups))
+      : []
+    const robotsEvidence = evidence(context, {
+      category: 'ai',
+      kind: 'http',
+      description: 'AI crawlers fully blocked by robots.txt',
+      value: blocked.length,
+      unit: 'crawlers',
+      source: 'server-fetch',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'ai',
+      criterion: 'robots-ai-crawlers',
+      status: robotsProfile === null ? 'unavailable' : blocked.length ? 'fail' : 'pass',
+      message: robotsProfile === null
+        ? 'robots.txt could not be fetched, so AI crawler access is unknown.'
+        : robotsProfile.status !== 200
+          ? 'No robots.txt was found (HTTP ' + robotsProfile.status + '), so AI crawlers are allowed by default.'
+          : blocked.length
+            ? 'robots.txt fully blocks ' + blocked.join(', ') + '.'
+            : 'No well-known AI crawler is fully blocked by robots.txt.',
+      evidenceIds: [robotsEvidence.id],
+    })
+
+    if (blocked.length) {
+      finding(context, {
+        category: 'ai',
+        severity: 'medium',
+        title: 'robots.txt blocks AI crawlers',
+        summary: 'robots.txt fully blocks ' + blocked.join(', ') + ' from the whole site.',
+        impact: 'Those AI systems cannot fetch the site at all, so the site cannot appear in their answers. Blocking may be deliberate — this is a statement of what is blocked, not a judgement that it is wrong.',
+        recommendation: 'If the block is intentional, leave it. If the site should be visible to AI systems, remove the Disallow: / rule for the blocked crawlers.',
+        scope: 'site',
+        evidenceIds: [robotsEvidence.id],
+      })
+    }
+
+    const sitemapDeclared = Boolean(search?.sitemapLinked) || Boolean(robotsProfile?.status === 200 && robotsProfile.sitemaps.length)
+    const sitemapEvidence = evidence(context, {
+      category: 'ai',
+      kind: 'http',
+      description: 'Sitemap declared in robots.txt or linked from the page',
+      value: sitemapDeclared,
+      source: 'server-fetch',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'ai',
+      criterion: 'sitemap-declared',
+      status: robotsProfile === null && !search?.sitemapLinked ? 'unavailable' : sitemapDeclared ? 'pass' : 'fail',
+      message: sitemapDeclared
+        ? 'A sitemap is declared, so crawlers — including AI crawlers — can discover the site’s pages.'
+        : robotsProfile === null && !search?.sitemapLinked
+          ? 'robots.txt could not be fetched and no sitemap link was found on the page, so sitemap discovery is unknown.'
+          : 'No sitemap is declared in robots.txt or linked from the page.',
+      evidenceIds: [sitemapEvidence.id],
+    })
+
+    if (!sitemapDeclared && !(robotsProfile === null && !search?.sitemapLinked)) {
+      finding(context, {
+        category: 'ai',
+        severity: 'low',
+        title: 'No sitemap declared for crawlers',
+        summary: 'Neither robots.txt nor the page declares a sitemap.',
+        impact: 'Crawlers must discover pages by following links, so new or deep pages may be missed.',
+        recommendation: 'Declare the sitemap in robots.txt and link it from the page.',
+        scope: 'site',
+        evidenceIds: [sitemapEvidence.id],
       })
     }
   }
