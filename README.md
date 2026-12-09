@@ -81,7 +81,7 @@ For normal development, prefer `npm run dev`.
 
 ### Environment variables
 
-The local demo needs no environment variables. The server functions need the Supabase variables below; copy `.env.example` and fill in placeholders — never commit real values.
+Demo mode needs no environment variables, but it is only a shell: `AuthBoundary` serves a hard-coded demo session (`demo-user` / `demo-tenant`) and no audit runs in it. For real local development, the server functions need the Supabase values below — run `npm run setup:local` to write them into `.env` from the running local Supabase stack (see [Local Supabase development](#local-supabase-development)); never commit real values.
 
 | Variable | Purpose |
 |---|---|
@@ -89,7 +89,7 @@ The local demo needs no environment variables. The server functions need the Sup
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key used for Auth API calls |
 | `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key). The functions send it as the PostgREST key; the anon key is rejected with `Invalid API key` |
 | `OTTIMO_AUDIT_WORKER_SECRET` | Shared secret between `audit-start` and `audit-site-background`. Audits return 503 `AUDIT_SERVICE_NOT_CONFIGURED` without it |
-| `OTTIMO_LOCAL_AUDIT` | Local-only. `true` runs the audit engine in-process instead of invoking the background worker. Set only by `scripts/dev-local.mjs`; never set in Netlify |
+| `OTTIMO_LOCAL_AUDIT` | Local-only. `true` makes the audit runner launch stock Playwright Chromium instead of the `@sparticuz/chromium` build — that is all it changes. The background worker still runs: `audit-start` always invokes `audit-site-background`, inside the local Functions server. Set on the Vite child by `scripts/dev-local.mjs` (Vite never runs audits); the switch that actually takes effect in the Functions process is `NETLIFY_DEV=true`, set by `dev-local.mjs` on the Functions child. Never set in Netlify |
 | `VITE_AUTH_LOGIN_URL` | Client-side, build-time. Where the app sends a user who needs to sign in. Defaults to `/signin` |
 | `VITE_AUTH_REQUIRED` | Client-side, build-time. Forces authentication outside production when `true`. Authentication is always required in production builds regardless |
 | `SITE_URL` | Build-time. Canonical site URL used when generating the public pages. Defaults to `https://ottimo-site.netlify.app` |
@@ -148,7 +148,7 @@ npm run lint
 - React + TypeScript + Vite, React Router for public/app routes
 - Lightweight CSS design system
 - Typed domain models in `src/types`
-- Replaceable audit boundary: `AuditProvider`; deterministic local `MockAuditProvider`
+- Replaceable audit boundary: `AuditProvider`; there is no local mock provider — local audits run through the same server path as production, with stock Playwright Chromium (see `OTTIMO_LOCAL_AUDIT` above)
 - Server-side authenticated tenant repository
 - Durable tenant state in Supabase (see below), not Netlify Blobs
 - Vitest + Testing Library; Playwright + axe-core
