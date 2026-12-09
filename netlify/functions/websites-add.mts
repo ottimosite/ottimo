@@ -37,19 +37,27 @@ export default async (request: Request) => {
     // hands-on work, not the website count). The cap lives in
     // FREE_TIER_LIMITS (audit-usage.ts) so M5 can raise it per plan.
     // Re-adding a URL the workspace already has returns the existing
-    // record (createWebsite dedupes by canonical URL) — a duplicate is
-    // not a new site, never counts against the cap and never hits the
-    // cap error. The message deliberately does not promise website
-    // removal — there is no way to remove a website yet (S6, still open).
+    // record — a duplicate is not a new site, never counts against the
+    // cap and never hits the cap error. The message deliberately does not
+    // promise website removal — there is no way to remove a website yet
+    // (S6, still open).
     const websites = await workspaceRepository.listWebsites(session.tenantId)
     const existing = websites.find(site => canonicaliseUrl(site.url) === canonicalUrl)
     if (!existing && websites.length >= MAX_WEBSITES_PER_WORKSPACE) {
       return json(429, { error: { code: 'WEBSITE_LIMIT_REACHED', message: websiteLimitMessage() } })
     }
 
-    // createWebsite dedupes by canonical URL, so adding a website that is
-    // already in the workspace returns the existing record.
-    const website = await workspaceRepository.createWebsite(session.tenantId, session.userId, name, canonicalUrl)
+    // The list lookup above already found the record when the URL is in
+    // the workspace, so return it directly. Calling createWebsite here
+    // would run a second, separate dedupe lookup for the same question,
+    // and the two can disagree — the M6 duplicate test caught exactly
+    // that (the list said "already here" while the dedupe lookup said
+    // "not found", and the function inserted a second record).
+    // createWebsite still dedupes by canonical URL for a genuinely new
+    // add, so a race between the list and the insert returns the
+    // existing record instead of duplicating.
+    const website = existing
+      ?? await workspaceRepository.createWebsite(session.tenantId, session.userId, name, canonicalUrl)
     return json(200, {
       website: {
         id: website.id,

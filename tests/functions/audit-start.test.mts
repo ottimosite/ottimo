@@ -148,7 +148,13 @@ function mockSupabase(dedupe: unknown[] = [], byId: unknown[] = [websiteRecord()
     if (url.includes('/rest/v1/websites') && method === 'GET' && url.includes('url=eq.')) {
       return new Response(JSON.stringify(dedupe), { status: 200 })
     }
-    if (url.includes('/rest/v1/websites') && method === 'GET' && url.includes('id=eq.')) {
+    // `&id=eq.` (not `id=eq.`): the workspace list query carries
+    // `workspace_id=eq.`, which contains `id=eq.` as a substring, so a
+    // bare `id=eq.` match hijacks the list and returns the by-id fixture
+    // instead of the list — that is what broke the bare-URL test (the
+    // handler "found" a website that was never listed and never created
+    // one). The by-id lookup is the only query with `&id=eq.`.
+    if (url.includes('/rest/v1/websites') && method === 'GET' && url.includes('&id=eq.')) {
       return new Response(JSON.stringify(byId), { status: 200 })
     }
     // The workspace website list (M6 site cap): the dedupe and by-id
