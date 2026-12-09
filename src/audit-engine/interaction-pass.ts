@@ -236,7 +236,7 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
   // back to links. Sort is stable, so DOM order survives within each
   // group.
   collected.sort((a, b) => Number(b.inView) - Number(a.inView) || Number(a.isLink ?? false) - Number(b.isLink ?? false))
-  return collected.slice(0, 32).map(({ kind, selector, label, isLink }) => ({ kind, selector, label, isLink }))
+  return collected.slice(0, 32).map(({ kind, selector, label, isLink, fingerprint }) => ({ kind, selector, label, isLink, fingerprint }))
 }
 
 /**
