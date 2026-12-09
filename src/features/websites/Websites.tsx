@@ -16,6 +16,11 @@ export function Websites() {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [renamingId, setRenamingId] = useState('')
+  const [renameName, setRenameName] = useState('')
+  const [confirmingId, setConfirmingId] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [busyId, setBusyId] = useState('')
 
   // Websites live in the workspace on the server. The previous version kept
   // them in browser localStorage only, so an added website never reached
@@ -66,6 +71,70 @@ export function Websites() {
     }
   }
 
+  const startRename = (site: Website) => {
+    setRenamingId(site.id)
+    setRenameName(site.name)
+    setConfirmingId('')
+    setActionError('')
+  }
+
+  const saveRename = async (site: Website) => {
+    const next = renameName.trim()
+    if (!next) {
+      setActionError('Give the website a name.')
+      return
+    }
+    if (next === site.name) {
+      setRenamingId('')
+      return
+    }
+    if (e2eMode) {
+      const updated = sites.map(item => item.id === site.id ? { ...item, name: next } : item)
+      setSites(updated)
+      localRepository.saveWebsites(updated)
+      setRenamingId('')
+      return
+    }
+    setBusyId(site.id)
+    setActionError('')
+    try {
+      const { website } = await new ServerAuditProvider().renameWebsite(site.id, next)
+      setSites(current => current.map(item => item.id === website.id ? website : item))
+      setRenamingId('')
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The website could not be renamed.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  // Removing a website keeps its audits: they live in the tenant's audit
+  // envelope with their own URL, so they stay listed and readable in the
+  // Audits list (shown under their URL) and any share links keep working.
+  // The confirm step exists because removal cannot be undone — with the
+  // free tier allowing one site, a mistyped URL is the reason this exists,
+  // and an accidental tap must not strand the user without a website.
+  const confirmRemove = async (site: Website) => {
+    if (e2eMode) {
+      const next = sites.filter(item => item.id !== site.id)
+      setSites(next)
+      localRepository.saveWebsites(next)
+      setConfirmingId('')
+      return
+    }
+    setBusyId(site.id)
+    setActionError('')
+    try {
+      await new ServerAuditProvider().deleteWebsite(site.id)
+      setSites(current => current.filter(item => item.id !== site.id))
+      setConfirmingId('')
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The website could not be removed.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   const auditedIds = new Set(audits.map(audit => audit.websiteId))
 
   return <div className="stack">
@@ -81,12 +150,35 @@ export function Websites() {
     </div>
     <Card>
       <div className="section-head"><h2>All websites</h2><span className="muted">Your workspace</span></div>
+      {actionError && <p className="error" role="alert">{actionError}</p>}
       {loading
         ? <p className="muted">Loading websites…</p>
         : loadError
           ? <p className="error" role="alert">{loadError}</p>
           : <div className="table-wrap"><table><thead><tr><th>Name</th><th>URL</th><th>Last audit</th><th /></tr></thead><tbody>
-            {sites.map(s => <tr key={s.id}><td><strong>{s.name}</strong></td><td>{s.url}</td><td>{auditedIds.has(s.id) ? 'Available' : 'Not audited'}</td><td><Link to={`/app/audits/new?website=${encodeURIComponent(s.id)}`}>Audit →</Link></td></tr>)}
+            {sites.map(s => <tr key={s.id}>
+              <td>{renamingId === s.id
+                ? <input value={renameName} onChange={e => setRenameName(e.target.value)} aria-label={`New name for ${s.name}`} />
+                : <strong>{s.name}</strong>}</td>
+              <td>{s.url}</td>
+              <td>{auditedIds.has(s.id) ? 'Available' : 'Not audited'}</td>
+              <td>{renamingId === s.id
+                ? <span>
+                    <Button variant="primary" disabled={busyId === s.id} onClick={() => saveRename(s)}>{busyId === s.id ? 'Saving…' : 'Save'}</Button>{' '}
+                    <Button variant="ghost" onClick={() => setRenamingId('')}>Cancel</Button>
+                  </span>
+                : confirmingId === s.id
+                  ? <span>
+                      <span className="muted">Remove {s.name}? Its audits will be kept.</span>{' '}
+                      <Button variant="secondary" disabled={busyId === s.id} onClick={() => confirmRemove(s)}>{busyId === s.id ? 'Removing…' : 'Remove website'}</Button>{' '}
+                      <Button variant="ghost" onClick={() => setConfirmingId('')}>Cancel</Button>
+                    </span>
+                  : <span>
+                      <Link to={`/app/audits/new?website=${encodeURIComponent(s.id)}`}>Audit →</Link>{' '}
+                      <Button variant="ghost" onClick={() => startRename(s)}>Rename</Button>{' '}
+                      <Button variant="ghost" onClick={() => { setConfirmingId(s.id); setRenamingId(''); setActionError('') }}>Remove</Button>
+                    </span>}</td>
+            </tr>)}
           </tbody></table></div>}
     </Card>
   </div>

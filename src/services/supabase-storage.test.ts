@@ -150,6 +150,8 @@ describe('verified lifecycle through the Supabase-backed adapter', () => {
       findWebsite: vi.fn(),
       listWebsites: vi.fn(),
       createWebsite: vi.fn(),
+      deleteWebsite: vi.fn(),
+      renameWebsite: vi.fn(),
     }
 
     const principal = await completeVerifiedLifecycle('user-1', workspaceRepository, adapter)

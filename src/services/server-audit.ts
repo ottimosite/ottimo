@@ -320,6 +320,29 @@ export class ServerAuditProvider {
     })
   }
 
+  /**
+   * Remove a website from the workspace (S6). The server deletes only the
+   * website record: the website's audits are kept and stay listed and
+   * readable in the Audits list under their own URL.
+   */
+  async deleteWebsite(websiteId: string): Promise<{ deleted: boolean; websiteId: string }> {
+    return this.request('/.netlify/functions/websites-delete', {
+      method: 'POST',
+      body: JSON.stringify({ websiteId }),
+    })
+  }
+
+  /**
+   * Rename a website (S6). Name-only: the URL is the canonical dedupe key,
+   * so a URL change goes through remove + re-add.
+   */
+  async renameWebsite(websiteId: string, name: string): Promise<{ website: import('../types/domain').Website }> {
+    return this.request('/.netlify/functions/websites-rename', {
+      method: 'POST',
+      body: JSON.stringify({ websiteId, name }),
+    })
+  }
+
   async getAuditStatus(jobId: string): Promise<AuditJobResponse> {
     return this.request('/.netlify/functions/audit-status?jobId=' + encodeURIComponent(jobId))
   }
