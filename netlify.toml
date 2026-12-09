@@ -39,6 +39,18 @@
   to = "/index.html"
   status = 200
 
+# Last-resort fallback for every other path: serve the app shell so the React
+# Router catch-all renders the custom 404 page (src/pages/NotFoundPage.tsx)
+# instead of Netlify's default "Page not found" page. This rule is last, so
+# the scoped rewrites above still win for their paths. It is non-forced, so
+# existing static files (generated public HTML) are still served directly
+# and function paths are unaffected — only paths with no file and no earlier
+# match fall through to the shell.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
