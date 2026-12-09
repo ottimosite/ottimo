@@ -118,11 +118,29 @@ export async function discoverRobots(baseUrl: string): Promise<RobotsPolicy> {
   return { found: true, sitemaps: [...sitemaps], disallow, allow }
 }
 
+/**
+ * Compile a robots.txt path rule (RFC 9309 section 2.3) into a matcher
+ * for a URL path (pathname + query). `*` matches any sequence of
+ * characters and a trailing `$` anchors the match at the end of the
+ * path; everything else is literal. Without `$` the rule is a prefix
+ * match, so a plain rule like `/private` keeps its old behaviour while
+ * `/private/*.pdf` now matches `/private/report.pdf` and `/*.pdf$` only
+ * matches paths that end in `.pdf`.
+ */
+const robotsRulePattern = (rule: string): RegExp => {
+  const endAnchored = rule.endsWith('$')
+  const body = endAnchored ? rule.slice(0, -1) : rule
+  const pattern = body
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+  return new RegExp(`^${pattern}${endAnchored ? '$' : ''}`)
+}
+
 export function isAllowedByRobots(url: string, policy: RobotsPolicy) {
   if (!policy.found) return true
   const target = new URL(url)
   const path = target.pathname + (target.search || '')
-  const matches = (rule: string) => rule === '/' || path.startsWith(rule)
+  const matches = (rule: string) => robotsRulePattern(rule).test(path)
   const denied = policy.disallow.filter(matches).sort((a, b) => b.length - a.length)[0]
   const permitted = policy.allow.filter(matches).sort((a, b) => b.length - a.length)[0]
   if (!denied) return true
