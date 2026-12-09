@@ -220,6 +220,7 @@ Production authentication is provider-managed through Supabase Auth:
 - `/.netlify/functions/auth-callback`: accepts a provider session from the implicit-flow hash callback (`#access_token=…`) and establishes the `ottimo_auth` HttpOnly session cookie. Fallback only, for links that still carry a URL fragment.
 - `/.netlify/functions/auth-session`: verifies the provider session and requires a confirmed email plus an Ottimo workspace.
 - `/.netlify/functions/auth-signout`: revokes the provider session and clears the local HttpOnly cookie.
+- `/.netlify/functions/contact-message`: accepts the public /contact form (JSON from the React form, url-encoded from the prerendered shell), rate-limits it, and stores the message in `public.contact_messages`. No email is sent; see `supabase/migrations/20261208235000_contact_messages.sql`.
 - `/.netlify/functions/audit-start`: requires a verified session and an owned website, then queues a durable audit job. Returns 503 `AUDIT_SERVICE_NOT_CONFIGURED` when the worker secret is not set.
 - `/.netlify/functions/audit-status?jobId=...`: returns tenant-scoped queued/running/ready/failed job state.
 - `/.netlify/functions/audits-list` and `/.netlify/functions/audit-get?id=...`: expose only released tenant-owned audit data.

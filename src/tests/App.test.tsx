@@ -35,7 +35,7 @@ describe('app', () => {
     ['/pricing', /start with evidence\. scale when the work demands it/i, /explore/i],
     ['/terms', /the terms for using ottimo/i, /an audit is a measurement, not a guarantee/i],
     ['/privacy', /what we collect, and why/i, /no analytics, no tracking cookies/i],
-    ['/contact', /talk to a person/i, /email support/i],
+    ['/contact', /get help/i, /send us a message/i],
   ])('gives %s distinct, useful public content', (path, heading, content) => {
     render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()

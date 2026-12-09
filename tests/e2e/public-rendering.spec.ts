@@ -7,6 +7,7 @@ const routes = [
   { path: '/example-audit/', title: 'Sample audit — Ottimo', heading: 'See the evidence before you analyse your own website.' },
   { path: '/methodology/', title: 'Methodology — Ottimo', heading: 'Measure first. Explain clearly. Improve progressively.' },
   { path: '/pricing/', title: 'Plans — Ottimo', heading: 'Start with evidence. Scale when the work demands it.' },
+  { path: '/contact/', title: 'Contact — Ottimo', heading: 'Get help.' },
 ]
 
 test.describe('generated public rendering', () => {
@@ -55,6 +56,17 @@ test.describe('generated public rendering', () => {
       await expect(primaryNav.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/pricing')
     }
     await context.close()
+  })
+
+  test('generated contact page carries the form and no email address', async ({ request }) => {
+    const response = await request.get('/contact/')
+    expect(response.ok()).toBeTruthy()
+    const html = await response.text()
+    expect(html).toContain('<form action="/.netlify/functions/contact-message" method="post">')
+    expect(html).toContain('name="email"')
+    expect(html).toContain('name="message"')
+    expect(html).not.toContain('mailto:')
+    expect(html).not.toContain('badzerr')
   })
 
   test('generated files exist in the production build', async () => {

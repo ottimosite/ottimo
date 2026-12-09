@@ -81,18 +81,18 @@ describe('AuthErrorPage', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ accepted: true }), { status: 202 }))
     renderErrorPage('expired')
 
-    fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: 'Adrian.Badiu@mail.com' } })
+    fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: 'user@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: /Send a new sign-in link/i }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/.netlify/functions/auth-resend',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ email: 'adrian.badiu@mail.com' }),
+        body: JSON.stringify({ email: 'user@example.com' }),
       }),
     ))
     await waitFor(() => expect(screen.getByText(/We sent a new sign-in link to/i)).toBeInTheDocument())
-    expect(screen.getByText(/adrian.badiu@mail.com/i)).toBeInTheDocument()
+    expect(screen.getByText(/user@example.com/i)).toBeInTheDocument()
   })
 
   it('refuses an invalid address without contacting the server', async () => {
