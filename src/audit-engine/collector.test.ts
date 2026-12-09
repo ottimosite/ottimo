@@ -376,9 +376,14 @@ describe('PlaywrightPageCollector subresource validation', () => {
     mockedDiscoverAiReadiness.mockClear()
     const page = fakePage()
     // Two collects queue two full evaluate chains on the same mock.
-    page.evaluate = vi.fn()
+    // A fresh mock (not page.evaluate's typed stub, whose resolved
+    // type is {}) so the axe evaluate can resolve to null — the
+    // "axe not present" case — exactly like the other tests here,
+    // which chain off a fresh vi.fn() expression.
+    const evaluate = vi.fn()
+    page.evaluate = evaluate
     for (let i = 0; i < 2; i += 1) {
-      page.evaluate
+      evaluate
         .mockResolvedValueOnce({ timing: { ttfbMs: 100 }, title: 'Test', language: 'en', secureContext: true })
         .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
         .mockResolvedValueOnce([])
