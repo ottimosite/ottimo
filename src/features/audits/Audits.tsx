@@ -218,7 +218,7 @@ export function NewAudit() {
           await wait(2000)
           if (Date.now() - pollStartedAt > AUDIT_POLL_TIMEOUT_MS) {
             pollTimedOut = true
-            throw new Error('The audit is taking longer than expected. It may still be running — check Audits later; your website is already saved.')
+            throw new Error('Your website is already saved — check Audits later to see whether it finished.')
           }
           current = await provider.getAuditStatus(job.jobId)
           if (!cancelled) setProgress(current.progress)
