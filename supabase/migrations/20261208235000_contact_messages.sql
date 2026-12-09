@@ -9,12 +9,22 @@
 -- authenticated access; the browser never reads this table directly. Adrian
 -- reads new messages in the Supabase table editor.
 --
--- APPLYING THIS MIGRATION: run this file in the Supabase dashboard SQL
--- editor for the ottimo project. Until it is applied, the contact-message
--- function returns 503 "The contact form is not set up yet." and no
--- message is accepted — it never pretends a message was saved.
+-- APPLYING THIS MIGRATION: do NOT run this file by hand in the Supabase
+-- dashboard SQL editor. Migrations reach production only through the
+-- tracked route: the Supabase GitHub integration applies pending
+-- migrations when a PR merges to master (or `supabase db push` by hand).
+-- Running it in the SQL editor creates the table without recording the
+-- migration, so the integration re-tries it on every merge and fails.
+-- Until it is applied, the contact-message function returns 503 "The
+-- contact form is not set up yet." and no message is accepted — it never
+-- pretends a message was saved.
+--
+-- NOTE: this file was edited after its first manual application
+-- (2026-12-09) to make every statement idempotent, so the integration can
+-- run it against production and record it. The resulting schema is
+-- unchanged.
 
-create table public.contact_messages (
+create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
   name text,
   email text not null,
@@ -22,7 +32,7 @@ create table public.contact_messages (
   created_at timestamptz not null default now()
 );
 
-create index contact_messages_created_at_idx on public.contact_messages (created_at desc);
+create index if not exists contact_messages_created_at_idx on public.contact_messages (created_at desc);
 
 alter table public.contact_messages enable row level security;
 
