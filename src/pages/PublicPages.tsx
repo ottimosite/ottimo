@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, Card } from '../components/ui'
 import { categoryLabels } from '../data/mock'
 import { wikipediaAudit } from '../data/fixtures/wikipedia'
+import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
+import { PLANS, type PlanId } from '../services/billing-plans'
 
 const coverage = [
   { title: 'Performance', body: 'Find the weight, rendering work and delay that keep people from the useful part of the page.', status: 'Live audit' },
@@ -440,6 +442,59 @@ function MethodologyPage() {
 
 function PlansPage() {
   usePublicMetadata(pageContent['/pricing'].title, pageContent['/pricing'].intro)
+  const [searchParams] = useSearchParams()
+  const [currentPlan, setCurrentPlan] = useState<PlanId | null>(null)
+  const [billingConfigured, setBillingConfigured] = useState(true)
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanId | null>(null)
+  const [checkoutError, setCheckoutError] = useState('')
+
+  useEffect(() => {
+    // Only a workspace with a known session can have a plan: a visitor
+    // with no cached session sees the visitor view without a wasted
+    // request (and without a 401 on every pricing load).
+    let knownSession = false
+    try { knownSession = localStorage.getItem(SESSION_CACHE_KEY) !== null } catch { knownSession = false }
+    if (!knownSession) return
+    let cancelled = false
+    void fetch('/.netlify/functions/billing-status', { credentials: 'include', headers: { accept: 'application/json' } })
+      .then(async response => {
+        if (!response.ok) return
+        const result = await response.json() as { plan: PlanId; configured: boolean }
+        if (cancelled) return
+        setCurrentPlan(result.plan)
+        setBillingConfigured(result.configured)
+      })
+      .catch(() => { /* Signed out or unreachable: stay on the visitor view. */ })
+    return () => { cancelled = true }
+  }, [])
+
+  const startCheckout = async (plan: 'improve' | 'partner') => {
+    setCheckoutError('')
+    setCheckoutPlan(plan)
+    try {
+      const response = await fetch('/.netlify/functions/billing-checkout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ plan }),
+      })
+      const body = await response.json().catch(() => ({})) as { url?: string; error?: { code?: string; message?: string } }
+      if (!response.ok) {
+        if (response.status === 401) throw new Error('Your session expired — sign in and try again.')
+        if (response.status === 409) throw new Error(body.error?.message ?? 'This workspace already has a subscription.')
+        if (response.status === 503) throw new Error('Billing is not set up yet. Please try again later.')
+        throw new Error(body.error?.message ?? 'Checkout could not be started.')
+      }
+      if (!body.url) throw new Error('Checkout could not be started.')
+      window.location.href = body.url
+    } catch (cause) {
+      setCheckoutError(cause instanceof Error ? cause.message : 'Checkout could not be started.')
+    } finally {
+      setCheckoutPlan(null)
+    }
+  }
+
+  const checkoutCancelled = searchParams.get('billing') === 'cancelled'
 
   return <div className="public-focused-page plans-page">
     <PublicPageHero eyebrow="Plans" title={pageContent['/pricing'].title} intro={pageContent['/pricing'].intro}>
@@ -449,16 +504,33 @@ function PlansPage() {
       </div>
     </PublicPageHero>
 
+    {checkoutCancelled && <p className="muted" role="status">Checkout was cancelled — nothing was charged.</p>}
+
     <section className="focused-section">
       <div className="focused-section-heading">
         <span className="eyebrow">Progressive adoption</span>
         <h2>Start with understanding. Add workflow when you need it.</h2>
-        <p>Ottimo's product model is deliberately progressive. The stages below describe how capability expands; they are not final commercial prices or promises of features that are not yet released.</p>
+        <p>Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds. Improve and Partner include hands-on expert work — diagnosis, testing and a prioritised action plan — not just the audit.</p>
       </div>
+      {checkoutError && <p className="error" role="alert">{checkoutError}</p>}
       <div className="plan-grid">
-        <article><span>01 · Explore</span><h3>Understand the current state.</h3><p>Use the audit experience to see what Ottimo can observe, what remains unavailable and which findings deserve attention.</p><strong>For discovery and evaluation.</strong></article>
-        <article><span>02 · Improve</span><h3>Turn findings into repeatable work.</h3><p>Build a workflow around recommendations, actions, re-audits, verification and the history of what changed.</p><strong>For teams actively improving a website.</strong></article>
-        <article><span>03 · Partner</span><h3>Make optimisation an operating rhythm.</h3><p>Add integrations, scheduled audits, reporting and ongoing intelligence as the website and team demand them.</p><strong>For sustained optimisation programmes.</strong></article>
+        {PLANS.map((plan, index) => <article key={plan.id}>
+          <span>{`0${index + 1} · ${plan.name}`}</span>
+          <h3>{plan.tagline}</h3>
+          <p>{plan.priceUsdMonthly === 0 ? 'Free' : `$${plan.priceUsdMonthly} per month`}</p>
+          <ul>{plan.inclusions.map(inclusion => <li key={inclusion}>{inclusion}</li>)}</ul>
+          {plan.id === 'free'
+            ? currentPlan === 'free'
+              ? <strong>Current plan</strong>
+              : <Link className="btn btn-secondary" to="/#start">Start free</Link>
+            : currentPlan === plan.id
+              ? <strong>Current plan</strong>
+              : currentPlan !== null && !billingConfigured
+                ? <p className="muted">Billing is being set up — check back soon.</p>
+                : currentPlan !== null
+                  ? <button className="btn btn-primary" type="button" disabled={checkoutPlan !== null} onClick={() => void startCheckout(plan.id)}>Choose {plan.name}</button>
+                  : <Link className="btn btn-primary" to="/#start">Choose {plan.name}</Link>}
+        </article>)}
       </div>
     </section>
 
@@ -478,7 +550,7 @@ function PlansPage() {
     <section className="plans-status">
       <span className="eyebrow">Current product status</span>
       <h2>The audit experience comes first.</h2>
-      <p>Ottimo is currently focused on making the public audit experience and evidence model useful before introducing a full commercial lifecycle. This page intentionally does not invent prices, entitlements or availability that have not been finalised.</p>
+      <p>Ottimo is currently focused on making the public audit experience and evidence model useful. Monitoring on Partner is hands-on for now — regular re-audits and checks by a person, not a scheduler — because scheduled audits are not built yet.</p>
       <Link className="text-link" to="/example-audit">See the working audit example →</Link>
     </section>
 

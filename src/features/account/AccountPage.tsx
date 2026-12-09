@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, PageHeading } from '../../components/ui'
 import { SESSION_CACHE_KEY } from '../auth/AuthBoundary'
+import { planDetailsFor, type PlanId } from '../../services/billing-plans'
 
 interface AccountDetails {
   userId: string
@@ -20,6 +21,20 @@ async function readError(response: Response, fallback: string): Promise<string> 
   return body.error ?? fallback
 }
 
+interface BillingStatus {
+  plan: PlanId
+  configured: boolean
+  limits: { auditsPerMonth: number; maxWebsitesPerWorkspace: number; maxPagesPerAudit: number }
+  subscription: { status: string; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean } | null
+  auditsUsedThisMonth: number
+}
+
+async function readBillingError(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => ({})) as { error?: string | { message?: string } }
+  if (typeof body.error === 'string') return body.error
+  return body.error?.message ?? fallback
+}
+
 export function AccountPage() {
   const e2eMode = import.meta.env.MODE === 'e2e'
   const [account, setAccount] = useState<AccountDetails | null>(null)
@@ -36,6 +51,17 @@ export function AccountPage() {
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [billing, setBilling] = useState<BillingStatus | null>(null)
+  const [billingError, setBillingError] = useState('')
+  const [portalError, setPortalError] = useState('')
+  const [portalBusy, setPortalBusy] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [cancelDone, setCancelDone] = useState('')
+  const [billingSuccess] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('billing') === 'success' } catch { return false }
+  })
 
   useEffect(() => {
     if (e2eMode) return
@@ -54,6 +80,19 @@ export function AccountPage() {
         if (cancelled) return
         setLoadError(cause instanceof Error ? cause.message : 'Your account could not be loaded.')
         setLoading(false)
+      })
+    void fetch('/.netlify/functions/billing-status', { credentials: 'include', headers: { accept: 'application/json' } })
+      .then(async response => {
+        if (!response.ok) throw new Error(await readBillingError(response, 'Your plan could not be loaded.'))
+        return response.json() as Promise<BillingStatus>
+      })
+      .then(result => {
+        if (cancelled) return
+        setBilling(result)
+      })
+      .catch(cause => {
+        if (cancelled) return
+        setBillingError(cause instanceof Error ? cause.message : 'Your plan could not be loaded.')
       })
     return () => { cancelled = true }
   }, [e2eMode])
@@ -76,6 +115,51 @@ export function AccountPage() {
       setEmailError(cause instanceof Error ? cause.message : 'The email change could not be started.')
     } finally {
       setEmailSaving(false)
+    }
+  }
+
+  const openBillingPortal = async () => {
+    setPortalError('')
+    setPortalBusy(true)
+    try {
+      const response = await fetch('/.netlify/functions/billing-portal', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { accept: 'application/json' },
+      })
+      const body = await response.json().catch(() => ({})) as { url?: string; error?: { message?: string } }
+      if (!response.ok) throw new Error(body.error?.message ?? 'Billing could not be opened.')
+      if (!body.url) throw new Error('Billing could not be opened.')
+      window.location.href = body.url
+    } catch (cause) {
+      setPortalError(cause instanceof Error ? cause.message : 'Billing could not be opened.')
+    } finally {
+      setPortalBusy(false)
+    }
+  }
+
+  const cancelSubscription = async () => {
+    setCancelError('')
+    setCancelBusy(true)
+    try {
+      const response = await fetch('/.netlify/functions/billing-cancel', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const body = await response.json().catch(() => ({})) as { cancelAtPeriodEnd?: boolean; currentPeriodEnd?: string | null; error?: { message?: string } }
+      if (!response.ok) throw new Error(body.error?.message ?? 'The subscription could not be cancelled.')
+      setCancelDone(body.currentPeriodEnd
+        ? `Your subscription ends on ${new Date(body.currentPeriodEnd).toLocaleDateString('en-GB')}. Your plan stays active until then.`
+        : 'Your subscription will end at the end of the current billing period.')
+      setCancelOpen(false)
+      const status = await fetch('/.netlify/functions/billing-status', { credentials: 'include', headers: { accept: 'application/json' } })
+      if (status.ok) setBilling(await status.json() as BillingStatus)
+    } catch (cause) {
+      setCancelError(cause instanceof Error ? cause.message : 'The subscription could not be cancelled.')
+    } finally {
+      setCancelBusy(false)
     }
   }
 
@@ -173,6 +257,43 @@ export function AccountPage() {
         <div><dt>Audits</dt><dd>{account.auditCount}</dd></div>
         <div><dt>Member since</dt><dd>{account.createdAt ? new Date(account.createdAt).toLocaleDateString('en-GB') : '—'}</dd></div>
       </dl>
+    </Card>
+
+    <Card>
+      <h2>Plan and billing</h2>
+      {billingSuccess && <p role="status">Thanks — your subscription is being set up. It can take a moment for the plan to show here; refresh the page if it still shows the free plan.</p>}
+      {billingError ? <p role="alert">{billingError}</p> : !billing ? <p className="muted">Loading your plan…</p> : <>
+        <dl>
+          <div><dt>Plan</dt><dd>{planDetailsFor(billing.plan).name}{billing.plan === 'free' ? ' (free)' : ` — $${planDetailsFor(billing.plan).priceUsdMonthly} per month`}</dd></div>
+          <div><dt>Websites</dt><dd>Up to {billing.limits.maxWebsitesPerWorkspace} {billing.limits.maxWebsitesPerWorkspace === 1 ? 'website' : 'websites'}</dd></div>
+          <div><dt>Audits this month</dt><dd>{billing.auditsUsedThisMonth} of {billing.limits.auditsPerMonth} used</dd></div>
+          {billing.subscription && <div><dt>Subscription</dt><dd>{billing.subscription.status === 'past_due'
+            ? 'Payment failed — update your payment method in Manage billing.'
+            : billing.subscription.cancelAtPeriodEnd
+              ? `Cancels on ${billing.subscription.currentPeriodEnd ? new Date(billing.subscription.currentPeriodEnd).toLocaleDateString('en-GB') : 'the end of the current period'}`
+              : billing.subscription.currentPeriodEnd
+                ? `Renews on ${new Date(billing.subscription.currentPeriodEnd).toLocaleDateString('en-GB')}`
+                : billing.subscription.status}</dd></div>}
+        </dl>
+        {billing.plan === 'free'
+          ? <p><Link className="btn btn-primary" to="/pricing">See plans</Link></p>
+          : <>
+            {portalError && <p className="error" role="alert">{portalError}</p>}
+            <div className="hero-actions">
+              <Button variant="secondary" onClick={() => void openBillingPortal()} disabled={portalBusy}>{portalBusy ? 'Opening…' : 'Manage billing'}</Button>
+              {!cancelDone && !billing.subscription?.cancelAtPeriodEnd && <Button variant="secondary" onClick={() => setCancelOpen(true)}>Cancel subscription</Button>}
+            </div>
+            {cancelDone && <p role="status">{cancelDone}</p>}
+            {cancelOpen && <div>
+              <p><strong>Cancel your subscription?</strong> Your plan stays active until the end of the current billing period, then returns to the free plan.</p>
+              {cancelError && <p className="error" role="alert">{cancelError}</p>}
+              <div className="hero-actions">
+                <Button variant="secondary" onClick={() => void cancelSubscription()} disabled={cancelBusy}>{cancelBusy ? 'Cancelling…' : 'Cancel at the end of the period'}</Button>
+                <Button variant="ghost" onClick={() => { setCancelOpen(false); setCancelError('') }}>Keep my subscription</Button>
+              </div>
+            </div>}
+          </>}
+      </>}
     </Card>
 
     <Card>
