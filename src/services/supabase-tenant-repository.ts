@@ -94,6 +94,8 @@ export interface WorkspaceRepository {
   listWebsites(workspaceId: string): Promise<WebsiteRecord[]>
   createWorkspace(userId: string, name: string): Promise<WorkspaceRecord>
   createWebsite(workspaceId: string, userId: string, name: string, url: string): Promise<WebsiteRecord>
+  deleteWebsite(workspaceId: string, websiteId: string): Promise<void>
+  renameWebsite(workspaceId: string, websiteId: string, name: string): Promise<WebsiteRecord>
 }
 
 export class SupabaseWorkspaceRepository implements WorkspaceRepository {
@@ -242,6 +244,64 @@ export class SupabaseWorkspaceRepository implements WorkspaceRepository {
     })
     const website = created[0]
     if (!website) throw new Error('WEBSITE_CREATE_FAILED')
+    return toWebsiteRecord(website)
+  }
+
+  /**
+   * Removes a website record from the workspace. Ownership is enforced by
+   * the lookup: a website outside this workspace is not found, so it can
+   * never be deleted. The delete is scoped to both the website id and the
+   * workspace id, so a concurrent delete in another workspace cannot remove
+   * this row.
+   *
+   * Audits are deliberately NOT deleted here: they live in the tenant's
+   * audit envelope with their own URL and stay listed and readable after
+   * the website is gone.
+   */
+  async deleteWebsite(workspaceId: string, websiteId: string): Promise<void> {
+    const existing = await this.findWebsite(workspaceId, websiteId)
+    if (!existing) throw new Error('WEBSITE_NOT_FOUND')
+
+    // Raw fetch, not this.request: PostgREST answers a minimal delete with
+    // 204 and no body, which response.json() would reject.
+    const response = await fetch(
+      this.config.url.replace(/\/+$/, '') + '/rest/v1/websites?id=eq.' + encodeURIComponent(websiteId) +
+      '&workspace_id=eq.' + encodeURIComponent(workspaceId),
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: this.config.secretKey,
+          authorization: 'Bearer ' + this.config.secretKey,
+          accept: 'application/json',
+          Prefer: 'return=minimal',
+        },
+      },
+    )
+    if (!response.ok) throw new Error('WEBSITE_DELETE_FAILED')
+  }
+
+  /**
+   * Renames a website. Name-only by design: the URL is the canonical
+   * dedupe key, so a URL change goes through remove + re-add instead of
+   * silently merging two records for the same site.
+   */
+  async renameWebsite(workspaceId: string, websiteId: string, name: string): Promise<WebsiteRecord> {
+    const trimmed = name.trim()
+    if (!trimmed || trimmed.length > 160) throw new Error('WEBSITE_NAME_INVALID')
+
+    const existing = await this.findWebsite(workspaceId, websiteId)
+    if (!existing) throw new Error('WEBSITE_NOT_FOUND')
+
+    const updated = await this.request<WebsiteRow[]>(
+      '/rest/v1/websites?id=eq.' + encodeURIComponent(websiteId) + '&workspace_id=eq.' + encodeURIComponent(workspaceId),
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ name: trimmed }),
+      },
+    )
+    const website = updated[0]
+    if (!website) throw new Error('WEBSITE_RENAME_FAILED')
     return toWebsiteRecord(website)
   }
 
