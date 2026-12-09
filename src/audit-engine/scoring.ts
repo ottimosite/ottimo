@@ -1,6 +1,6 @@
 import type { AuditCategory, AuditCategoryScore, AuditFinding, AuditHealth, AuditReport } from './types'
 
-const weights: Record<AuditCategory, number> = { performance: 1.2, accessibility: 1, seo: 0.9, technical: 0.9 }
+const weights: Record<AuditCategory, number> = { performance: 1.2, accessibility: 1, seo: 0.9, technical: 0.9, ai: 0.9 }
 const findingPenalty = (finding: AuditFinding) => ({ critical: 100, high: 75, medium: 50, low: 25 })[finding.severity]
 
 export function calculateHealth(reports: AuditReport[]): AuditHealth {
@@ -29,7 +29,7 @@ export function calculateHealth(reports: AuditReport[]): AuditHealth {
   const passed = categoryScores.reduce((sum, item) => sum + item.passed, 0)
   const failed = categoryScores.reduce((sum, item) => sum + item.failed, 0)
   const unavailable = categoryScores.reduce((sum, item) => sum + item.unavailable, 0)
-  const methodology = 'Scores use measured pass/fail checks only. Unavailable checks are excluded; failed checks are penalised according to linked finding severity. Category weights are performance 1.2, accessibility 1.0, SEO 0.9 and technical 0.9.'
+  const methodology = 'Scores use measured pass/fail checks only. Unavailable checks are excluded; failed checks are penalised according to linked finding severity. Category weights are performance 1.2, accessibility 1.0, SEO 0.9, technical 0.9 and AI readiness 0.9.'
   if (!measured.length || totalChecks < 2) return { status: 'not-measured', measuredCategories: [], excludedCategories: categoryScores.map(item => item.category), checks: totalChecks, passed, failed, unavailable, categoryScores, methodology }
   const weighted = measured.reduce((sum, item) => sum + (item.score as number) * item.weight, 0) / measured.reduce((sum, item) => sum + item.weight, 0)
   const score = Math.round(weighted)

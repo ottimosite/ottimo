@@ -2,8 +2,9 @@ import { chromium, type Browser } from 'playwright'
 import axe from 'axe-core'
 import { assertPublicTarget, assertRedirectTarget } from './security'
 import { computeCls, computeInp } from './web-vitals'
+import { discoverAiReadiness } from './discovery'
 import { runInteractionPass } from './interaction-pass'
-import type { AuditRequest, PageSnapshot, ResourceSnapshot } from './types'
+import type { AiReadinessProfile, AuditRequest, PageSnapshot, ResourceSnapshot } from './types'
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024
 const MAX_RESOURCES = 500
@@ -147,6 +148,22 @@ export const readLoadPhaseMetrics = () => {
 
 export class PlaywrightPageCollector implements PageCollector {
   constructor(private readonly browserFactory: BrowserFactory = () => chromium.launch({ headless: true })) {}
+
+  // One site audit reuses one collector instance, so the site-level
+  // llms.txt/robots.txt fetch happens once per origin per audit, not
+  // once per page. The cache is keyed by origin: a collector reused
+  // for a different origin fetches that origin's files instead.
+  private aiReadinessCache: { origin: string; promise: Promise<AiReadinessProfile> } | null = null
+
+  private getAiReadiness(origin: string): Promise<AiReadinessProfile> {
+    if (this.aiReadinessCache?.origin !== origin) {
+      this.aiReadinessCache = {
+        origin,
+        promise: discoverAiReadiness(origin).catch(() => ({ llmsTxt: null, robots: null })),
+      }
+    }
+    return this.aiReadinessCache.promise
+  }
 
   async collect(request: AuditRequest): Promise<PageSnapshot> {
     const target = await assertPublicTarget(request.url)
@@ -370,6 +387,18 @@ export class PlaywrightPageCollector implements PageCollector {
       // unavailable downstream.
       const inpSynthetic = inpMs !== undefined && readPostPassEntries && interactionsCompleted > 0
 
+      // Site-level AI readiness files are fetched once per origin
+      // (see getAiReadiness) and attached to the snapshot so the
+      // rules can measure them without a second fetch per page.
+      // A failure here never fails the page: the profile reports
+      // both files as unfetched and the checks come back unavailable.
+      let aiReadiness: AiReadinessProfile
+      try {
+        aiReadiness = await this.getAiReadiness(new URL(page.url()).origin)
+      } catch {
+        aiReadiness = { llmsTxt: null, robots: null }
+      }
+
       // The snapshot is already captured: a close failure here must not
       // discard a measured page.
       try { await browser.close() } catch { /* The browser is already gone. */ }
@@ -391,6 +420,7 @@ export class PlaywrightPageCollector implements PageCollector {
         technology: intelligence.technology,
         searchVisibility: intelligence.searchVisibility,
         socialPresence: intelligence.socialPresence,
+        aiReadiness,
       }
     } catch (error) {
       // A close failure must not mask the original error — in particular

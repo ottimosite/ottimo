@@ -41,9 +41,9 @@ describe('audit jobs', () => {
   })
 
   it('normalises invalid or empty category selections to the supported audit set', () => {
-    expect(normaliseAuditCategories([])).toEqual(['performance', 'accessibility', 'seo', 'technical'])
+    expect(normaliseAuditCategories([])).toEqual(['performance', 'accessibility', 'seo', 'technical', 'ai'])
     expect(normaliseAuditCategories(['seo', 'unknown'])).toEqual(['seo'])
-    expect(normaliseAuditCategories('seo')).toEqual(['performance', 'accessibility', 'seo', 'technical'])
+    expect(normaliseAuditCategories('seo')).toEqual(['performance', 'accessibility', 'seo', 'technical', 'ai'])
   })
 
   it('records retryable execution failures without exposing secrets', () => {

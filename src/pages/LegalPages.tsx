@@ -67,8 +67,8 @@ export function TermsPage() {
     <p className="muted">Last updated: {LAST_UPDATED}</p>
 
     <LegalSection title="1. What Ottimo is">
-      <p>Ottimo is a website audit service. You give it a publicly accessible website, it measures performance, search visibility, accessibility and technical quality in a live audit, and it explains what it found, with the evidence underneath.</p>
-      <p>Experience and AI readiness are part of the product direction but are not included in live audit results yet.</p>
+      <p>Ottimo is a website audit service. You give it a publicly accessible website, it measures performance, search visibility, accessibility, AI readiness and technical quality in a live audit, and it explains what it found, with the evidence underneath.</p>
+      <p>Experience is part of the product direction but is not included in live audit results yet.</p>
     </LegalSection>
 
     <LegalSection title="2. Your account">

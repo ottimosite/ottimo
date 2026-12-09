@@ -13,6 +13,7 @@ const goalOptions: { id: Goal; label: string; description: string }[] = [
   { id: 'seo', label: 'Search visibility', description: 'Crawlability, metadata, structure and indexability.' },
   { id: 'accessibility', label: 'Accessibility', description: 'Inclusive structure, navigation and content.' },
   { id: 'technical', label: 'Technical health', description: 'Links, resources, redirects and site integrity.' },
+  { id: 'ai', label: 'AI readiness', description: 'Structured data, machine-readable content and AI crawler access.' },
   { id: 'everything', label: 'Full live audit', description: 'Measure every audit area currently supported by the live engine.' },
 ]
 
@@ -139,7 +140,7 @@ export function AuditOnboarding() {
           <button type="button" className="btn btn-ghost" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(value => !value)}>{showAdvanced ? 'Hide options' : 'Advanced options'}</button>
         </div>
         <p className="muted onboarding-future">The full live audit covers all four areas currently supported. Choose a focus only when you already know what you want to investigate.</p>
-        <p className="muted onboarding-future">Live audits currently measure performance, search visibility, accessibility and technical quality. Usability and AI readiness are planned for future live measurement.</p>
+        <p className="muted onboarding-future">Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality. Usability is planned for future live measurement.</p>
         {showAdvanced && <fieldset className="goal-grid">
           <legend className="sr-only">Audit priorities</legend>
           {goalOptions.map(goal => {

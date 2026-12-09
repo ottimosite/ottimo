@@ -86,3 +86,109 @@ describe('audit engine rules', () => {
     expect(context.evidence.some(item => item.value === 'https://canonical.example/page')).toBe(true)
   })
 })
+
+const aiReadyPage: PageSnapshot = {
+  ...page,
+  html: '<html><head><title>Example</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Example"}</script></head><body></body></html>',
+  searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: false, h1Count: 1, structuredDataCount: 1, openGraphPresent: true, twitterCardPresent: false, sitemapLinked: true },
+  aiReadiness: {
+    llmsTxt: { status: 200, bytes: 120, headings: 2, links: 3 },
+    robots: { status: 200, groups: [{ userAgents: ['*'], disallow: ['/private'], allow: [] }], sitemaps: ['https://example.test/sitemap.xml'] },
+  },
+}
+
+const aiBarePage: PageSnapshot = {
+  ...page,
+  searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: false, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false },
+  aiReadiness: {
+    llmsTxt: { status: 404, bytes: 0, headings: 0, links: 0 },
+    robots: { status: 404, groups: [], sitemaps: [] },
+  },
+}
+
+const runAiRules = (snapshot: PageSnapshot) => {
+  const context = { page: snapshot, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+  runAuditRules(context, ['ai'])
+  return context
+}
+
+const aiCheck = (context: ReturnType<typeof runAiRules>, criterion: string) =>
+  context.checks.find(item => item.category === 'ai' && item.criterion === criterion)?.status
+
+describe('audit engine AI readiness rules', () => {
+  it('passes every AI readiness check for a site with structured data and llms.txt', () => {
+    const context = runAiRules(aiReadyPage)
+    expect(context.checks.filter(item => item.category === 'ai')).toHaveLength(6)
+    expect(context.checks.filter(item => item.category === 'ai').every(item => item.status === 'pass')).toBe(true)
+    expect(context.findings.filter(item => item.category === 'ai')).toHaveLength(0)
+  })
+
+  it('fails the missing-signal checks for a site with no structured data or llms.txt', () => {
+    const context = runAiRules(aiBarePage)
+    expect(aiCheck(context, 'structured-data-present')).toBe('fail')
+    expect(aiCheck(context, 'structured-data-valid')).toBe('not_applicable')
+    expect(aiCheck(context, 'llms-txt-present')).toBe('fail')
+    expect(aiCheck(context, 'llms-txt-content')).toBe('not_applicable')
+    expect(aiCheck(context, 'robots-ai-crawlers')).toBe('pass')
+    expect(aiCheck(context, 'sitemap-declared')).toBe('fail')
+    expect(context.findings.some(item => item.title === 'No structured data for AI systems to read')).toBe(true)
+    expect(context.findings.some(item => item.title === 'No llms.txt for AI systems to read')).toBe(true)
+    expect(context.findings.some(item => item.title === 'No sitemap declared for crawlers')).toBe(true)
+  })
+
+  it('flags structured data that does not parse or carries no type', () => {
+    const context = runAiRules({
+      ...aiBarePage,
+      html: '<html><head><title>Example</title><script type="application/ld+json">{not json</script><script type="application/ld+json">{"name":"No type"}</script></head><body></body></html>',
+    })
+    expect(aiCheck(context, 'structured-data-present')).toBe('pass')
+    expect(aiCheck(context, 'structured-data-valid')).toBe('fail')
+    const unusable = context.findings.filter(item => item.title === 'Structured data block is not usable')
+    expect(unusable).toHaveLength(1)
+    expect(unusable[0].summary).toContain('2 structured data blocks')
+  })
+
+  it('flags a robots.txt that fully blocks an AI crawler, but not a partial block', () => {
+    const blocked = runAiRules({
+      ...aiBarePage,
+      aiReadiness: {
+        llmsTxt: { status: 404, bytes: 0, headings: 0, links: 0 },
+        robots: { status: 200, groups: [{ userAgents: ['GPTBot'], disallow: ['/'], allow: [] }], sitemaps: [] },
+      },
+    })
+    expect(aiCheck(blocked, 'robots-ai-crawlers')).toBe('fail')
+    expect(blocked.findings.some(item => item.title === 'robots.txt blocks AI crawlers' && item.summary.includes('GPTBot'))).toBe(true)
+
+    const partial = runAiRules({
+      ...aiBarePage,
+      aiReadiness: {
+        llmsTxt: { status: 404, bytes: 0, headings: 0, links: 0 },
+        robots: { status: 200, groups: [{ userAgents: ['GPTBot'], disallow: ['/private'], allow: [] }], sitemaps: [] },
+      },
+    })
+    expect(aiCheck(partial, 'robots-ai-crawlers')).toBe('pass')
+  })
+
+  it('reports the AI file checks as unavailable when the profile was never fetched', () => {
+    const context = runAiRules(page)
+    expect(aiCheck(context, 'llms-txt-present')).toBe('unavailable')
+    expect(aiCheck(context, 'robots-ai-crawlers')).toBe('unavailable')
+    expect(aiCheck(context, 'sitemap-declared')).toBe('unavailable')
+    // The document itself is still measurable without a profile.
+    expect(aiCheck(context, 'structured-data-present')).toBe('fail')
+    expect(aiCheck(context, 'structured-data-valid')).toBe('not_applicable')
+  })
+
+  it('fails llms.txt content when the file has no headings or links', () => {
+    const context = runAiRules({
+      ...aiBarePage,
+      aiReadiness: {
+        llmsTxt: { status: 200, bytes: 40, headings: 0, links: 0 },
+        robots: { status: 404, groups: [], sitemaps: [] },
+      },
+    })
+    expect(aiCheck(context, 'llms-txt-present')).toBe('pass')
+    expect(aiCheck(context, 'llms-txt-content')).toBe('fail')
+    expect(context.findings.some(item => item.title === 'llms.txt has no usable structure')).toBe(true)
+  })
+})

@@ -3,7 +3,7 @@ import { transitionLifecycle, type LifecycleState } from './account-lifecycle'
 import type { AuditJob, ServerStorageAdapter, TenantPrincipal } from './persistence'
 import { TenantRepository } from './persistence'
 
-export const auditCategories: AuditCategory[] = ['performance', 'accessibility', 'seo', 'technical']
+export const auditCategories: AuditCategory[] = ['performance', 'accessibility', 'seo', 'technical', 'ai']
 
 /**
  * A queued or running job older than this is treated as dead: a healthy

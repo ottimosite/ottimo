@@ -37,8 +37,8 @@ test.describe('generated public rendering', () => {
       const response = await request.get(path)
       const html = await response.text()
 
-      expect(html).toContain('Live audits currently measure performance, search visibility, accessibility and technical quality.')
-      expect(html).toContain('Usability and AI readiness are planned for live measurement and are not included in current live results.')
+      expect(html).toContain('Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality.')
+      expect(html).toContain('Usability is planned for live measurement and is not included in current live results.')
     }
   })
 

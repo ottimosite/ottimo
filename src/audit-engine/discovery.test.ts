@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { discoverRobots, discoverSitemaps, isAllowedByRobots } from './discovery'
+import { discoverAiReadiness, discoverRobots, discoverSitemaps, isAllowedByRobots } from './discovery'
 
 const responses = new Map<string, { status: number; body: string }>()
 
@@ -55,5 +55,56 @@ describe('discovery', () => {
       'https://example.com/sitemap-b.xml',
     ]))
     expect(sitemap.urls).toEqual(expect.arrayContaining(['https://example.com/one', 'https://example.com/two']))
+  })
+})
+
+describe('discoverAiReadiness', () => {
+  it('discovers llms.txt content and per-agent robots groups', async () => {
+    responses.set('https://example.com/llms.txt', {
+      status: 200,
+      body: '# Example\n\n> A test site.\n\n## Products\n\n- [Widgets](https://example.com/widgets)\n- [Pricing](https://example.com/pricing)\n',
+    })
+    responses.set('https://example.com/robots.txt', {
+      status: 200,
+      body: 'User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private\nSitemap: https://example.com/sitemap.xml',
+    })
+
+    const profile = await discoverAiReadiness('https://example.com/')
+    expect(profile.llmsTxt?.status).toBe(200)
+    expect(profile.llmsTxt?.bytes).toBeGreaterThan(0)
+    expect(profile.llmsTxt?.headings).toBe(2)
+    expect(profile.llmsTxt?.links).toBe(2)
+    expect(profile.robots?.status).toBe(200)
+    expect(profile.robots?.groups).toEqual([
+      { userAgents: ['GPTBot'], disallow: ['/'], allow: [] },
+      { userAgents: ['*'], disallow: ['/private'], allow: [] },
+    ])
+    expect(profile.robots?.sitemaps).toEqual(['https://example.com/sitemap.xml'])
+  })
+
+  it('reports absent files as not found, not as fetch failures', async () => {
+    responses.set('https://example.com/llms.txt', { status: 404, body: '' })
+    responses.set('https://example.com/robots.txt', { status: 404, body: '' })
+
+    const profile = await discoverAiReadiness('https://example.com/')
+    expect(profile.llmsTxt).toEqual({ status: 404, bytes: 0, headings: 0, links: 0 })
+    expect(profile.robots).toEqual({ status: 404, groups: [], sitemaps: [] })
+  })
+
+  it('reports an unreachable origin as unfetched, not as absent', async () => {
+    const profile = await discoverAiReadiness('https://unreachable.test/')
+    expect(profile.llmsTxt).toBeNull()
+    expect(profile.robots).toBeNull()
+  })
+
+  it('counts an empty llms.txt as present-but-empty, not as content', async () => {
+    responses.set('https://example.com/llms.txt', { status: 200, body: '' })
+    responses.set('https://example.com/robots.txt', { status: 404, body: '' })
+
+    const profile = await discoverAiReadiness('https://example.com/')
+    expect(profile.llmsTxt?.status).toBe(200)
+    expect(profile.llmsTxt?.bytes).toBe(0)
+    expect(profile.llmsTxt?.headings).toBe(0)
+    expect(profile.llmsTxt?.links).toBe(0)
   })
 })

@@ -25,7 +25,7 @@ interface ServerSiteAuditReport {
   error?: AuditReport['error']
 }
 
-const categories: Category[] = ['performance', 'accessibility', 'seo', 'technical']
+const categories: Category[] = ['performance', 'accessibility', 'seo', 'technical', 'ai']
 
 const severity = (value: AuditReport['findings'][number]['severity']): Severity => value
 
