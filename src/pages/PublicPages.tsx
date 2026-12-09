@@ -20,11 +20,21 @@ const pageContent = {
   '/services': {
     eyebrow: 'Services',
     title: 'One website. One improvement system.',
+    // The browser tab title is separate from the visible heading: the
+    // generated static shell uses 'Services — Ottimo'
+    // (scripts/generate-public-pages.mjs, public-rendering test), so
+    // the mounted app must set the same title.
+    metaTitle: 'Services',
     intro: 'Live audits currently measure performance, search visibility, accessibility and technical quality. Experience and AI readiness are in the product roadmap but are not included in live results yet.',
   },
   '/methodology': {
     eyebrow: 'Methodology',
     title: 'Measure first. Explain clearly. Improve progressively.',
+    // The browser tab title is separate from the visible heading: the
+    // generated static shell uses 'Methodology — Ottimo'
+    // (scripts/generate-public-pages.mjs, public-rendering test), so
+    // the mounted app must set the same title.
+    metaTitle: 'Methodology',
     intro: 'Ottimo follows an evidence loop: discover what exists, understand what matters, prioritise the useful next action and verify what changed.',
   },
   '/pricing': {
@@ -326,7 +336,7 @@ function PublicPageCta({ label = 'Analyse your website' }: { label?: string }) {
 }
 
 function ServicesPage() {
-  usePublicMetadata(pageContent['/services'].title, pageContent['/services'].intro)
+  usePublicMetadata(pageContent['/services'].metaTitle, pageContent['/services'].intro)
 
   return <div className="public-focused-page services-page">
     <PublicPageHero eyebrow="Services" title={pageContent['/services'].title} intro={pageContent['/services'].intro}>
@@ -384,7 +394,7 @@ function ServicesPage() {
 }
 
 function MethodologyPage() {
-  usePublicMetadata(pageContent['/methodology'].title, pageContent['/methodology'].intro)
+  usePublicMetadata(pageContent['/methodology'].metaTitle, pageContent['/methodology'].intro)
 
   return <div className="public-focused-page methodology-page">
     <PublicPageHero eyebrow="Methodology" title={pageContent['/methodology'].title} intro={pageContent['/methodology'].intro}>
