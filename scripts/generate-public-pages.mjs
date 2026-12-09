@@ -44,7 +44,7 @@ const routes = {
     body: '<section><h2>Measured, inferred and unavailable.</h2><p>Direct observations, derived conclusions and unavailable evidence are kept distinct.</p></section><section><h2>Every finding should lead somewhere.</h2><ol><li>Discover.</li><li>Understand.</li><li>Prioritise.</li><li>Verify.</li></ol></section><section><h2>We would rather say “unknown” than give you a made-up number.</h2><p>Ottimo does not invent rankings, traffic, conversions, user behaviour or certainty the audit cannot support.</p></section>'
   },
   '/pricing': {
-    title: 'Start with evidence. Scale when the work demands it. — Ottimo',
+    title: 'Plans — Ottimo',
     description: 'Ottimo is designed for progressive adoption: understand the current state first, then add the workflow and monitoring capabilities your team actually needs.',
     h1: 'Start with evidence. Scale when the work demands it.',
     intro: 'Ottimo is designed for progressive adoption: understand the current state first, then add the workflow and monitoring capabilities your team actually needs.',
