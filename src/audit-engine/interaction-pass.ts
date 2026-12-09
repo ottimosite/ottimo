@@ -24,6 +24,13 @@
 //   even a button whose handler navigates cannot leave the page.
 // - The pass is time-boxed (default 5 s) and capped (default 16
 //   interactions), and never launches a second browser.
+// - Candidates carry a fingerprint (tag, label, role, input type)
+//   captured at discovery; the pass re-resolves each selector
+//   immediately before driving it and skips the candidate when the
+//   fingerprint no longer matches, so a positional selector that has
+//   gone stale cannot click the wrong element. Colour inputs are
+//   never candidates: clicking one opens a native colour-picker
+//   dialog that can block the pass.
 // - The resulting INP is labelled synthetic everywhere it is shown: it
 //   is a lab figure from scripted interactions, not real-user data.
 //   With fewer than 50 interactions the web-vitals p98 estimate is the
@@ -37,12 +44,42 @@
 
 import type { Page } from 'playwright'
 
+/**
+ * Identity of an interactive element, captured at discovery time and
+ * re-checked immediately before the pass drives it. Tag, label, role
+ * and input type together identify the intended target: a positional
+ * selector that has gone stale resolves to a different element, whose
+ * fingerprint will not match. Two identical-looking elements (same
+ * tag, label and role) remain indistinguishable by design — the check
+ * catches the common case, a different element occupying the
+ * position, not a swap of twins.
+ */
+export interface InteractionFingerprint {
+  /** Lower-case tag name of the element. */
+  tag: string
+  /** aria-label or trimmed text content, same source as the candidate label. */
+  label: string
+  /** The element's role attribute, when present. */
+  role?: string
+  /** Lower-case input type, for input elements only. */
+  inputType?: string
+}
+
 export interface InteractionCandidate {
   kind: 'click' | 'type'
   selector: string
   label: string
   /** True when the candidate is a link: the pass must guard its click against navigation. */
   isLink?: boolean
+  /**
+   * Fingerprint of the element as it was at discovery time. The pass
+   * re-resolves the selector immediately before driving the candidate
+   * and skips it when the fingerprint no longer matches, so a
+   * positional selector that has gone stale cannot click the wrong
+   * element. Absent only for hand-built candidates (tests); the pass
+   * drives those without the check.
+   */
+  fingerprint?: InteractionFingerprint
 }
 
 export interface InteractionPassResult {
@@ -130,7 +167,21 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
     const selector = selectorFor(el)
     if (seen.has(selector)) return
     seen.add(selector)
-    collected.push({ kind, selector, label: labelFor(el), inView: inViewport(el), isLink })
+    const tag = el.tagName.toLowerCase()
+    const label = labelFor(el)
+    collected.push({
+      kind,
+      selector,
+      label,
+      inView: inViewport(el),
+      isLink,
+      fingerprint: {
+        tag,
+        label,
+        role: (el as HTMLElement).getAttribute('role') ?? undefined,
+        inputType: tag === 'input' ? ((el as HTMLInputElement).type || 'text').toLowerCase() : undefined,
+      },
+    })
   }
 
   const textInputTypes = new Set(['text', 'search', 'email', 'url', 'tel', 'password'])
@@ -146,7 +197,10 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
       const type = (element.type || 'text').toLowerCase()
       // Never submit a form, upload a file, or reset one.
       if (type === 'submit' || type === 'image' || type === 'file' || type === 'hidden' || type === 'reset') continue
-      if (type === 'checkbox' || type === 'radio' || type === 'button' || type === 'color' || type === 'range') {
+      // A colour input opens a native colour-picker dialog on click,
+      // which can block the pass — never drive one.
+      if (type === 'color') continue
+      if (type === 'checkbox' || type === 'radio' || type === 'button' || type === 'range') {
         push(el, 'click')
         continue
       }
@@ -182,7 +236,62 @@ export function discoverInteractionCandidates(): InteractionCandidate[] {
   // back to links. Sort is stable, so DOM order survives within each
   // group.
   collected.sort((a, b) => Number(b.inView) - Number(a.inView) || Number(a.isLink ?? false) - Number(b.isLink ?? false))
-  return collected.slice(0, 32).map(({ kind, selector, label, isLink }) => ({ kind, selector, label, isLink }))
+  return collected.slice(0, 32).map(({ kind, selector, label, isLink, fingerprint }) => ({ kind, selector, label, isLink, fingerprint }))
+}
+
+/**
+ * Resolves a candidate selector in the audited page and returns the
+ * fingerprint of the element it currently matches, or null when
+ * nothing matches. Self-contained (no closures) so Playwright can
+ * serialise it into the page.
+ *
+ * The label derivation here must stay identical to labelFor inside
+ * discoverInteractionCandidates: the pass compares this against the
+ * fingerprint captured at discovery, so the two must agree on the
+ * same element.
+ */
+export function resolveCandidateFingerprint(selector: string): InteractionFingerprint | null {
+  const el = document.querySelector(selector)
+  if (!el) return null
+  const element = el as HTMLElement
+  const labelled = element.getAttribute('aria-label')?.trim()
+  let label: string
+  if (labelled) {
+    label = labelled.slice(0, 40)
+  } else {
+    const text = (element.textContent ?? '').trim().replace(/\s+/g, ' ')
+    label = text ? text.slice(0, 40) : el.tagName.toLowerCase()
+  }
+  return {
+    tag: el.tagName.toLowerCase(),
+    label,
+    role: element.getAttribute('role') ?? undefined,
+    inputType:
+      el.tagName.toLowerCase() === 'input'
+        ? ((el as HTMLInputElement).type || 'text').toLowerCase()
+        : undefined,
+  }
+}
+
+/**
+ * True when the element a selector currently resolves to is the one
+ * the candidate was built from. A candidate without a fingerprint
+ * (hand-built, never from discovery) has nothing to check, so it
+ * passes. A null resolution — nothing matches the selector any more
+ * — never passes.
+ */
+export function fingerprintMatches(
+  expected: InteractionFingerprint | undefined,
+  resolved: InteractionFingerprint | null,
+): boolean {
+  if (!expected) return true
+  if (!resolved) return false
+  return (
+    resolved.tag === expected.tag &&
+    resolved.label === expected.label &&
+    resolved.role === expected.role &&
+    resolved.inputType === expected.inputType
+  )
 }
 
 /**
@@ -262,6 +371,19 @@ export async function runInteractionPass(
       if (Date.now() >= deadline) {
         return { attempted, completed, timedOut: true, durationMs: Date.now() - started }
       }
+      // Re-resolve the selector immediately before driving it: it was
+      // built from positional parts at discovery time, and the page
+      // may have mutated since. When the element it now matches is
+      // not the one the candidate was built from, skip it — a stale
+      // selector must never click (or type into) the wrong element.
+      // A skipped candidate is not counted as attempted.
+      let resolved: InteractionFingerprint | null
+      try {
+        resolved = await page.evaluate(resolveCandidateFingerprint, candidate.selector)
+      } catch {
+        continue
+      }
+      if (!fingerprintMatches(candidate.fingerprint, resolved)) continue
       attempted++
       try {
         const locator = page.locator(candidate.selector).first()

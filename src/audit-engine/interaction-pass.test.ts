@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   discoverInteractionCandidates,
+  fingerprintMatches,
   installLinkClickGuard,
   removeLinkClickGuard,
+  resolveCandidateFingerprint,
   runInteractionPass,
   SYNTHETIC_INPUT_TEXT,
   type InteractionCandidate,
+  type InteractionFingerprint,
 } from './interaction-pass'
 
 const visibleRect = {
@@ -140,12 +143,102 @@ describe('discoverInteractionCandidates', () => {
     expect(selectors).toEqual(['#btn', '#first-link', '#wrap-link', '#last-link'])
     expect(found.filter(item => item.isLink).map(item => item.selector)).toEqual(['#first-link', '#wrap-link', '#last-link'])
   })
+
+  it('excludes colour inputs — clicking one opens a native colour-picker dialog', () => {
+    document.body.innerHTML = `
+      <input type="color" id="pick" value="#ff0000">
+      <input type="checkbox" id="agree">
+      <input type="range" id="volume">
+    `
+    const found = discoverInteractionCandidates()
+    expect(found.map(item => item.selector)).toEqual(expect.arrayContaining(['#agree', '#volume']))
+    expect(found.map(item => item.selector)).not.toContain('#pick')
+  })
+
+  it('captures a fingerprint of each candidate at discovery', () => {
+    document.body.innerHTML = `
+      <button id="menu" aria-label="Open menu">Menu</button>
+      <input type="text" name="q" aria-label="Search">
+      <div role="button" id="toggle">Toggle</div>
+    `
+    const found = discoverInteractionCandidates()
+    const menu = found.find(item => item.selector === '#menu')
+    expect(menu?.fingerprint?.tag).toBe('button')
+    expect(menu?.fingerprint?.label).toBe('Open menu')
+    expect(menu?.fingerprint?.role).toBeUndefined()
+    expect(menu?.fingerprint?.inputType).toBeUndefined()
+    const search = found.find(item => item.kind === 'type')
+    expect(search?.fingerprint).toMatchObject({ tag: 'input', label: 'Search', inputType: 'text' })
+    const toggle = found.find(item => item.selector === '#toggle')
+    expect(toggle?.fingerprint).toMatchObject({ tag: 'div', label: 'Toggle', role: 'button' })
+  })
+})
+
+describe('resolveCandidateFingerprint', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('returns the fingerprint of the element the selector currently matches', () => {
+    document.body.innerHTML = `<button id="menu" aria-label="Open menu">Menu</button>`
+    expect(resolveCandidateFingerprint('#menu')).toEqual({ tag: 'button', label: 'Open menu' })
+  })
+
+  it('returns null when nothing matches', () => {
+    document.body.innerHTML = `<button id="menu">Menu</button>`
+    expect(resolveCandidateFingerprint('#missing')).toBeNull()
+  })
+
+  it('reflects the current DOM, not the discovery-time element', () => {
+    document.body.innerHTML = `<div><button>One</button><button>Two</button></div>`
+    expect(resolveCandidateFingerprint('div > button:nth-of-type(2)')).toMatchObject({ tag: 'button', label: 'Two' })
+    const first = document.querySelector('div > button:nth-of-type(1)') as HTMLElement
+    first.textContent = 'Changed'
+    expect(resolveCandidateFingerprint('div > button:nth-of-type(1)')).toMatchObject({ label: 'Changed' })
+  })
+})
+
+describe('fingerprintMatches', () => {
+  const expected: InteractionFingerprint = { tag: 'button', label: 'Menu', role: 'button' }
+
+  it('passes an identical fingerprint', () => {
+    expect(fingerprintMatches(expected, { tag: 'button', label: 'Menu', role: 'button' })).toBe(true)
+  })
+
+  it('fails when the tag differs', () => {
+    expect(fingerprintMatches(expected, { tag: 'a', label: 'Menu', role: 'button' })).toBe(false)
+  })
+
+  it('fails when the label differs', () => {
+    expect(fingerprintMatches(expected, { tag: 'button', label: 'Something else', role: 'button' })).toBe(false)
+  })
+
+  it('fails when the role differs', () => {
+    expect(fingerprintMatches(expected, { tag: 'button', label: 'Menu' })).toBe(false)
+  })
+
+  it('fails when the input type differs', () => {
+    const inputExpected: InteractionFingerprint = { tag: 'input', label: 'Search', inputType: 'text' }
+    expect(fingerprintMatches(inputExpected, { tag: 'input', label: 'Search', inputType: 'email' })).toBe(false)
+  })
+
+  it('fails when nothing resolves', () => {
+    expect(fingerprintMatches(expected, null)).toBe(false)
+  })
+
+  it('passes a candidate without a fingerprint — nothing to check', () => {
+    expect(fingerprintMatches(undefined, { tag: 'button', label: 'Menu', role: 'button' })).toBe(true)
+  })
 })
 
 function fakePassPage(candidates: InteractionCandidate[], behaviour: {
   failSelectors?: string[]
   changeUrlAfter?: number
   failGuardInstall?: boolean
+  /** Selectors that now resolve to a different element (stale positional selector). */
+  staleSelectors?: string[]
+  /** Selectors that no longer match anything. */
+  goneSelectors?: string[]
 } = {}) {
   const clicked: string[] = []
   const typed: string[] = []
@@ -155,8 +248,19 @@ function fakePassPage(candidates: InteractionCandidate[], behaviour: {
     url = 'https://example.com/'
   })
   const page = {
-    evaluate: vi.fn(async (fn: unknown) => {
+    evaluate: vi.fn(async (fn: unknown, arg?: unknown) => {
       if (behaviour.failGuardInstall && fn === installLinkClickGuard) throw new Error('guard failed')
+      if (fn === resolveCandidateFingerprint) {
+        const selector = arg as string
+        if (behaviour.goneSelectors?.includes(selector)) return null
+        const candidate = candidates.find(item => item.selector === selector)
+        if (behaviour.staleSelectors?.includes(selector)) {
+          // A different element now sits at this position: same tag,
+          // different label — the fingerprint no longer matches.
+          return { ...(candidate?.fingerprint ?? { tag: 'button', label: candidate?.label ?? '' }), label: 'Something else' }
+        }
+        return candidate?.fingerprint ?? { tag: 'button', label: candidate?.label ?? '' }
+      }
       return candidates
     }),
     locator: vi.fn((selector: string) => ({
@@ -288,5 +392,32 @@ describe('runInteractionPass', () => {
     })
     const result = await runInteractionPass(page as never, { settleMs: 0 })
     expect(result).toMatchObject({ attempted: 0, completed: 0, timedOut: false })
+  })
+
+  it('skips a candidate whose selector now resolves to a different element', async () => {
+    const { page, clicked } = fakePassPage(
+      [
+        { kind: 'click', selector: '#menu', label: 'Menu', fingerprint: { tag: 'button', label: 'Menu' } },
+        { kind: 'click', selector: '#stale', label: 'Stale', fingerprint: { tag: 'button', label: 'Stale' } },
+        { kind: 'click', selector: '#works', label: 'Works', fingerprint: { tag: 'button', label: 'Works' } },
+      ],
+      { staleSelectors: ['#stale'] },
+    )
+    const result = await runInteractionPass(page as never, { settleMs: 0 })
+    expect(result).toMatchObject({ attempted: 2, completed: 2, timedOut: false })
+    expect(clicked).toEqual(['#menu', '#works'])
+  })
+
+  it('skips a candidate whose selector no longer matches anything', async () => {
+    const { page, clicked } = fakePassPage(
+      [
+        { kind: 'click', selector: '#menu', label: 'Menu', fingerprint: { tag: 'button', label: 'Menu' } },
+        { kind: 'click', selector: '#gone', label: 'Gone', fingerprint: { tag: 'button', label: 'Gone' } },
+      ],
+      { goneSelectors: ['#gone'] },
+    )
+    const result = await runInteractionPass(page as never, { settleMs: 0 })
+    expect(result).toMatchObject({ attempted: 1, completed: 1, timedOut: false })
+    expect(clicked).toEqual(['#menu'])
   })
 })
