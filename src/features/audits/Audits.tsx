@@ -119,6 +119,24 @@ export function AuditList() {
  */
 export const AUDIT_POLL_TIMEOUT_MS = 10 * 60 * 1000
 
+/**
+ * What the run page can offer for this failure. Only some failures are
+ * worth retrying: retrying a website that is not in the workspace, or a
+ * monthly allowance that is already used up, loops the same failure.
+ * The classification reads the plain-language message (the same approach
+ * describeAuditError uses) and falls back to retryable, so an unknown
+ * failure is never hidden behind a wrong explanation.
+ */
+type AuditErrorKind = 'retryable' | 'not-retryable' | 'timeout' | 'limit'
+
+function classifyAuditError(message: string, pollTimedOut: boolean): AuditErrorKind {
+  if (pollTimedOut) return 'timeout'
+  // Monthly allowance (M6): "You've used all 10 audits for this month. ..."
+  if (/used all \d+ audits for this month/i.test(message)) return 'limit'
+  if (message === 'The requested website is not part of your workspace.') return 'not-retryable'
+  return 'retryable'
+}
+
 export function NewAudit() {
   const location = useLocation()
   const search = new URLSearchParams(location.search)
@@ -135,6 +153,11 @@ export function NewAudit() {
   const [url, setUrl] = useState(requestedUrl)
   const [status, setStatus] = useState<'loading' | 'queued' | 'running' | 'complete' | 'error'>('loading')
   const [error, setError] = useState('')
+  // What the error view can offer for this failure (see classifyAuditError).
+  const [errorKind, setErrorKind] = useState<AuditErrorKind | null>(null)
+  // Re-running the audit in place after a retryable failure, without a
+  // full page reload: bumping this re-runs the effect below.
+  const [attempt, setAttempt] = useState(0)
   // Real progress from the worker, carried by the audit-status poll:
   // pages measured so far, and the total once discovery has built the
   // page queue. Nothing here is estimated — no progress, no bar.
@@ -161,6 +184,7 @@ export function NewAudit() {
     })
 
     const run = async () => {
+      let pollTimedOut = false
       try {
         const provider = new ServerAuditProvider()
         const { audits, websites } = await provider.listAudits()
@@ -193,7 +217,8 @@ export function NewAudit() {
           setStatus(current.state === 'audit_running' ? 'running' : 'queued')
           await wait(2000)
           if (Date.now() - pollStartedAt > AUDIT_POLL_TIMEOUT_MS) {
-            throw new Error('The audit is taking longer than expected. It may still be running — try again in a few minutes; your website is already saved.')
+            pollTimedOut = true
+            throw new Error('Your website is already saved — check Audits later to see whether it finished.')
           }
           current = await provider.getAuditStatus(job.jobId)
           if (!cancelled) setProgress(current.progress)
@@ -201,7 +226,8 @@ export function NewAudit() {
 
         if (cancelled) return
         if (current.state === 'audit_failed_retryable') {
-          throw new Error(describeAuditError(current.error?.message))
+          // Mapped to plain language once, in the catch below.
+          throw new Error(current.error?.message ?? 'The audit could not be completed.')
         }
 
         const audit = await provider.getAudit(current.auditId ?? job.jobId)
@@ -220,7 +246,12 @@ export function NewAudit() {
             return
           }
           setStatus('error')
-          setError(cause instanceof Error ? cause.message : 'Ottimo could not complete the audit.')
+          const raw = cause instanceof Error ? cause.message : 'Ottimo could not complete the audit.'
+          // Plain language for every failure point, not just the failed
+          // job: describeAuditError maps known raw messages and passes
+          // unknown ones through unchanged.
+          setError(describeAuditError(raw))
+          setErrorKind(classifyAuditError(raw, pollTimedOut))
         }
       }
     }
@@ -230,20 +261,40 @@ export function NewAudit() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [categories, navigate, requestedAuditId, requestedUrl, requestedWebsiteId])
+  }, [attempt, categories, navigate, requestedAuditId, requestedUrl, requestedWebsiteId])
+
+  // Retry a retryable failure in place: reset the run guard and re-run
+  // the effect above, without a full page reload.
+  const retryAudit = () => {
+    startedRef.current = false
+    setError('')
+    setErrorKind(null)
+    setProgress(undefined)
+    setStatus('loading')
+    setAttempt(attempt + 1)
+  }
 
   return <div className="audit-loading">
     <div className="audit-loading-copy">
       <span className="eyebrow">Ottimo audit</span>
-      <h1>{status === 'error' ? 'We could not complete the audit.' : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
-      <p>{status === 'error' ? 'The audit service returned an error. You can retry without starting the onboarding process again.' : isLocalDev ? <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open, but keep this terminal running — the audit runs on this machine and stops if local dev stops or the laptop sleeps. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
+      <h1>{status === 'error' ? (errorKind === 'timeout' ? 'The audit is taking longer than expected.' : errorKind === 'limit' ? 'You’ve used this month’s audits.' : 'We could not complete the audit.') : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
+      <p>{status === 'error' ? (errorKind === 'timeout' ? <>It may still be running — you don’t need to keep this page open. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : errorKind === 'limit' ? 'Your free allowance is used up for this month. Upgrade for more audits, or wait until it renews.' : errorKind === 'not-retryable' ? 'This website isn’t part of your workspace yet. Add it first, then run the audit.' : 'Something went wrong while running the audit. You can try again without starting over.') : isLocalDev ? <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open, but keep this terminal running — the audit runs on this machine and stops if local dev stops or the laptop sleeps. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
     </div>
     <Card className="audit-loading-card">
       <div className="audit-loading-site">
         <span className="onboarding-site-mark" aria-hidden="true">↗</span>
         <div><small>{status === 'queued' ? 'Queued' : status === 'running' ? 'Analysing' : 'Website'}</small><strong>{url || 'Your saved website'}</strong></div>
       </div>
-      {error ? <div className="audit-loading-error" role="alert"><p>{error}</p><Button onClick={() => window.location.reload()}>Try again</Button></div> : <>
+      {error ? <div className="audit-loading-error" role="alert"><p>{error}</p>
+        {errorKind === 'timeout'
+          ? <Link className="btn btn-primary" to="/app/audits">View Audits</Link>
+          : errorKind === 'limit'
+            ? <Link className="btn btn-primary" to="/pricing">See plans</Link>
+            : errorKind === 'not-retryable'
+              ? <Link className="btn btn-primary" to="/app/websites">Go to Websites</Link>
+              : <Button onClick={retryAudit}>Try again</Button>}
+        <p className="muted">Still stuck? <Link to="/contact">Contact us</Link> and we’ll take a look.</p>
+      </div> : <>
         <div className="audit-loading-steps" aria-live="polite">
           <div className={status === 'queued' ? 'audit-loading-step current' : 'audit-loading-step active'}><span>01</span><div><strong>Queueing your audit</strong><small>Checking the saved website and workspace access.</small></div><i aria-hidden="true">{status === 'queued' ? '◌' : '✓'}</i></div>
           <div className={status === 'running' ? 'audit-loading-step current' : status === 'complete' ? 'audit-loading-step active' : 'audit-loading-step'}><span>02</span><div><strong>Collecting evidence</strong><small>Rendering the site and analysing available pages.</small></div><i aria-hidden="true">{status === 'running' ? '◌' : status === 'complete' ? '✓' : '○'}</i></div>
