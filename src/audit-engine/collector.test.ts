@@ -646,6 +646,123 @@ describe('readPageIntelligence technology detection (M8)', () => {
   })
 })
 
+describe('readPageIntelligence technology detection expansion', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // Same minimal stand-in as the M8 block.
+  function fakeDocument({ html = '', scripts = [], links = [] }: {
+    html?: string
+    scripts?: string[]
+    links?: Array<{ rel: string; href: string; type: string }>
+  } = {}) {
+    return {
+      documentElement: { innerHTML: html },
+      title: '',
+      scripts: scripts.map(src => ({ src })),
+      querySelector: (selector: string) => {
+        if (selector.startsWith('meta[name="')) {
+          return null
+        }
+        if (selector.startsWith('meta[property="')) {
+          return null
+        }
+        if (selector === 'link[rel="canonical"]') return null
+        return null
+      },
+      querySelectorAll: (selector: string) => {
+        if (selector === 'link') return links
+        if (selector === 'script[type="application/ld+json"]') return []
+        if (selector === 'h1') return []
+        if (selector === 'a[href]') return []
+        return []
+      },
+    }
+  }
+
+  const techNames = (scripts: string[] = [], html = '', links: Array<{ rel: string; href: string; type: string }> = []) => {
+    vi.stubGlobal('document', fakeDocument({ html, scripts, links }))
+    vi.stubGlobal('location', { href: 'https://example.com/' })
+    return readPageIntelligence().technology.map(t => t.name)
+  }
+
+  it('reports WooCommerce for plugin paths and WooCommerce scripts, not for near-misses', () => {
+    expect(techNames([], '<link href="https://example.com/wp-content/plugins/woocommerce/assets/css/woocommerce.css">')).toContain('WooCommerce')
+    expect(techNames(['https://example.com/wp-content/plugins/woocommerce/assets/js/frontend/add-to-cart.js'])).toContain('WooCommerce')
+    expect(techNames(['https://cdn.example.com/js/woocommerce.min.js'])).toContain('WooCommerce')
+    expect(techNames(['https://example.com/js/mywoocommerce.js'])).not.toContain('WooCommerce')
+    expect(techNames([], '<link href="https://example.com/wp-content/plugins/my-shop/style.css">')).not.toContain('WooCommerce')
+  })
+
+  it('reports Next.js for _next/static and __NEXT_DATA__, without double-counting _next/static as React', () => {
+    expect(techNames(['https://example.com/_next/static/chunks/123.js'])).toContain('Next.js')
+    expect(techNames(['https://example.com/_next/static/chunks/123.js'])).not.toContain('React')
+    expect(techNames([], '<script id="__NEXT_DATA__" type="application/json">{}</script>')).toContain('Next.js')
+    // __NEXT_DATA__ is a Next.js app, which genuinely is a React app, so React still counts there.
+    expect(techNames([], '<script id="__NEXT_DATA__" type="application/json">{}</script>')).toContain('React')
+    expect(techNames(['https://example.com/_nextjs/static/app.js'])).not.toContain('Next.js')
+  })
+
+  it('reports Vue for Vue bundles and document markers, not for near-misses', () => {
+    expect(techNames(['https://cdn.jsdelivr.net/npm/vue@3.4.0/dist/vue.global.js'])).toContain('Vue')
+    expect(techNames(['https://example.com/js/vue.runtime.global.js'])).toContain('Vue')
+    expect(techNames([], '<div data-v-a1b2c3=""></div>')).toContain('Vue')
+    expect(techNames([], '<script>window.__vue__ = true</script>')).toContain('Vue')
+    expect(techNames(['https://example.com/js/myvueapp.js'])).not.toContain('Vue')
+  })
+
+  it('reports Angular for Angular bundles and ng markers, not for near-misses', () => {
+    expect(techNames(['https://example.com/js/angular.min.js'])).toContain('Angular')
+    expect(techNames([], '<app-root ng-version="17.0.0"></app-root>')).toContain('Angular')
+    expect(techNames([], '<div ng-app="myApp"></div>')).toContain('Angular')
+    expect(techNames(['https://example.com/js/angularity.js'])).not.toContain('Angular')
+  })
+
+  it('reports Svelte for Svelte bundles and SvelteKit markers, not for near-misses', () => {
+    expect(techNames(['https://example.com/js/svelte.min.js'])).toContain('Svelte')
+    expect(techNames([], '<script>__sveltekit_abc = {}</script>')).toContain('Svelte')
+    expect(techNames(['https://example.com/js/mysvelteapp.js'])).not.toContain('Svelte')
+  })
+
+  it('reports Nuxt for _nuxt paths and __NUXT__, without counting it as Vue', () => {
+    expect(techNames(['https://example.com/_nuxt/entry.abc123.js'])).toContain('Nuxt')
+    expect(techNames(['https://example.com/_nuxt/entry.abc123.js'])).not.toContain('Vue')
+    expect(techNames([], '<script>window.__NUXT__ = {}</script>')).toContain('Nuxt')
+    expect(techNames(['https://example.com/_nuxtjs/app.js'])).not.toContain('Nuxt')
+  })
+
+  it('reports jQuery for jQuery library files, not for near-misses', () => {
+    expect(techNames(['https://code.jquery.com/jquery-3.7.1.min.js'])).toContain('jQuery')
+    expect(techNames(['https://example.com/js/jquery@3.7.1/dist/jquery.min.js'])).toContain('jQuery')
+    expect(techNames(['https://example.com/js/myjquery.js'])).not.toContain('jQuery')
+  })
+
+  it('reports Tailwind for the Play CDN and Tailwind stylesheets, not for near-misses', () => {
+    expect(techNames(['https://cdn.tailwindcss.com/3.4.0'])).toContain('Tailwind')
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://example.com/css/tailwind.min.css', type: 'text/css' }])).toContain('Tailwind')
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://example.com/css/mytailwind.css', type: 'text/css' }])).not.toContain('Tailwind')
+  })
+
+  it('reports Bootstrap for Bootstrap CSS/JS files, not for near-misses', () => {
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css', type: 'text/css' }])).toContain('Bootstrap')
+    expect(techNames(['https://example.com/js/bootstrap.bundle.min.js'])).toContain('Bootstrap')
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://example.com/css/mybootstrap.css', type: 'text/css' }])).not.toContain('Bootstrap')
+  })
+
+  it('keeps the tightened Shopify, GA and Cloudflare detectors working, and rejects their near-misses', () => {
+    expect(techNames(['https://cdn.shopify.com/s/javascripts/shopify.js'])).toContain('Shopify')
+    expect(techNames(['https://mystore.myshopify.com/cdn/shop.js'])).toContain('Shopify')
+    expect(techNames(['https://example.com/js/myshopifyhelper.js'])).not.toContain('Shopify')
+    expect(techNames(['https://www.googletagmanager.com/gtag/js?id=G-123'])).toContain('Google Analytics / Tag Manager')
+    expect(techNames(['https://example.com/js/gtag.js'])).toContain('Google Analytics / Tag Manager')
+    expect(techNames(['https://example.com/js/mygoogle-analytics.js'])).not.toContain('Google Analytics / Tag Manager')
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.min.css', type: 'text/css' }])).toContain('Cloudflare')
+    expect(techNames(['https://example.com/cdn-cgi/challenge-platform/scripts/jsd/main.js'])).toContain('Cloudflare')
+    expect(techNames(['https://example.com/js/mycloudflare.js'])).not.toContain('Cloudflare')
+  })
+})
+
 describe('readPageIntelligence social profiles', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
