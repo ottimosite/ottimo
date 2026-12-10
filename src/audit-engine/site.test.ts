@@ -63,6 +63,32 @@ describe('SiteAuditEngine', () => {
     expect(result.discoveredUrls).not.toContain('https://other.example/')
   })
 
+  it('extracts unquoted hrefs and hrefs with spaces around =', async () => {
+    // L7: the old pattern required href="..." with no whitespace, so
+    // unquoted values (href=/about) and spaced values (href = "/about")
+    // were never discovered. Quoted values still work, and
+    // external / javascript: / mailto: links are still excluded.
+    const html =
+      '<a href=/unquoted>U</a>' +
+      '<a href = "/spaced">S</a>' +
+      "<a href = '/single-spaced'>SS</a>" +
+      '<a href="/quoted">Q</a>' +
+      '<a href="https://other.example/">Other</a>' +
+      '<a href="javascript:void(0)">JS</a>' +
+      '<a href="mailto:hello@example.com">Mail</a>'
+    const fake = { audit: async ({ url }: { url: string }) => report(url, url === 'https://example.com/' ? html : '') }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 10 })
+    expect(result.pages.map(item => item.url)).toEqual(expect.arrayContaining([
+      'https://example.com/',
+      'https://example.com/unquoted',
+      'https://example.com/spaced',
+      'https://example.com/single-spaced',
+      'https://example.com/quoted',
+    ]))
+    expect(result.pages).toHaveLength(5)
+    expect(result.discoveredUrls).not.toContain('https://other.example/')
+  })
+
   it('honours the page limit', async () => {
     const html = '<a href="/one">1</a><a href="/two">2</a><a href="/three">3</a>'
     const fake = { audit: async ({ url }: { url: string }) => report(url, html) }

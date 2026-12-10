@@ -75,10 +75,16 @@ const normalise = (value: string) => {
 
 const extractInternalLinks = (html: string, finalUrl: string, robots: RobotsPolicy) => {
   const links = new Set<string>()
-  const pattern = /<a\b[^>]*href=["']([^"'#]+)["']/gi
+  // href may be double-quoted, single-quoted or unquoted, with optional
+  // whitespace around `=` (e.g. href=/about, href = "/about"). An
+  // unquoted value ends at whitespace or `>`. Fragment-only and empty
+  // values are skipped, as before.
+  const pattern = /<a\b[^>]*href\s*=\s*(?:"([^"'#][^"']*)"|'([^"'#][^']*)'|([^\s"'`>#][^\s"'`>]*))/gi
   for (const match of html.matchAll(pattern)) {
+    const value = match[1] ?? match[2] ?? match[3]
+    if (!value) continue
     try {
-      const candidate = normalise(new URL(match[1], finalUrl).href)
+      const candidate = normalise(new URL(value, finalUrl).href)
       if (sameOrigin(candidate, finalUrl) && isAllowedByRobots(candidate, robots)) links.add(candidate)
     } catch {
       // Ignore malformed links.
