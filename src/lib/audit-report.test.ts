@@ -14,13 +14,19 @@ const baseAction: OptimizationAction = {
 
 const audit: Audit = {
   id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T07:00:00Z',
-  durationMs: 1200, scores: [], issues: [{
+  durationMs: 1200, scores: [
+    { category: 'performance', score: 72, measurement: 'measured' },
+    { category: 'accessibility', score: 95, measurement: 'measured' },
+    { category: 'seo', score: 88, measurement: 'measured' },
+    { category: 'technical', score: 90, measurement: 'measured' },
+    { category: 'ai', score: 80, measurement: 'measured' },
+  ], issues: [{
     id:'issue-1', category:'performance', severity:'high', title:'Slow page', summary:'The page is slow.',
     impact:'Visitors wait longer.', solution:'Reduce blocking work.', effort:'low', priority:90, status:'open',
     evidence:{status:'measured',value:3200,unit:'ms',details:'LCP observed at 3200ms'}
   }],
   actions:[baseAction],
-  health:{score:72,status:'needs-improvement',measuredCategories:['performance'],excludedCategories:[],checks:1,passed:0,failed:1,unavailable:0,methodology:'Evidence-backed score'},
+  health:{score:72,status:'needs-improvement',measuredCategories:['performance','accessibility','seo','technical','ai'],excludedCategories:[],checks:1,passed:0,failed:1,unavailable:0,methodology:'Evidence-backed score'},
   comparison:{previousAuditId:'audit-0',previousCreatedAt:'2026-09-19T07:00:00Z',comparedAt:'2026-09-20T07:00:00Z',changes:[{type:'new',fingerprint:'performance|slow-page',title:'Slow page',category:'performance',currentSeverity:'high',affectedPages:['https://example.com']}],resolved:0,newFindings:1,improved:0,regressed:0,unchanged:0},
   standards:['Core Web Vitals']
 }
@@ -112,6 +118,62 @@ describe('audit report export',()=>{
     expect(html).toContain('Improve page performance')
     expect(html).toContain('new')
     expect(html).not.toContain('conversion rate')
+  })
+  const executiveSummarySection = (html: string) => {
+    const start = html.indexOf('<h2>Executive summary</h2>')
+    const end = html.indexOf('<div class="note">', start)
+    return html.slice(start, end)
+  }
+  it('summarises the score, top issue and fine lenses from the audit itself',()=>{
+    const summary = executiveSummarySection(buildAuditReportHtml(audit,'Example'))
+    expect(summary).toContain('72/100')
+    expect(summary).toContain('Slow page')
+    expect(summary).toContain('high severity, Performance')
+    expect(summary).toContain('0 of 1 checks passed.')
+    // Performance has the one issue; the other four measured lenses are fine.
+    expect(summary).toContain('No findings were recorded in Accessibility, SEO, Technical and AI readiness.')
+    // The old boilerplate says nothing about the audit and must be gone.
+    expect(summary).not.toContain('Ottimo interprets the evidence collected during this audit')
+    expect(summary).not.toContain('This report reflects the saved audit state at the time it was generated.')
+  })
+  it('says no findings were recorded, without throwing, for an audit with no issues',()=>{
+    const html = buildAuditReportHtml({ ...audit, issues: [], actions: [] }, 'Example')
+    expect(() => buildAuditReportHtml({ ...audit, issues: [], actions: [] }, 'Example')).not.toThrow()
+    expect(executiveSummarySection(html)).toContain('No findings were recorded.')
+    expect(executiveSummarySection(html)).not.toContain('<li>')
+  })
+  it('says Not measured, without throwing, when the health score is undefined',()=>{
+    const noScore: Audit = {
+      ...audit,
+      health: {
+        status: 'not-measured', measuredCategories: [], excludedCategories: ['performance', 'accessibility', 'seo', 'technical', 'ai'],
+        checks: 1, passed: 0, failed: 1, unavailable: 0, methodology: 'Evidence-backed score',
+      },
+    }
+    expect(() => buildAuditReportHtml(noScore, 'Example')).not.toThrow()
+    const summary = executiveSummarySection(buildAuditReportHtml(noScore, 'Example'))
+    expect(summary).toContain('Not measured')
+    expect(summary).toContain('Slow page')
+  })
+  it('lists at most the top 3 issues in the summary',()=>{
+    const extraIssues: AuditIssue[] = [2, 3, 4].map(n => ({
+      id: `issue-${n}`, category: 'accessibility', severity: 'medium', title: `Extra issue ${n}`,
+      summary: 'Another finding.', impact: 'It matters.', solution: 'Fix it.', effort: 'low',
+      priority: 90 - n, status: 'open',
+    }))
+    const html = buildAuditReportHtml({ ...audit, issues: [...audit.issues, ...extraIssues] }, 'Example')
+    const summary = executiveSummarySection(html)
+    expect(summary).toContain('Slow page')
+    expect(summary).toContain('Extra issue 2')
+    expect(summary).toContain('Extra issue 3')
+    expect(summary).not.toContain('Extra issue 4')
+    // The fourth issue still appears in the findings section below.
+    expect(html).toContain('Extra issue 4')
+  })
+  it('omits the fine-lenses sentence when no lens was measured without issues',()=>{
+    const html = buildAuditReportHtml({ ...audit, scores: [] }, 'Example')
+    expect(executiveSummarySection(html)).not.toContain('No findings were recorded in')
+    expect(executiveSummarySection(html)).toContain('Slow page')
   })
   it('formats the Analysis metric as a human duration, not raw milliseconds',()=>{
     const html=buildAuditReportHtml(audit,'Example')
