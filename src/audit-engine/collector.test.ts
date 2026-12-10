@@ -53,6 +53,7 @@ const fakeResponse = () => ({ status: () => 200, statusText: () => 'OK', headers
 function fakePage(overrides: Record<string, unknown> = {}) {
   return {
     route: vi.fn(),
+    routeWebSocket: vi.fn(),
     addInitScript: vi.fn(),
     on: vi.fn(),
     goto: vi.fn(async () => fakeResponse()),
@@ -274,6 +275,13 @@ function fakeRoute(url: string, resourceType = 'script', isNavigation = false) {
   }
 }
 
+function fakeWebSocketRoute(url: string) {
+  return {
+    url: () => url,
+    connectToServer: vi.fn(() => ({})),
+  }
+}
+
 describe('PlaywrightPageCollector subresource validation', () => {
   beforeEach(() => {
     mockedAssertRedirectTarget.mockClear()
@@ -349,6 +357,138 @@ describe('PlaywrightPageCollector subresource validation', () => {
     await expect(handler(route as never)).rejects.toThrow('blocked target')
     expect(route.abort).not.toHaveBeenCalled()
     expect(route.continue).not.toHaveBeenCalled()
+  })
+
+  // The WebSocket route handler is a closure inside collect(), like the
+  // HTTP route handler above — capture it the same way.
+  async function captureWebSocketRouteHandler() {
+    const page = fakePage()
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    await collector.collect({ url: 'https://example.com/' }).catch(() => undefined)
+    expect(page.routeWebSocket).toHaveBeenCalledWith('**/*', expect.any(Function))
+    return page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+  }
+
+  it('does not connect a WebSocket pointing at the cloud metadata endpoint', async () => {
+    const handler = await captureWebSocketRouteHandler()
+    const route = fakeWebSocketRoute('ws://169.254.169.254/latest/meta-data/')
+    await handler(route as never)
+    expect(route.connectToServer).not.toHaveBeenCalled()
+    // The guard judges the http(s) equivalent of the ws(s) URL: same
+    // host, same port — ws:// is mapped to http:// before validation.
+    expect(mockedAssertRedirectTarget).toHaveBeenCalledWith('http://169.254.169.254/latest/meta-data/')
+  })
+
+  it('does not connect a secure WebSocket pointing at localhost', async () => {
+    const handler = await captureWebSocketRouteHandler()
+    const route = fakeWebSocketRoute('wss://localhost:8080/live')
+    await handler(route as never)
+    expect(route.connectToServer).not.toHaveBeenCalled()
+    expect(mockedAssertRedirectTarget).toHaveBeenCalledWith('https://localhost:8080/live')
+  })
+
+  it('connects a normal public WebSocket', async () => {
+    const handler = await captureWebSocketRouteHandler()
+    const route = fakeWebSocketRoute('wss://example.com/live')
+    await handler(route as never)
+    expect(route.connectToServer).toHaveBeenCalled()
+  })
+
+  it('connects a same-origin WebSocket', async () => {
+    const handler = await captureWebSocketRouteHandler()
+    const route = fakeWebSocketRoute('ws://example.com/live')
+    await handler(route as never)
+    expect(route.connectToServer).toHaveBeenCalled()
+    expect(mockedAssertRedirectTarget).toHaveBeenCalledWith('http://example.com/live')
+  })
+
+  // The snapshot is assembled from a fixed evaluate chain: load-phase
+  // metrics, load-phase entries, resource metrics, intelligence, axe,
+  // post-pass entries. Prime it the same way the network-failed test
+  // does, so collect() runs to completion against the fake page.
+  function primeEvaluate(page: ReturnType<typeof fakePage>) {
+    page.evaluate = vi.fn()
+      .mockResolvedValueOnce({ timing: { ttfbMs: 100 }, title: 'Test', language: 'en', secureContext: true })
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ technology: [], searchVisibility: {}, socialPresence: {} })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ layoutShiftEntries: [], eventEntries: [] })
+  }
+
+  it('records a security-blocked WebSocket handshake as a failed resource', async () => {
+    const page = fakePage()
+    const blockedUrl = 'ws://169.254.169.254/latest/meta-data/'
+    // The handshake happens while the page is loading — after the
+    // handlers are registered and before the snapshot is assembled.
+    // Fire it from goto, which runs in exactly that window.
+    page.goto = vi.fn(async () => {
+      const handler = page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+      await handler(fakeWebSocketRoute(blockedUrl) as never)
+      return fakeResponse()
+    })
+    primeEvaluate(page)
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(snapshot.requestFailures).toEqual([{ url: blockedUrl, errorText: 'Blocked by the audit security policy' }])
+    expect(snapshot.resources).toContainEqual(
+      expect.objectContaining({ url: blockedUrl, type: 'websocket', failed: true }),
+    )
+    expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('records a failed WebSocket handshake from socketerror as a failed resource', async () => {
+    const page = fakePage()
+    const failedUrl = 'wss://example.com/live'
+    const errorText = 'Error in connection establishment: net::ERR_CONNECTION_REFUSED'
+    let socketErrorHandler: ((errorText: string) => void) | undefined
+    page.goto = vi.fn(async () => {
+      const wsCall = page.on.mock.calls.find(call => call[0] === 'websocket')
+      const listener = wsCall?.[1] as (webSocket: never) => void
+      listener({
+        url: () => failedUrl,
+        on: (event: string, handler: (errorText: string) => void) => {
+          if (event === 'socketerror') socketErrorHandler = handler
+        },
+      } as never)
+      socketErrorHandler?.(errorText)
+      return fakeResponse()
+    })
+    primeEvaluate(page)
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(snapshot.requestFailures).toEqual([{ url: failedUrl, errorText }])
+    expect(snapshot.resources).toContainEqual(
+      expect.objectContaining({ url: failedUrl, type: 'websocket', failed: true }),
+    )
+    expect(browser.close).toHaveBeenCalled()
+  })
+
+  it('does not record a WebSocket handshake that succeeds', async () => {
+    const page = fakePage()
+    const wsUrl = 'wss://example.com/live'
+    let route: ReturnType<typeof fakeWebSocketRoute> | undefined
+    page.goto = vi.fn(async () => {
+      const handler = page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+      route = fakeWebSocketRoute(wsUrl)
+      await handler(route as never)
+      // The handshake succeeds: socketerror never fires.
+      const wsCall = page.on.mock.calls.find(call => call[0] === 'websocket')
+      const listener = wsCall?.[1] as (webSocket: never) => void
+      listener({ url: () => wsUrl, on: vi.fn() } as never)
+      return fakeResponse()
+    })
+    primeEvaluate(page)
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    const snapshot = await collector.collect({ url: 'https://example.com/' })
+    expect(route?.connectToServer).toHaveBeenCalled()
+    expect(snapshot.requestFailures).toEqual([])
+    expect(snapshot.resources.filter(resource => resource.type === 'websocket')).toEqual([])
+    expect(browser.close).toHaveBeenCalled()
   })
 
   it('attaches the AI readiness profile to the snapshot', async () => {

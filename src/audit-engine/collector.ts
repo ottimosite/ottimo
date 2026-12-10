@@ -176,6 +176,21 @@ export class PlaywrightPageCollector implements PageCollector {
     const failures: Array<{ url: string; errorText: string }> = []
     const redirects = [target.href]
 
+    // A failed request never fires a `response` event, so without this
+    // the resource would be invisible to every rule that reads the
+    // resource list (including the failed-resource count). Shared by
+    // the HTTP requestfailed listener and the WebSocket socketerror
+    // listener below.
+    const recordFailedResource = (url: string, errorText: string, type: string) => {
+      failures.push({ url, errorText })
+      const existing = resources.get(url)
+      if (existing) {
+        existing.failed = true
+      } else if (resources.size < MAX_RESOURCES) {
+        resources.set(url, { url, type, failed: true })
+      }
+    }
+
     // While the synthetic interaction pass runs, no document navigation
     // may leave the audited page: a button whose handler navigates (or a
     // form that submits despite the candidate filter) is aborted instead
@@ -216,6 +231,43 @@ export class PlaywrightPageCollector implements PageCollector {
       await route.continue()
     })
 
+    // WebSocket connections bypass page.route entirely — Playwright only
+    // routes HTTP(S) requests there — so a page could otherwise open a
+    // WebSocket to an internal URL (the cloud metadata endpoint,
+    // loopback) that the HTTP subresource validation above would have
+    // aborted. Validate the handshake target with the same guard,
+    // mapping ws(s) to the equivalent http(s) URL first: the guard only
+    // accepts HTTP(S), and it judges the host and port, which are
+    // identical either way. A blocked handshake never connects — and a
+    // routed WebSocket that is not connected opens as a mock on the page
+    // side, so no socketerror fires for it: record the block explicitly,
+    // mirroring the requestfailed entry the HTTP abort produces, so the
+    // failed-resource check surfaces it.
+    await page.routeWebSocket('**/*', async webSocketRoute => {
+      const rawUrl = webSocketRoute.url()
+      const httpUrl = rawUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:')
+      try {
+        await assertRedirectTarget(httpUrl)
+      } catch {
+        recordFailedResource(rawUrl, 'Blocked by the audit security policy', 'websocket')
+        return
+      }
+      webSocketRoute.connectToServer()
+    })
+
+    // WebSocket handshakes never fire `request`/`response`/`requestfailed`
+    // (verified against Playwright 1.63 with a local server: a refused or
+    // server-rejected handshake only emits `socketerror` + `close` on the
+    // WebSocket object), so without this a failed handshake would be
+    // invisible to the failed-resource check. A handshake that fails
+    // after the route above connected it surfaces here with the
+    // browser's error text.
+    page.on('websocket', webSocket => {
+      webSocket.on('socketerror', errorText => {
+        recordFailedResource(webSocket.url(), errorText || 'Unknown network failure', 'websocket')
+      })
+    })
+
     // Page observers (LCP, layout-shift, event) are installed before
     // navigation, so they capture the whole page lifetime. CLS and INP
     // are computed in Node from the observed entries (see
@@ -240,20 +292,11 @@ export class PlaywrightPageCollector implements PageCollector {
       })
     })
     page.on('requestfailed', event => {
-      const url = event.url()
-      failures.push({
-        url,
-        errorText: event.failure()?.errorText ?? 'Unknown network failure',
-      })
-      // A failed request never fires a `response` event, so without
-      // this the resource would be invisible to every rule that reads
-      // the resource list (including the failed-resource count).
-      const existing = resources.get(url)
-      if (existing) {
-        existing.failed = true
-      } else if (resources.size < MAX_RESOURCES) {
-        resources.set(url, { url, type: event.resourceType(), failed: true })
-      }
+      recordFailedResource(
+        event.url(),
+        event.failure()?.errorText ?? 'Unknown network failure',
+        event.resourceType(),
+      )
     })
 
     try {
