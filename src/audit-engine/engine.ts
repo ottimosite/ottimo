@@ -8,7 +8,6 @@ export const AUDIT_ENGINE_VERSION = '0.1.0'
 const errorCode = (error: unknown): AuditErrorCode => {
   if (error instanceof AuditSecurityError) return 'security_blocked'
   if (error instanceof Error && /timeout/i.test(error.message)) return 'timeout'
-  if (error instanceof Error && /HTTP [45][0-9][0-9]/i.test(error.message)) return 'http_error'
   if (error instanceof Error && /browser|chromium|page/i.test(error.message)) return 'browser_error'
   return 'audit_failed'
 }

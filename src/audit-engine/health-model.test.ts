@@ -76,8 +76,45 @@ describe('website health model', () => {
     })
 
     expect(model.pages).toHaveLength(3)
-    expect(model.observations.map(item => item.kind)).toEqual(['performance.lcp', 'search.readiness'])
+    expect(model.observations.map(item => item.kind)).toEqual(['performance.lcp', 'search.readiness', 'search.meta-description', 'search.canonical'])
     expect(model.journeys[0].pageUrls).toContain('https://example.com/services/accounting')
     expect(model.journeys[0].rationale).toContain('no conversion analytics')
+  })
+
+  it('records the other already-measured web vitals as observations, in the same pattern as LCP', () => {
+    const model = buildWebsiteHealthModel({
+      websiteUrl: 'https://example.com',
+      pages: [
+        {
+          url: 'https://example.com/',
+          title: 'Example',
+          stats: {
+            source: 'live',
+            performance: { lcpMs: 1800, fcpMs: 900, cls: 0.05, inpMs: 120, ttfbMs: 300, mode: 'rendered-page' },
+          },
+        },
+        {
+          url: 'https://example.com/services/accounting',
+          title: 'Accounting services',
+          stats: { source: 'live', performance: { mode: 'rendered-page' } },
+        },
+      ],
+      issues: [],
+      actions: [],
+      generatedAt: '2026-09-19T20:00:00.000Z',
+    })
+
+    expect(model.observations.map(item => item.kind)).toEqual([
+      'performance.lcp',
+      'performance.fcp',
+      'performance.cls',
+      'performance.inp',
+      'performance.ttfb',
+    ])
+    // A page with no measured vitals contributes no observations.
+    expect(model.pages[1].observations).toEqual([])
+    const cls = model.observations.find(item => item.kind === 'performance.cls')
+    expect(cls?.value).toBe(0.05)
+    expect(cls?.unit).toBeUndefined()
   })
 })

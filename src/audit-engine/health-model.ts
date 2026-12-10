@@ -142,11 +142,70 @@ export function buildWebsiteHealthModel(input: {
         provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Browser-rendered performance measurement.' },
       })
     }
+    if (page.stats?.performance?.fcpMs !== undefined) {
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-fcp`,
+        kind: 'performance.fcp',
+        value: page.stats.performance.fcpMs,
+        unit: 'ms',
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Browser-rendered performance measurement.' },
+      })
+    }
+    if (page.stats?.performance?.cls !== undefined) {
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-cls`,
+        kind: 'performance.cls',
+        value: page.stats.performance.cls,
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Browser-rendered performance measurement.' },
+      })
+    }
+    if (page.stats?.performance?.inpMs !== undefined) {
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-inp`,
+        kind: 'performance.inp',
+        value: page.stats.performance.inpMs,
+        unit: 'ms',
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Browser-rendered performance measurement.' },
+      })
+    }
+    if (page.stats?.performance?.ttfbMs !== undefined) {
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-ttfb`,
+        kind: 'performance.ttfb',
+        value: page.stats.performance.ttfbMs,
+        unit: 'ms',
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Browser-rendered performance measurement.' },
+      })
+    }
     if (page.stats?.searchVisibility) {
       observations.push({
         id: `obs-${encodeURIComponent(page.url)}-search`,
         kind: 'search.readiness',
         value: page.stats.searchVisibility.titlePresent,
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Rendered document metadata and structure.' },
+      })
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-search-meta-description`,
+        kind: 'search.meta-description',
+        value: page.stats.searchVisibility.metaDescriptionPresent,
+        status: 'measured',
+        pageUrl: page.url,
+        provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Rendered document metadata and structure.' },
+      })
+      observations.push({
+        id: `obs-${encodeURIComponent(page.url)}-search-canonical`,
+        kind: 'search.canonical',
+        value: page.stats.searchVisibility.canonicalPresent,
         status: 'measured',
         pageUrl: page.url,
         provenance: { source: 'browser', observedAt: generatedAt, confidence: 'high', description: 'Rendered document metadata and structure.' },

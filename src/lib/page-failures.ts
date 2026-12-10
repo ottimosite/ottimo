@@ -20,8 +20,6 @@ export function plainPageFailureMessage(page: { code?: string; message?: string 
       return 'This page took too long to load.'
     case 'security_blocked':
       return 'This page couldn’t be audited for safety reasons.'
-    case 'http_error':
-      return 'This page returned an error.'
     case 'navigation_failed':
       return 'This page couldn’t be loaded.'
     case 'dns_failure':
