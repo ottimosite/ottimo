@@ -1,4 +1,5 @@
 import type { Audit, AuditIssue } from '../types/domain'
+import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
 
 const escapeHtml = (value: string | number | undefined) =>
@@ -10,6 +11,31 @@ const escapeHtml = (value: string | number | undefined) =>
     .replaceAll("'", '&#039;')
 
 const severityRank: Record<AuditIssue['severity'], number> = { critical: 4, high: 3, medium: 2, low: 1 }
+
+const pluralSuffix = (count: number) => (count === 1 ? '' : 's')
+
+/**
+ * Coverage line for the report header. Unlike auditCoverage's coverageNote,
+ * which is null for complete runs, this always says how much of the site the
+ * audit actually measured — the discovered total when it is recorded, the
+ * measured count alone for old audits without discovery stats, and a plain
+ * statement when nothing was measured. The reason suffixes reuse
+ * auditCoverage's wording so the export can never drift from the workspace
+ * and shared reports.
+ */
+function coverageLine(audit: Audit): string {
+  const { measuredPageCount, failedPageCount, discoveredPageCount, truncated } = auditCoverage(audit)
+  if (measuredPageCount === 0) return 'No pages were measured.'
+  if (typeof discoveredPageCount === 'number') {
+    let line = `Based on ${measuredPageCount} of ${discoveredPageCount} pages`
+    if (truncated && failedPageCount > 0) line += ` — ${failedPageCount} page${pluralSuffix(failedPageCount)} couldn’t be measured, and the crawl stopped at the page limit.`
+    else if (truncated) line += ` — the crawl stopped at the page limit, so ${discoveredPageCount - measuredPageCount} page${pluralSuffix(discoveredPageCount - measuredPageCount)} weren’t measured.`
+    else if (failedPageCount > 0) line += ` — ${failedPageCount} page${pluralSuffix(failedPageCount)} couldn’t be measured.`
+    return line
+  }
+  if (failedPageCount > 0) return `Based on ${measuredPageCount} of ${measuredPageCount + failedPageCount} pages — ${failedPageCount} page${pluralSuffix(failedPageCount)} couldn’t be measured.`
+  return `${measuredPageCount} pages measured`
+}
 
 export function buildAuditReportHtml(audit: Audit, websiteName?: string): string {
   const issues = [...audit.issues].sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity])
@@ -31,8 +57,8 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
   const changeRows = comparison?.changes.filter(change => change.type !== 'unchanged').map(change => `
     <tr><td>${escapeHtml(change.type)}</td><td>${escapeHtml(change.title)}</td><td>${escapeHtml(change.category)}</td><td>${escapeHtml(change.previousSeverity)} → ${escapeHtml(change.currentSeverity)}</td></tr>`).join('') ?? ''
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ottimo audit report — ${escapeHtml(title)}</title>
-<style>:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18221d;background:#f5f7ef}body{margin:0;padding:40px;background:#f5f7ef;line-height:1.55}main{max-width:980px;margin:auto;background:#fff;padding:48px;border:1px solid rgba(18,61,46,.16);border-radius:20px}h1,h2,h3{line-height:1.1;color:#123d2e}h1{font:normal 46px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:8px 0 12px}h2{font:normal 28px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin-top:42px}.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:900;color:#f05a3c}.meta,.muted{color:#6c776f}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0}.metric{padding:18px;background:#f5f7ef;border-radius:12px}.metric strong{display:block;font-size:24px;color:#123d2e}.finding{padding:22px 0;border-top:1px solid #dfe5df}.pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#e4f1df;font-size:12px;font-weight:800}.pill.critical,.pill.high{background:#fbe1db}.evidence{font-size:13px;color:#526158}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:11px;border-bottom:1px solid #dfe5df;vertical-align:top}th{color:#526158;font-size:12px;text-transform:uppercase;letter-spacing:.05em}.note{padding:16px;background:#e4f1df;border-radius:12px;margin-top:20px}footer{margin-top:48px;padding-top:20px;border-top:1px solid #dfe5df;font-size:12px;color:#6c776f}@media(max-width:700px){body{padding:12px}main{padding:26px}.summary{grid-template-columns:repeat(2,1fr)}h1{font-size:36px}}@media print{body{padding:0;background:#fff}main{border:0;padding:24px;max-width:none}.finding{break-inside:avoid}}</style></head>
-<body><main><span class="eyebrow">Ottimo audit report</span><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(audit.url)} · Audited ${escapeHtml(formatDateTime(audit.createdAt))}</p>
+<style>:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18221d;background:#f5f7ef}body{margin:0;padding:40px;background:#f5f7ef;line-height:1.55}main{max-width:980px;margin:auto;background:#fff;padding:48px;border:1px solid rgba(18,61,46,.16);border-radius:20px}h1,h2,h3{line-height:1.1;color:#123d2e}h1{font:normal 46px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:8px 0 12px}h2{font:normal 28px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin-top:42px}.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:900;color:#f05a3c}.meta,.muted{color:#6c776f}.coverage{margin:4px 0 0;font-weight:700;color:#123d2e}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0}.metric{padding:18px;background:#f5f7ef;border-radius:12px}.metric strong{display:block;font-size:24px;color:#123d2e}.finding{padding:22px 0;border-top:1px solid #dfe5df}.pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#e4f1df;font-size:12px;font-weight:800}.pill.critical,.pill.high{background:#fbe1db}.evidence{font-size:13px;color:#526158}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:11px;border-bottom:1px solid #dfe5df;vertical-align:top}th{color:#526158;font-size:12px;text-transform:uppercase;letter-spacing:.05em}.note{padding:16px;background:#e4f1df;border-radius:12px;margin-top:20px}footer{margin-top:48px;padding-top:20px;border-top:1px solid #dfe5df;font-size:12px;color:#6c776f}@media(max-width:700px){body{padding:12px}main{padding:26px}.summary{grid-template-columns:repeat(2,1fr)}h1{font-size:36px}}@media print{body{padding:0;background:#fff}main{border:0;padding:24px;max-width:none}.finding{break-inside:avoid}}</style></head>
+<body><main><span class="eyebrow">Ottimo audit report</span><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(audit.url)} · Audited ${escapeHtml(formatDateTime(audit.createdAt))}</p><p class="coverage">${escapeHtml(coverageLine(audit))}</p>
 <div class="summary"><div class="metric"><span class="muted">Health</span><strong>${escapeHtml(health)}</strong></div><div class="metric"><span class="muted">Findings</span><strong>${audit.issues.length}</strong></div><div class="metric"><span class="muted">Open findings</span><strong>${audit.issues.filter(issue => issue.status !== 'resolved').length}</strong></div><div class="metric"><span class="muted">Analysis</span><strong>${formatDuration(audit.durationMs)}</strong></div></div>
 <h2>Executive summary</h2><p>Ottimo interprets the evidence collected during this audit and separates measured observations from unavailable data. This report reflects the saved audit state at the time it was generated.</p>
 <div class="note"><strong>Audit basis:</strong> ${escapeHtml((audit.standards ?? []).join(' · ') || 'Standards not recorded')}</div>

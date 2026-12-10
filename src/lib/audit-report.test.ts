@@ -23,6 +23,48 @@ const audit: Audit = {
 }
 
 describe('audit report export',()=>{
+  const measuredPages = (count: number) => Array.from({ length: count }, (_, i) => ({
+    url: `https://example.com/page-${i + 1}`, archetype: 'page', observations: [], issueIds: [], actionIds: [],
+  }))
+  const healthModelFor = (count: number) => ({
+    pages: measuredPages(count),
+  }) as unknown as Audit['healthModel']
+  const discoveryFor = (discoveredPageCount: number) => ({
+    source: 'live' as const,
+    discovery: {
+      finalUrl: 'https://example.com', https: true, robotsFound: false, sitemapFound: false,
+      discoveredPageCount, technologies: [],
+    },
+  })
+  it('states coverage for a truncated run',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10), stats: discoveryFor(15), truncated: true }, 'Example')
+    expect(html).toContain('Based on 10 of 15 pages')
+    expect(html).toContain('the crawl stopped at the page limit, so 5 pages weren’t measured')
+  })
+  it('states coverage for a complete run',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10), stats: discoveryFor(10) }, 'Example')
+    expect(html).toContain('Based on 10 of 10 pages')
+  })
+  it('states coverage for a partial run with failed pages',()=>{
+    const html = buildAuditReportHtml({
+      ...audit, healthModel: healthModelFor(10), stats: discoveryFor(12), partial: true,
+      failedPages: [
+        { url: 'https://example.com/page-11', code: 'load_failed', message: 'Page could not be loaded.' },
+        { url: 'https://example.com/page-12', code: 'load_failed', message: 'Page could not be loaded.' },
+      ],
+    }, 'Example')
+    expect(html).toContain('Based on 10 of 12 pages')
+    expect(html).toContain('2 pages couldn’t be measured')
+  })
+  it('states the measured count when no discovery total was recorded',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10) }, 'Example')
+    expect(html).toContain('10 pages measured')
+    expect(html).not.toContain('Based on 10 of')
+  })
+  it('falls back safely for an old audit with no health model or stats',()=>{
+    expect(() => buildAuditReportHtml(audit, 'Example')).not.toThrow()
+    expect(buildAuditReportHtml(audit, 'Example')).toContain('No pages were measured.')
+  })
   it('builds a deterministic evidence-backed HTML report',()=>{
     const html=buildAuditReportHtml(audit,'Example')
     expect(html).toContain('Example')
