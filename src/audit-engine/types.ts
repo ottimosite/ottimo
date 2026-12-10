@@ -5,7 +5,7 @@ export type CheckStatus = 'pass' | 'fail' | 'not_applicable' | 'unavailable'
 export type HealthStatus = 'good' | 'needs-improvement' | 'needs-attention' | 'not-measured'
 export interface AuditCategoryScore { category: AuditCategory; score?: number; checks: number; passed: number; failed: number; unavailable: number; weight: number }
 export interface AuditHealth { score?: number; status: HealthStatus; measuredCategories: AuditCategory[]; excludedCategories: AuditCategory[]; checks: number; passed: number; failed: number; unavailable: number; categoryScores: AuditCategoryScore[]; methodology: string }
-export type AuditErrorCode = 'invalid_url' | 'security_blocked' | 'dns_failure' | 'timeout' | 'navigation_failed' | 'http_error' | 'response_too_large' | 'browser_error' | 'audit_failed'
+export type AuditErrorCode = 'invalid_url' | 'security_blocked' | 'dns_failure' | 'timeout' | 'navigation_failed' | 'response_too_large' | 'browser_error' | 'audit_failed'
 export interface AuditError { code: AuditErrorCode; message: string; recoverable: boolean }
 export interface AuditEvidence { id:string; category:AuditCategory; kind:'dom'|'network'|'timing'|'accessibility'|'http'|'resource'; description:string; value?:string|number|boolean; unit?:string; source:'playwright'|'browser-performance'|'axe-core'|'server-fetch'; url?:string; selector?:string; observedAt:string }
 export interface AuditMeasurement { id:string; category:AuditCategory; metric:string; value?:number; unit?:string; status:MeasurementStatus; source?:string; evidenceIds:string[] }

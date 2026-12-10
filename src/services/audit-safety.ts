@@ -4,7 +4,6 @@ export interface AuditSafetyLimits {
   timeoutMs: number
   maxResources: number
   maxHtmlBytes: number
-  maxRedirects: number
 }
 
 export const DEFAULT_AUDIT_SAFETY_LIMITS: Readonly<AuditSafetyLimits> = {
@@ -13,7 +12,6 @@ export const DEFAULT_AUDIT_SAFETY_LIMITS: Readonly<AuditSafetyLimits> = {
   timeoutMs: 10_000,
   maxResources: 500,
   maxHtmlBytes: 5 * 1024 * 1024,
-  maxRedirects: 5,
 }
 
 export function clampAuditLimits(input: Partial<AuditSafetyLimits> = {}): AuditSafetyLimits {
@@ -23,7 +21,6 @@ export function clampAuditLimits(input: Partial<AuditSafetyLimits> = {}): AuditS
     timeoutMs: Math.min(Math.max(Math.floor(input.timeoutMs ?? DEFAULT_AUDIT_SAFETY_LIMITS.timeoutMs), 1_000), 15_000),
     maxResources: Math.min(Math.max(Math.floor(input.maxResources ?? DEFAULT_AUDIT_SAFETY_LIMITS.maxResources), 50), 500),
     maxHtmlBytes: Math.min(Math.max(Math.floor(input.maxHtmlBytes ?? DEFAULT_AUDIT_SAFETY_LIMITS.maxHtmlBytes), 256 * 1024), 5 * 1024 * 1024),
-    maxRedirects: Math.min(Math.max(Math.floor(input.maxRedirects ?? DEFAULT_AUDIT_SAFETY_LIMITS.maxRedirects), 0), 5),
   }
 }
 

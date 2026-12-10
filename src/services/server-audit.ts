@@ -249,7 +249,6 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
     healthModel,
     durationMs: site.run.durationMs,
     standards: ['WCAG 2.2 AA', 'Core Web Vitals', 'Technical SEO'],
-    diagnostics: first.diagnostics,
     stats: {
       ...firstStats,
       resourcePerformance,
