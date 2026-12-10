@@ -120,7 +120,7 @@ When an application feature is wired to Supabase, its development configuration 
 `npm run dev` has two modes, and the default is not the real one:
 
 - **Demo mode (default).** Without `VITE_AUTH_REQUIRED`, the app serves a demo session ("Demo workspace") and never asks you to sign in. You can look at the shell, but the workspace pages are server-backed and the functions return 401 without a session cookie, so you cannot add websites or run audits. Demo mode is for looking at the UI, not for using the product.
-- **Real local mode.** With `VITE_AUTH_REQUIRED=true` in `.env` (written by `npm run setup:local`), the app uses the real local Supabase Auth: sign up in the app, open the sign-in link from Inbucket (below), and you get a real workspace in the local database. This is the mode local audits run in.
+- **Real local mode.** With `VITE_AUTH_REQUIRED=true` in `.env` (written by `npm run setup:local`), the app uses the real local Supabase Auth: sign up in the app, open the sign-in link from Mailpit (below), and you get a real workspace in the local database. This is the mode local audits run in.
 
 To switch back to demo mode, set `VITE_AUTH_REQUIRED=false` in `.env` and restart `npm run dev`.
 
@@ -134,7 +134,7 @@ Browser → Local Supabase Auth → Local PostgreSQL
 
 Never use production credentials for local testing.
 
-Sign-up mail never leaves the machine: the local stack's Inbucket catches it at http://127.0.0.1:54324. Sign up in the app, open Inbucket, find the "Your sign-in link" email and click the link. It points at the local app's auth-verify function, which redirects to /auth/confirm — press **Sign me in** there (the token is only spent by that explicit submit) and you land on /app/dashboard with a workspace in the local database.
+Sign-up mail never leaves the machine: the local stack's Mailpit catches it at http://127.0.0.1:54324. Sign up in the app, open Mailpit, find the "Your sign-in link" email and click the link. It points at the local app's auth-verify function, which redirects to /auth/confirm — press **Sign me in** there (the token is only spent by that explicit submit) and you land on /app/dashboard with a workspace in the local database.
 
 The link works because the local Auth service is configured for the app: `supabase/config.toml` sets `site_url` to `http://127.0.0.1:5173` and the magic-link template (`supabase/templates/magic_link.html`) points straight at `/.netlify/functions/auth-verify?token_hash=…&type=magiclink`, mirroring the production template. After editing `config.toml` or the template, restart the stack (`npx supabase stop && npx supabase db start`) for Auth to pick it up.
 

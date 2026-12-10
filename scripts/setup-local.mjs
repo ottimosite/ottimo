@@ -12,7 +12,7 @@
  * the five managed keys are written, and an existing worker secret is
  * kept rather than regenerated.
  *
- * Run it again after `supabase stop` / `supabase db start` if the local
+ * Run it again after `supabase stop` / `supabase start` if the local
  * keys ever change; the stack is disposable, so the values are too.
  */
 import { spawnSync } from 'node:child_process'
@@ -27,7 +27,7 @@ const ENV_PATH = path.join(REPO_ROOT, '.env')
 const LOCAL_API_URL = 'http://127.0.0.1:54321'
 const APP_URL = 'http://127.0.0.1:5173'
 const STUDIO_URL = 'http://127.0.0.1:54323'
-const INBUCKET_URL = 'http://127.0.0.1:54324'
+const MAILPIT_URL = 'http://127.0.0.1:54324'
 
 /** Keys this script owns in `.env`, in file order. */
 const MANAGED_KEYS = [
@@ -40,8 +40,11 @@ const MANAGED_KEYS = [
 
 /**
  * Parse `supabase status` output into the values `.env` needs.
- * Accepts both the JSON form (`supabase status -o json`) and the plain
- * text form, so the script does not depend on one output format.
+ * Accepts the JSON form (`supabase status -o json`) and both plain-text
+ * forms: the old labelled lines ("API URL:", "anon key:",
+ * "service_role key:") and the current boxed tables ("Project URL │",
+ * "Publishable │", "Secret │"). The boxed form's Publishable value is
+ * the anon key and its Secret value is the service-role key.
  * Throws when a value is missing.
  */
 export function parseSupabaseStatus(output) {
@@ -56,9 +59,16 @@ export function parseSupabaseStatus(output) {
     anonKey = parsed.ANON_KEY ?? parsed.anonKey ?? parsed.anon_key
     serviceRoleKey = parsed.SERVICE_ROLE_KEY ?? parsed.serviceRoleKey ?? parsed.service_role_key
   } else {
-    apiUrl = trimmed.match(/^\s*API URL:\s*(\S+)\s*$/im)?.[1]
-    anonKey = trimmed.match(/^\s*anon key:\s*(\S+)\s*$/im)?.[1]
-    serviceRoleKey = trimmed.match(/^\s*service_role key:\s*(\S+)\s*$/im)?.[1]
+    // Old labelled lines first, then the current boxed-table rows.
+    apiUrl =
+      trimmed.match(/^\s*API URL:\s*(\S+)\s*$/im)?.[1] ??
+      trimmed.match(/^\s*│\s*Project URL\s*│\s*(\S+)/im)?.[1]
+    anonKey =
+      trimmed.match(/^\s*anon key:\s*(\S+)\s*$/im)?.[1] ??
+      trimmed.match(/^\s*│\s*Publishable\s*│\s*(\S+)/im)?.[1]
+    serviceRoleKey =
+      trimmed.match(/^\s*service_role key:\s*(\S+)\s*$/im)?.[1] ??
+      trimmed.match(/^\s*│\s*Secret\s*│\s*(\S+)/im)?.[1]
   }
 
   const missing = []
@@ -171,7 +181,7 @@ function readLocalStatus() {
   if (result.status !== 0) {
     throw new Error(
       "The local Supabase stack is not running ('supabase status' failed). " +
-        "Start it with 'npx supabase db start' — the first start downloads the container images and takes about 15–20 minutes — then run 'npm run setup:local' again.",
+        "Start it with 'npx supabase start' — the first start downloads the container images and takes about 15–20 minutes — then run 'npm run setup:local' again.",
     )
   }
   return parseSupabaseStatus(result.stdout)
@@ -196,8 +206,8 @@ function main() {
   console.log(`Wrote local values to ${ENV_PATH} (VITE_AUTH_REQUIRED=true, so the next 'npm run dev' signs in for real instead of demo mode).`)
   console.log(`App:      ${APP_URL}`)
   console.log(`Studio:   ${STUDIO_URL}`)
-  console.log(`Inbucket: ${INBUCKET_URL} (sign-up mail lands here)`)
-  console.log(`Next: run 'npm run dev', then sign up in the app and open the link from Inbucket.`)
+  console.log(`Mailpit:  ${MAILPIT_URL} (sign-up mail lands here)`)
+  console.log(`Next: run 'npm run dev', then sign up in the app and open the link from Mailpit.`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
