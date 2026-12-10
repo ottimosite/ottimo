@@ -178,9 +178,11 @@ export function NewAudit() {
     startedRef.current = true
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let resolveWait: (() => void) | undefined
 
     const wait = (milliseconds: number) => new Promise<void>(resolve => {
-      timer = setTimeout(resolve, milliseconds)
+      resolveWait = resolve
+      timer = setTimeout(() => { resolveWait = undefined; resolve() }, milliseconds)
     })
 
     const run = async () => {
@@ -259,7 +261,18 @@ export function NewAudit() {
     void run()
     return () => {
       cancelled = true
+      // StrictMode double-invokes this effect in dev: the first mount's
+      // run is cancelled above, so the guard must be released or the
+      // remount returns early and nothing ever polls again — the run page
+      // then sits on the scanning screen after the audit finishes.
+      // Re-running is safe: audit-start is idempotent (PR #334), so the
+      // remount reattaches to the same job instead of queueing a
+      // duplicate.
+      startedRef.current = false
       if (timer) clearTimeout(timer)
+      // A wait cut short by cleanup must resolve instead of hanging
+      // forever: the cancelled run would otherwise never finish.
+      resolveWait?.()
     }
   }, [attempt, categories, navigate, requestedAuditId, requestedUrl, requestedWebsiteId])
 
