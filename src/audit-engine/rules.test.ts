@@ -261,6 +261,91 @@ describe('audit engine rules', () => {
     expect(context.findings.some(item => item.title === 'Images must have alternate text')).toBe(false)
   })
 
+  it('gives axe findings specific guidance for a known rule', () => {
+    const context = {
+      page: {
+        ...page,
+        html: '<html><head><title>Example</title></head><body><button></button></body></html>',
+        accessibility: {
+          violations: [
+            {
+              id: 'button-name',
+              impact: 'critical',
+              help: 'Buttons must have discernible text',
+              description: 'Ensure buttons have discernible text',
+              nodes: [{ target: ['button'] }],
+            },
+          ],
+        },
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    const findings = context.findings.filter(item => item.title === 'Buttons must have discernible text')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].impact).toBe(
+      'Screen reader users cannot tell what the button does, because it has no discernible text.',
+    )
+    expect(findings[0].recommendation).toBe(
+      'Give every button discernible text, an aria-label, or an aria-labelledby reference that names its action.',
+    )
+  })
+
+  it('falls back to the generic wording for an unmapped axe rule', () => {
+    const context = {
+      page: {
+        ...page,
+        html: '<html><head><title>Example</title></head><body></body></html>',
+        accessibility: {
+          violations: [
+            {
+              id: 'some-future-rule',
+              impact: 'moderate',
+              help: 'Some future rule',
+              description: 'Ensure some future thing',
+              nodes: [{ target: ['div'] }],
+            },
+          ],
+        },
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    const findings = context.findings.filter(item => item.title === 'Some future rule')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].impact).toBe(
+      'axe-core identified an accessibility rule violation in the rendered page.',
+    )
+    expect(findings[0].recommendation).toBe(
+      'Review the affected nodes and fix the underlying WCAG issue.',
+    )
+  })
+
+  it('still skips the axe image-alt violation and keeps the image-alt finding', () => {
+    const context = {
+      page,
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    expect(context.checks.some(item => item.criterion === 'axe-image-alt')).toBe(false)
+    expect(context.findings.some(item => item.title === 'Images must have alternate text')).toBe(false)
+    const findings = context.findings.filter(item => item.title === 'Images are missing alternative text')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].impact).toBe('Screen-reader users may miss meaningful image content.')
+    expect(findings[0].recommendation).toBe(
+      'Add concise alt text to informative images and empty alt text to decorative images.',
+    )
+  })
+
   it('ignores images that never render: comments, noscript and template', () => {
     const context = {
       page: {
