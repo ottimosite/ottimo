@@ -6,6 +6,7 @@ import type {
   AuditMeasurement,
   AuditRuleContext,
 } from './types'
+import { robotsRulePattern } from './discovery'
 
 const makeId = (prefix: string, value: string) => {
   let hash = 2166136261
@@ -162,7 +163,11 @@ const isCrawlerBlocked = (
   )
   const disallow = applies.flatMap(group => group.disallow)
   const allow = applies.flatMap(group => group.allow)
-  const matchesRoot = (rule: string) => rule === '/' || '/'.startsWith(rule)
+  // A rule covers the site root when its RFC 9309 pattern matches
+  // `/` — so `Disallow: /*` and `Disallow: /$` both block the root,
+  // while a plain `/private` does not. The same matcher the crawl
+  // itself uses, so the check and the crawler agree.
+  const matchesRoot = (rule: string) => robotsRulePattern(rule).test('/')
   const denied = disallow.filter(matchesRoot).sort((a, b) => b.length - a.length)[0]
   const permitted = allow.filter(matchesRoot).sort((a, b) => b.length - a.length)[0]
   if (!denied) return false
