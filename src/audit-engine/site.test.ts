@@ -65,6 +65,54 @@ describe('SiteAuditEngine', () => {
     expect(result.truncated).toBe(true)
   })
 
+  it('counts a depth-2 page linked only from a measured page in the discovered total', async () => {
+    // /two is linked only from /one (a depth-1 page) and is not in the
+    // sitemap, so depth-1 discovery never sees it. Measuring /one must
+    // still count it towards the "Based on N of M pages" total.
+    const pages = new Map([
+      ['https://example.com/', '<a href="/one">One</a>'],
+      ['https://example.com/one', '<a href="/two">Two</a>'],
+    ])
+    const fake = { audit: async ({ url }: { url: string }) => report(url, pages.get(url) ?? '') }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    expect(result.pages).toHaveLength(2)
+    expect(result.pages.map(item => item.url)).not.toContain('https://example.com/two')
+    expect(result.discoveredUrls).toContain('https://example.com/two')
+    expect(result.discoveredUrls).toHaveLength(3)
+    expect(result.truncated).toBe(true)
+  })
+
+  it('does not report truncated when every discovered page was measured', async () => {
+    // The old queue-full disjunct reported truncated whenever the
+    // queue was full, even when the site had exactly maxPages pages.
+    const pages = new Map([
+      ['https://example.com/', '<a href="/about">About</a>'],
+      ['https://example.com/about', '<a href="/">Home</a>'],
+    ])
+    const fake = { audit: async ({ url }: { url: string }) => report(url, pages.get(url) ?? '') }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 2 })
+    expect(result.pages).toHaveLength(2)
+    expect(result.discoveredUrls).toHaveLength(2)
+    expect(result.truncated).toBe(false)
+  })
+
+  it('does not count links from a page that failed to load', async () => {
+    // /deep is linked only from /flaky's HTML, which was never
+    // measured because the page failed — no extra fetch is made to
+    // find it, so it must not appear in the discovered total.
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        if (url === 'https://example.com/flaky') return failedReport(url)
+        return report(url, '<a href="/flaky">Flaky</a>')
+      },
+    }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    expect(result.pages).toHaveLength(2)
+    expect(result.discoveredUrls).not.toContain('https://example.com/deep')
+    expect(result.discoveredUrls).toHaveLength(2)
+    expect(result.truncated).toBe(false)
+  })
+
   it('prefers sitemap URLs and excludes robots-disallowed pages', async () => {
     const html = '<a href="/linked">Linked</a><a href="/private/secret">Private</a>'
     const audited: string[] = []
