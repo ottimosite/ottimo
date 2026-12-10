@@ -37,6 +37,26 @@ function coverageLine(audit: Audit): string {
   return `${measuredPageCount} pages measured`
 }
 
+/**
+ * Technology fingerprint section. Reads the same source as the app's
+ * "What powers this site" card (IntelligencePanel in AuditOverview.tsx):
+ * stats.discovery.technologySignals for the list and
+ * stats.discovery.technologySummary.signals.length for the unique-signal
+ * count, so the export can never disagree with the workspace view. The
+ * other copies of the signals — stats.technologySignals (first page only)
+ * and healthModel.siteIntelligence.technology.signals (a parallel copy
+ * built from the same per-page signals) — are deliberately not used here.
+ * Old audits without stats fall back to the app's empty state.
+ */
+function technologySection(audit: Audit): string {
+  const technologies = audit.stats?.discovery?.technologySignals ?? []
+  if (!technologies.length) return '<h2>Technology fingerprint</h2><p class="muted">No technology could be identified confidently from the rendered pages.</p>'
+  const uniqueCount = audit.stats?.discovery?.technologySummary?.signals.length ?? technologies.length
+  const signalRows = technologies.map(signal => `
+    <li><strong>${escapeHtml(signal.name)}</strong> <span class="muted">${escapeHtml(signal.category)} · ${escapeHtml(signal.confidence)} confidence · ${escapeHtml(signal.evidence)}</span></li>`).join('')
+  return `<h2>Technology fingerprint</h2><ul>${signalRows}</ul><p class="muted">${uniqueCount} unique signals across the audited pages.</p>`
+}
+
 export function buildAuditReportHtml(audit: Audit, websiteName?: string): string {
   const issues = [...audit.issues].sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity])
   const actions = [...(audit.actions ?? [])].sort((a, b) => b.priorityScore - a.priorityScore)
@@ -62,6 +82,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
 <div class="summary"><div class="metric"><span class="muted">Health</span><strong>${escapeHtml(health)}</strong></div><div class="metric"><span class="muted">Findings</span><strong>${audit.issues.length}</strong></div><div class="metric"><span class="muted">Open findings</span><strong>${audit.issues.filter(issue => issue.status !== 'resolved').length}</strong></div><div class="metric"><span class="muted">Analysis</span><strong>${formatDuration(audit.durationMs)}</strong></div></div>
 <h2>Executive summary</h2><p>Ottimo interprets the evidence collected during this audit and separates measured observations from unavailable data. This report reflects the saved audit state at the time it was generated.</p>
 <div class="note"><strong>Audit basis:</strong> ${escapeHtml((audit.standards ?? []).join(' · ') || 'Standards not recorded')}</div>
+${technologySection(audit)}
 <h2>Priority actions</h2>${actions.length ? `<table><thead><tr><th>Action</th><th>Priority</th><th>Impact</th><th>Effort</th><th>Lifecycle</th></tr></thead><tbody>${actionRows}</tbody></table>` : '<p class="muted">No optimisation actions were recorded for this audit.</p>'}
 <h2>Key findings</h2>${issueRows || '<p class="muted">No findings were recorded.</p>'}
 ${comparison ? `<h2>What changed since the previous audit?</h2><div class="summary"><div class="metric"><span class="muted">Resolved</span><strong>${comparison.resolved}</strong></div><div class="metric"><span class="muted">New</span><strong>${comparison.newFindings}</strong></div><div class="metric"><span class="muted">Improved</span><strong>${comparison.improved}</strong></div><div class="metric"><span class="muted">Regressed</span><strong>${comparison.regressed}</strong></div></div>${changeRows ? `<table><thead><tr><th>Change</th><th>Finding</th><th>Category</th><th>Severity</th></tr></thead><tbody>${changeRows}</tbody></table>` : '<p class="muted">No material changes were detected.</p>'}` : ''}
