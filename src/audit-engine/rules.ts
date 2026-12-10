@@ -591,6 +591,17 @@ export function runAuditRules(
       url: page.finalUrl,
     })
 
+    // A canonical is only valid if it is a normalised URL on the
+    // same origin as the audited page: a cross-origin canonical
+    // consolidates indexing signals away from this site. The check
+    // must fail for it — the scorer only penalises failed checks, so
+    // a passing check would leave the cross-origin finding below
+    // with zero score impact. A same-origin canonical to a different
+    // page still passes: that is legitimate canonicalisation.
+    const canonicalCrossOrigin =
+      page.searchVisibility?.canonicalNormalised === true &&
+      page.searchVisibility.canonicalSameOrigin === false
+
     check(context, {
       category: 'seo',
       criterion: 'canonical-url',
@@ -599,14 +610,18 @@ export function runAuditRules(
         : !page.searchVisibility?.canonicalPresent
           ? 'unavailable'
           : page.searchVisibility.canonicalNormalised
-            ? 'pass'
+            ? canonicalCrossOrigin
+              ? 'fail'
+              : 'pass'
             : 'fail',
       message: documentFailed
         ? documentErrorMessage
         : !page.searchVisibility?.canonicalPresent
           ? 'No canonical URL was observed.'
           : page.searchVisibility.canonicalNormalised
-            ? 'The canonical URL is a valid normalised URL.'
+            ? canonicalCrossOrigin
+              ? 'The canonical URL points to another origin.'
+              : 'The canonical URL is a valid normalised URL.'
             : 'The canonical URL could not be normalised.',
       evidenceIds: [canonicalEvidence.id],
     })
