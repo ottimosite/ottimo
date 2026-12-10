@@ -92,10 +92,16 @@ const seo = (html: string) => ({
 // `*-alt` attributes do not count (the old /\balt\s*=/ test matched
 // them, because `-` is a word boundary).
 const imagesMissingAlt = (html: string) => {
+  // Each strip must also consume an unterminated opener through the
+  // end of the string: a browser treats an unterminated comment (and
+  // likewise an unclosed <noscript>/<template>) as swallowing the
+  // rest of the document, so any <img> after it never renders. A
+  // lazy `*?-->` alone leaves a bare `<!--` behind, which is both
+  // a counting error and an incomplete sanitization.
   const rendered = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?(?:<\/noscript\s*>|$)/gi, '')
+    .replace(/<template\b[^>]*>[\s\S]*?(?:<\/template\s*>|$)/gi, '')
   const missing: Array<{ src?: string; tag: string }> = []
   for (const match of rendered.matchAll(/<img\b([^>]*)>/gi)) {
     const attrs = match[1]

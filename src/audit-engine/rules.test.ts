@@ -230,6 +230,33 @@ describe('audit engine rules', () => {
     expect(findings[0].resourceUrl).toBe('https://example.test/real.jpg')
   })
 
+  it('ignores images inside unterminated comments, noscript and template', () => {
+    // An unterminated opener swallows the rest of the document in a
+    // browser, so any <img> after it never renders and must not be
+    // counted. The strips must consume through end of string, not
+    // just through a closing tag that never comes.
+    for (const html of [
+      '<html><head><title>Example</title></head><body><!-- <img src="/comment.jpg">',
+      '<html><head><title>Example</title></head><body><noscript><img src="/noscript.jpg">',
+      '<html><head><title>Example</title></head><body><template><img src="/template.jpg">',
+    ]) {
+      const context = {
+        page: {
+          ...page,
+          html,
+          accessibility: { violations: [] },
+        },
+        evidence: [] as import('./types').AuditEvidence[],
+        measurements: [] as import('./types').AuditMeasurement[],
+        checks: [] as import('./types').AuditCheck[],
+        findings: [] as import('./types').AuditFinding[],
+      }
+      runAuditRules(context, ['accessibility'])
+      expect(context.checks.find(item => item.criterion === 'image-alt')?.status).toBe('pass')
+      expect(context.findings.some(item => item.title === 'Images are missing alternative text')).toBe(false)
+    }
+  })
+
   it('exempts decorative images and does not accept data-alt as alt text', () => {
     const context = {
       page: {
