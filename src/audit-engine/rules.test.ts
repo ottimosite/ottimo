@@ -158,7 +158,7 @@ describe('audit engine rules', () => {
 
     // Everything that judges the document is unknown: the HTML is
     // the server's error response, not the audited page.
-    for (const criterion of ['ttfb', 'fcp', 'lcp', 'cls', 'inp', 'title', 'meta-description', 'canonical-url', 'axe-image-alt', 'document-language', 'image-alt', 'resource-http-status', 'network-failed-resources', 'structured-data-present', 'structured-data-valid']) {
+    for (const criterion of ['ttfb', 'fcp', 'lcp', 'cls', 'inp', 'title', 'meta-description', 'canonical-url', 'document-language', 'image-alt', 'resource-http-status', 'network-failed-resources', 'structured-data-present', 'structured-data-valid']) {
       expect(context.checks.find(item => item.criterion === criterion)?.status).toBe('unavailable')
     }
 
@@ -175,12 +175,98 @@ describe('audit engine rules', () => {
     expect(health.status).toBe('not-measured')
     expect(health.failed).toBe(1)
     expect(health.checks).toBe(1)
-    expect(health.unavailable).toBe(19)
+    expect(health.unavailable).toBe(18)
     expect(health.measuredCategories).toEqual([])
     expect(health.categoryScores.find(item => item.category === 'technical')?.score).toBe(50)
     for (const category of ['performance', 'accessibility', 'seo', 'ai'] as const) {
       expect(health.categoryScores.find(item => item.category === category)?.score).toBeUndefined()
     }
+  })
+
+  it('measures image-alt once when axe and the page agree', () => {
+    // The base fixture has both signals for the same image: an
+    // <img> without alt in the HTML and an axe image-alt violation.
+    // It must produce one check and one finding, not two.
+    const context = { page, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(context, ['accessibility'])
+    expect(context.checks.some(item => item.criterion === 'axe-image-alt')).toBe(false)
+    expect(context.checks.find(item => item.criterion === 'image-alt')?.status).toBe('fail')
+    const findings = context.findings.filter(item => item.title === 'Images are missing alternative text')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].resourceUrl).toBe('https://example.test/hero.jpg')
+    expect(context.findings.some(item => item.title === 'Images must have alternate text')).toBe(false)
+  })
+
+  it('ignores images that never render: comments, noscript and template', () => {
+    const context = {
+      page: {
+        ...page,
+        html: '<html><head><title>Example</title></head><body><!-- <img src="/comment.jpg"> --><noscript><img src="/noscript.jpg"></noscript><template><img src="/template.jpg"></template></body></html>',
+        accessibility: { violations: [] },
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    expect(context.checks.find(item => item.criterion === 'image-alt')?.status).toBe('pass')
+    expect(context.findings.some(item => item.title === 'Images are missing alternative text')).toBe(false)
+
+    // One real image among the non-rendered ones is still caught.
+    const realContext = {
+      page: {
+        ...context.page,
+        html: '<html><head><title>Example</title></head><body><!-- <img src="/comment.jpg"> --><img src="/real.jpg"></body></html>',
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(realContext, ['accessibility'])
+    const findings = realContext.findings.filter(item => item.title === 'Images are missing alternative text')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].resourceUrl).toBe('https://example.test/real.jpg')
+  })
+
+  it('exempts decorative images and does not accept data-alt as alt text', () => {
+    const context = {
+      page: {
+        ...page,
+        html: '<html><head><title>Example</title></head><body><img src="/deco.jpg" role="presentation"><img src="/deco2.jpg" role="none"><img src="/empty.jpg" alt=""><img src="/real.jpg" data-alt="hero"><img src="/ok.jpg" data-alt="hero" alt="A real description"></body></html>',
+        accessibility: { violations: [] },
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    expect(context.checks.find(item => item.criterion === 'image-alt')?.status).toBe('fail')
+    const findings = context.findings.filter(item => item.title === 'Images are missing alternative text')
+    expect(findings).toHaveLength(1)
+    expect(findings[0].resourceUrl).toBe('https://example.test/real.jpg')
+  })
+
+  it('emits one finding per offending image', () => {
+    const context = {
+      page: {
+        ...page,
+        html: '<html><head><title>Example</title></head><body><img src="/one.jpg"><img src="/two.jpg"><img src="/ok.jpg" alt="Fine"></body></html>',
+        accessibility: { violations: [] },
+      },
+      evidence: [] as import('./types').AuditEvidence[],
+      measurements: [] as import('./types').AuditMeasurement[],
+      checks: [] as import('./types').AuditCheck[],
+      findings: [] as import('./types').AuditFinding[],
+    }
+    runAuditRules(context, ['accessibility'])
+    expect(context.checks.find(item => item.criterion === 'image-alt')?.status).toBe('fail')
+    const findings = context.findings.filter(item => item.title === 'Images are missing alternative text')
+    expect(findings).toHaveLength(2)
+    expect(findings.map(item => item.resourceUrl).sort()).toEqual(['https://example.test/one.jpg', 'https://example.test/two.jpg'])
+    expect(findings.every(item => item.scope === 'resource')).toBe(true)
   })
 })
 

@@ -83,6 +83,47 @@ const seo = (html: string) => ({
   viewport: /<meta[^>]+name=["']viewport["']/i.test(html),
 })
 
+// Images without alternative text, measured once. The raw HTML is
+// scanned for <img> tags, but content that never renders — HTML
+// comments, <noscript> fallbacks and <template> contents — is
+// stripped first, and decorative images (role="presentation" or
+// role="none") are exempt. An image counts as having alt text only
+// when it carries a standalone `alt` attribute: `data-alt` and other
+// `*-alt` attributes do not count (the old /\balt\s*=/ test matched
+// them, because `-` is a word boundary).
+const imagesMissingAlt = (html: string) => {
+  const rendered = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, '')
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, '')
+  const missing: Array<{ src?: string; tag: string }> = []
+  for (const match of rendered.matchAll(/<img\b([^>]*)>/gi)) {
+    const attrs = match[1]
+    const role = attrs.match(
+      /(?:^|\s)role\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))/i,
+    )
+    const roleValue = (role?.[1] ?? role?.[2] ?? role?.[3] ?? '')
+      .trim()
+      .toLowerCase()
+    if (roleValue === 'presentation' || roleValue === 'none') continue
+    if (/(?:^|\s)alt(?:\s*=|[\s/]|$)/i.test(attrs)) continue
+    const src = attrs.match(
+      /(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))/i,
+    )
+    missing.push({ src: src?.[1] ?? src?.[2] ?? src?.[3], tag: match[0] })
+  }
+  return missing
+}
+
+const resolveImageUrl = (src: string | undefined, base: string) => {
+  if (!src || src.startsWith('data:')) return undefined
+  try {
+    return new URL(src, base).href
+  } catch {
+    return undefined
+  }
+}
+
 // Well-known AI crawlers and training-data fetchers, by the
 // user-agent token they advertise. The check is about
 // discoverability, not endorsement: a site that blocks one of these
@@ -532,6 +573,13 @@ export function runAuditRules(
 
   if (categories.includes('accessibility')) {
     for (const violation of page.accessibility.violations) {
+      // image-alt is measured once, by the `image-alt` check below:
+      // axe reports the same images with a different title, and the
+      // aggregator cannot merge two findings with different titles,
+      // so the same missing alt text was counted twice. Skipping it
+      // here keeps one check and one finding per offending image.
+      if (violation.id === 'image-alt') continue
+
       const nodes = violation.nodes.map((node) => node.target.join(' ')).join(', ')
       const item = evidence(context, {
         category: 'accessibility',
@@ -610,15 +658,13 @@ export function runAuditRules(
       })
     }
 
-    const missing = [...page.html.matchAll(/<img\b([^>]*)>/gi)].filter(
-      (match) => !/\balt\s*=/.test(match[1]),
-    ).length
+    const missing = imagesMissingAlt(page.html)
 
     const altEvidence = evidence(context, {
       category: 'accessibility',
       kind: 'dom',
       description: 'Images without alt attributes',
-      value: missing,
+      value: missing.length,
       unit: 'images',
       source: 'playwright',
       url: page.finalUrl,
@@ -627,28 +673,45 @@ export function runAuditRules(
     check(context, {
       category: 'accessibility',
       criterion: 'image-alt',
-      status: documentFailed ? 'unavailable' : missing ? 'fail' : 'pass',
+      status: documentFailed ? 'unavailable' : missing.length ? 'fail' : 'pass',
       message: documentFailed
         ? documentErrorMessage
-        : missing
+        : missing.length
           ? 'Images are missing alt attributes.'
           : 'Images expose alt attributes.',
       evidenceIds: [altEvidence.id],
     })
 
-    if (missing && !documentFailed) {
-      finding(context, {
-        category: 'accessibility',
-        severity: 'high',
-        title: 'Images are missing alternative text',
-        summary: 'Some rendered images do not expose an alt attribute.',
-        impact:
-          'Screen-reader users may miss meaningful image content.',
-        recommendation:
-          'Add concise alt text to informative images and empty alt text to decorative images.',
-        scope: 'page',
-        evidenceIds: [altEvidence.id],
-      })
+    if (missing.length && !documentFailed) {
+      // One finding per distinct offending image (the check value
+      // above still counts every offending element). The finding
+      // shares the check's evidence id, so the category penalty is
+      // taken once for the check, not once per image.
+      const seen = new Set<string>()
+      for (const image of missing.slice(0, 20)) {
+        const resourceUrl = resolveImageUrl(image.src, page.finalUrl)
+        const key = resourceUrl ?? image.tag
+        if (seen.has(key)) continue
+        seen.add(key)
+        finding(context, {
+          category: 'accessibility',
+          severity: 'high',
+          title: 'Images are missing alternative text',
+          summary: resourceUrl
+            ? `The image ${resourceUrl} does not expose an alt attribute.`
+            : 'An image does not expose an alt attribute.',
+          impact:
+            'Screen-reader users may miss meaningful image content.',
+          recommendation:
+            'Add concise alt text to informative images and empty alt text to decorative images.',
+          scope: 'resource',
+          selector: image.src
+            ? `img[src="${image.src.replace(/"/g, '')}"]`
+            : undefined,
+          resourceUrl,
+          evidenceIds: [altEvidence.id],
+        })
+      }
     }
   }
 
