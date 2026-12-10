@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runAuditRules } from './rules'
-import type { PageSnapshot } from './types'
+import { calculateHealth } from './scoring'
+import type { AuditReport, PageSnapshot } from './types'
 
 const page: PageSnapshot = {
   requestedUrl: 'https://example.test',
@@ -20,6 +21,20 @@ const page: PageSnapshot = {
   ],
   requestFailures: [],
   accessibility: { violations: [{ id: 'image-alt', impact: 'serious', help: 'Images must have alternate text', description: 'Images must have alternate text', nodes: [{ target: ['img'] }] }] },
+}
+
+// The same page as an HTTP error: title, language, meta
+// description and fast timings are all present, so without the
+// document-failed guard every document-dependent check would pass
+// and the 404 would score as a healthy page.
+const errorPage: PageSnapshot = {
+  ...page,
+  status: 404,
+  statusText: 'Not Found',
+  timing: { ttfbMs: 120, fcpMs: 300, lcpMs: 500, cls: 0.01, inpMs: 80 },
+  resources: [{ url: 'https://example.test/app.js', type: 'script', failed: true }],
+  requestFailures: [{ url: 'https://example.test/app.js', errorText: 'net::ERR_ABORTED' }],
+  searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: 'https://example.test', canonicalSameOrigin: true, canonicalNormalised: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false },
 }
 
 describe('audit engine rules', () => {
@@ -135,6 +150,37 @@ describe('audit engine rules', () => {
     runAuditRules(context, ['seo'])
     expect(context.findings.some(item => item.title === 'Canonical URL points to another origin')).toBe(true)
     expect(context.evidence.some(item => item.value === 'https://canonical.example/page')).toBe(true)
+  })
+
+  it('reports document-dependent checks as unavailable on an HTTP error page', () => {
+    const context = { page: errorPage, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(context, ['performance', 'accessibility', 'seo', 'technical', 'ai'])
+
+    // Everything that judges the document is unknown: the HTML is
+    // the server's error response, not the audited page.
+    for (const criterion of ['ttfb', 'fcp', 'lcp', 'cls', 'inp', 'title', 'meta-description', 'canonical-url', 'axe-image-alt', 'document-language', 'image-alt', 'resource-http-status', 'network-failed-resources', 'structured-data-present', 'structured-data-valid']) {
+      expect(context.checks.find(item => item.criterion === criterion)?.status).toBe('unavailable')
+    }
+
+    // The error itself is still recorded, once, as the only failure.
+    expect(context.checks.find(item => item.criterion === 'document-http-status')?.status).toBe('fail')
+    expect(context.findings).toHaveLength(1)
+    expect(context.findings[0].title).toBe('Main document returned HTTP 404')
+    expect(context.findings[0].severity).toBe('medium')
+
+    // The page cannot be scored as a real page: only the error is
+    // measured, so there is no overall score.
+    const report: AuditReport = { engineVersion: 'test', run: { id: 'test', status: 'completed', startedAt: '2026-12-10T00:00:00.000Z', completedAt: '2026-12-10T00:00:01.000Z', durationMs: 1000 }, measurements: context.measurements, checks: context.checks, findings: context.findings, evidence: context.evidence }
+    const health = calculateHealth([report])
+    expect(health.status).toBe('not-measured')
+    expect(health.failed).toBe(1)
+    expect(health.checks).toBe(1)
+    expect(health.unavailable).toBe(19)
+    expect(health.measuredCategories).toEqual([])
+    expect(health.categoryScores.find(item => item.category === 'technical')?.score).toBe(50)
+    for (const category of ['performance', 'accessibility', 'seo', 'ai'] as const) {
+      expect(health.categoryScores.find(item => item.category === category)?.score).toBeUndefined()
+    }
   })
 })
 
