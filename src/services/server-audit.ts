@@ -154,6 +154,18 @@ export const effortFor = (
   return 'high'
 }
 
+/**
+ * Axe findings carry one selector per offending node, joined with ', '
+ * (rules.ts), so a finding can name dozens of elements inline. Stored
+ * evidence shows the first three and counts the rest, not a wall of
+ * selectors — the full list stays with the engine, not the audit.
+ */
+const truncateSelectorList = (selector: string): string => {
+  const selectors = selector.split(', ')
+  if (selectors.length <= 3) return selector
+  return `${selectors.slice(0, 3).join(', ')} +${selectors.length - 3} more elements`
+}
+
 export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   const successfulPages = site.pages.filter(page => page.report.run.status === 'completed' && page.report.page)
   const failedPages = site.pages.filter(page => page.report.run.status === 'failed')
@@ -191,7 +203,7 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
         unit: source?.unit,
         source: source?.source,
         details: source
-          ? `${finding.summary} Affected pages: ${affectedPages.length}${source.selector ? ` Affected element: ${source.selector}` : ''}`
+          ? `${finding.summary} Affected pages: ${affectedPages.length}${source.selector ? ` Affected element: ${truncateSelectorList(source.selector)}` : ''}`
           : `The finding was recorded on ${affectedPages.length} page${affectedPages.length === 1 ? '' : 's'}, but its supporting evidence could not be resolved.`,
       },
       confidence: confidenceFor(source),

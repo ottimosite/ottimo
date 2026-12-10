@@ -110,6 +110,22 @@ const MAX_RESOURCE_DETAIL_LENGTH = 80
 
 const MAX_VITALS_URL_LENGTH = 80
 
+const MAX_EVIDENCE_DETAILS_LENGTH = 600
+
+/**
+ * Defensive cap for evidence details in the export. New audits already
+ * store truncated selectors (server-audit's toResult), but audits saved
+ * before that fix can carry a long selector dump in details; the export
+ * cuts those at a word boundary with "…" rather than printing the wall.
+ * Short details pass through unchanged.
+ */
+function truncateEvidenceDetails(details: string): string {
+  if (details.length <= MAX_EVIDENCE_DETAILS_LENGTH) return details
+  const cut = details.slice(0, MAX_EVIDENCE_DETAILS_LENGTH)
+  const boundary = cut.lastIndexOf(' ')
+  return `${boundary > MAX_EVIDENCE_DETAILS_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
+}
+
 /**
  * Shortens a page URL for display the same way actionResourceDetail does:
  * cut at a path boundary where possible, with "…" when it exceeds ~80
@@ -228,7 +244,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
       <p>${escapeHtml(issue.summary)}</p>
       <p><strong>Why it matters:</strong> ${escapeHtml(issue.impact)}</p>
       <p><strong>Recommended action:</strong> ${escapeHtml(issue.solution)}</p>
-      <p class="evidence"><strong>Evidence:</strong> ${escapeHtml(issue.evidence?.status ?? 'unavailable')}${issue.evidence?.details ? ` · ${escapeHtml(issue.evidence.details)}` : ''}</p>
+      <p class="evidence"><strong>Evidence:</strong> ${escapeHtml(issue.evidence?.status ?? 'unavailable')}${issue.evidence?.details ? ` · ${escapeHtml(truncateEvidenceDetails(issue.evidence.details))}` : ''}</p>
     </article>`).join('')
   const actionRows = actions.map(action => {
     const detail = actionResourceDetail(action)

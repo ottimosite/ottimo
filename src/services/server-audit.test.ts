@@ -320,3 +320,40 @@ describe('toResult confidence and effort labels (M5)', () => {
     expect(first.priorityScore).toBeGreaterThan(second.priorityScore)
   })
 })
+
+describe('toResult evidence selector truncation', () => {
+  it('stores only the first 3 selectors plus a count for a long selector list', () => {
+    const selectors = Array.from({ length: 30 }, (_, i) => `div.product-card:nth-child(${i + 1}) > a.title`).join(', ')
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('a11y-1', 'accessibility')]),
+          findings: [finding({ id: 'finding-contrast', category: 'accessibility', severity: 'high', title: 'Elements have insufficient color contrast', summary: 'Text has low contrast.', evidenceIds: ['ev-axe'] })],
+          evidence: [evidence('ev-axe', 'accessibility', 'playwright', selectors)],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    const details = result.issues[0].evidence?.details ?? ''
+    expect(details).toBe('Text has low contrast. Affected pages: 1 Affected element: div.product-card:nth-child(1) > a.title, div.product-card:nth-child(2) > a.title, div.product-card:nth-child(3) > a.title +27 more elements')
+    expect(details).not.toContain('nth-child(4)')
+  })
+
+  it('leaves a short selector list unchanged', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('a11y-1', 'accessibility')]),
+          findings: [finding({ id: 'finding-contrast', category: 'accessibility', severity: 'high', title: 'Elements have insufficient color contrast', summary: 'Text has low contrast.', evidenceIds: ['ev-axe'] })],
+          evidence: [evidence('ev-axe', 'accessibility', 'playwright', 'img.hero, img.banner, img.logo')],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].evidence?.details).toBe('Text has low contrast. Affected pages: 1 Affected element: img.hero, img.banner, img.logo')
+  })
+})

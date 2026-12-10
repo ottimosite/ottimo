@@ -222,6 +222,31 @@ describe('audit report export',()=>{
     expect(html).not.toContain(longUrl)
     expect(html).toContain(longUrl.slice(0, 79))
   })
+  const evidenceLine = (html: string) => {
+    const match = html.match(/<p class="evidence">.*?<\/p>/)
+    expect(match).not.toBeNull()
+    return match![0]
+  }
+  it('caps a pre-existing long evidence details string with an ellipsis',()=>{
+    // An old stored audit can still carry a full selector dump in details;
+    // the export must not print the wall, even though toResult now truncates.
+    const selectors = Array.from({ length: 30 }, (_, i) => `div.product-card:nth-child(${i + 1}) > a.title`).join(', ')
+    const longDetails = `Text has low contrast. Affected pages: 10 Affected element: ${selectors}`
+    expect(longDetails.length).toBeGreaterThan(600)
+    const html = buildAuditReportHtml({ ...audit, issues: [{
+      ...audit.issues[0],
+      evidence: { status: 'measured', details: longDetails },
+    }] }, 'Example')
+    const line = evidenceLine(html)
+    expect(line).toContain('Affected element: div.product-card:nth-child(1)')
+    expect(line).toContain('…')
+    expect(line).not.toContain(longDetails)
+    expect(line).not.toContain('nth-child(30)')
+  })
+  it('renders short evidence details byte-identical',()=>{
+    const html = buildAuditReportHtml(audit, 'Example')
+    expect(evidenceLine(html)).toBe('<p class="evidence"><strong>Evidence:</strong> measured · LCP observed at 3200ms</p>')
+  })
   it('carries issue.affectedResources onto the action the way the stored audit does',()=>{
     // Same wiring as server-audit's toResult: the issue's affectedResources
     // (populated from the finding's resourceUrl by aggregation) become the
