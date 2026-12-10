@@ -1,4 +1,4 @@
-import type { Audit, AuditIssue, Category, OptimizationAction } from '../types/domain'
+import type { Audit, AuditCheckSummary, AuditIssue, Category, OptimizationAction } from '../types/domain'
 import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
 
@@ -207,6 +207,79 @@ function webVitalsSection(audit: Audit): string {
 }
 
 /**
+ * Passed-checks inventory (item 8). Lists every check the audit ran,
+ * grouped by lens, with honest per-page counts — including checks that
+ * failed or were mixed, which are never presented as passed. The counts
+ * come from audit.checkSummary, aggregated by toResult; an audit saved
+ * before that field existed renders one honest line instead of an
+ * invented list, and never crashes.
+ */
+const CHECK_CRITERION_LABELS: Record<string, string> = {
+  ttfb: 'Time to first byte (TTFB)',
+  fcp: 'First contentful paint (FCP)',
+  lcp: 'Largest contentful paint (LCP)',
+  cls: 'Cumulative layout shift (CLS)',
+  inp: 'Interaction to next paint (INP)',
+  title: 'Page title',
+  'meta-description': 'Meta description',
+  viewport: 'Viewport meta tag',
+  'canonical-url': 'Canonical URL',
+  'document-language': 'Document language',
+  'image-alt': 'Image alternative text',
+  'document-http-status': 'Document HTTP status',
+  'resource-http-status': 'Resource HTTP status',
+  'network-failed-resources': 'Failed network resources',
+  'structured-data-present': 'Structured data present',
+  'structured-data-valid': 'Structured data valid',
+  'llms-txt-present': 'llms.txt present',
+  'llms-txt-content': 'llms.txt content',
+  'robots-ai-crawlers': 'AI crawler access in robots.txt',
+  'sitemap-declared': 'Sitemap declared',
+}
+
+const humanizeCriterion = (criterion: string): string => {
+  if (criterion.startsWith('axe-')) {
+    const rule = criterion.slice('axe-'.length).replaceAll('-', ' ')
+    return `Axe rule: ${rule.charAt(0).toUpperCase()}${rule.slice(1)}`
+  }
+  const words = criterion.replaceAll('-', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const checkCriterionLabel = (criterion: string): string => CHECK_CRITERION_LABELS[criterion] ?? humanizeCriterion(criterion)
+
+const checkCountsLine = (entry: AuditCheckSummary): string => {
+  const total = entry.pagesPassed + entry.pagesFailed + entry.pagesUnavailable
+  const pageWord = `page${pluralSuffix(total)}`
+  if (entry.pagesPassed === 0 && entry.pagesFailed === 0) return `not measured on ${entry.pagesUnavailable} of ${total} ${pageWord}`
+  const parts: string[] = []
+  if (entry.pagesPassed > 0) parts.push(`passed on ${entry.pagesPassed} of ${total} ${pageWord}`)
+  if (entry.pagesFailed > 0) parts.push(entry.pagesPassed > 0 ? `${entry.pagesFailed} failed` : `failed on ${entry.pagesFailed} of ${total} ${pageWord}`)
+  if (entry.pagesUnavailable > 0) parts.push(`${entry.pagesUnavailable} not measured`)
+  return parts.join(', ')
+}
+
+function checkSummarySection(audit: Audit): string {
+  const summary = audit.checkSummary
+  if (summary === undefined) return '<h2>Checks passed</h2><p class="muted">Check results were not recorded for this audit.</p>'
+  if (summary.length === 0) return '<h2>Checks passed</h2><p class="muted">No checks were recorded for this audit.</p>'
+  // The five lenses first, in the order the app presents them; any other
+  // category the engine ever emits follows under its own label rather
+  // than being silently dropped.
+  const groups: Category[] = [...SUMMARY_LENSES]
+  for (const entry of summary) {
+    if (!groups.includes(entry.category)) groups.push(entry.category)
+  }
+  const groupSections = groups.map(category => {
+    const entries = summary.filter(entry => entry.category === category)
+    if (!entries.length) return ''
+    const rows = entries.map(entry => `<li><strong>${escapeHtml(checkCriterionLabel(entry.criterion))}</strong> — ${escapeHtml(checkCountsLine(entry))}</li>`).join('')
+    return `<h3>${escapeHtml(CATEGORY_LABELS[category])}</h3><ul>${rows}</ul>`
+  }).join('')
+  return `<h2>Checks passed</h2><p class="muted">Every check the audit ran, grouped by lens — including checks that failed or passed on only some pages.</p>${groupSections}`
+}
+
+/**
  * Distinguishing detail for a priority-action row. Several actions can
  * share a title (e.g. one "Images are missing alternative text" action
  * per offending image), and the table shows only the title, so identical
@@ -261,6 +334,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
 <div class="note"><strong>Audit basis:</strong> ${escapeHtml((audit.standards ?? []).join(' · ') || 'Standards not recorded')}</div>
 ${technologySection(audit)}
 ${webVitalsSection(audit)}
+${checkSummarySection(audit)}
 <h2>Priority actions</h2>${actions.length ? `<table><thead><tr><th>Action</th><th>Priority</th><th>Impact</th><th>Effort</th><th>Lifecycle</th></tr></thead><tbody>${actionRows}</tbody></table>` : '<p class="muted">No optimisation actions were recorded for this audit.</p>'}
 <h2>Key findings</h2>${issueRows || '<p class="muted">No findings were recorded.</p>'}
 ${comparison ? `<h2>What changed since the previous audit?</h2><div class="summary"><div class="metric"><span class="muted">Resolved</span><strong>${comparison.resolved}</strong></div><div class="metric"><span class="muted">New</span><strong>${comparison.newFindings}</strong></div><div class="metric"><span class="muted">Improved</span><strong>${comparison.improved}</strong></div><div class="metric"><span class="muted">Regressed</span><strong>${comparison.regressed}</strong></div></div>${changeRows ? `<table><thead><tr><th>Change</th><th>Finding</th><th>Category</th><th>Severity</th></tr></thead><tbody>${changeRows}</tbody></table>` : '<p class="muted">No material changes were detected.</p>'}` : ''}

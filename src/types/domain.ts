@@ -293,6 +293,24 @@ export interface OptimizationAction {
   work?: ActionWorkContext
 }
 
+export type AuditCheckSummaryStatus = 'passed' | 'failed' | 'mixed' | 'unavailable'
+
+/**
+ * One entry of the per-criterion passed-checks inventory (item 8).
+ * Aggregated by toResult from the engine's per-page checks: one entry per
+ * distinct criterion, with the per-page outcome counts, never per-page
+ * records. Optional because audits saved before this change carry no
+ * inventory — the report renders an honest "not recorded" line for them.
+ */
+export interface AuditCheckSummary {
+  criterion: string
+  category: Category
+  pagesPassed: number
+  pagesFailed: number
+  pagesUnavailable: number
+  status: AuditCheckSummaryStatus
+}
+
 export interface Audit {
   health?: AuditHealthSummary
   id: string
@@ -309,6 +327,8 @@ export interface Audit {
   issues: AuditIssue[]
   actions?: OptimizationAction[]
   healthModel?: WebsiteHealthModel
+  /** Per-criterion check inventory, aggregated by toResult. Absent on audits saved before it existed. */
+  checkSummary?: AuditCheckSummary[]
   comparison?: AuditComparison
   verifications?: ActionVerification[]
   stats?: AuditStats
@@ -396,6 +416,8 @@ export interface AuditResult {
   issues: AuditIssue[]
   actions?: OptimizationAction[]
   healthModel?: WebsiteHealthModel
+  /** Per-criterion check inventory, aggregated by toResult from the engine's per-page checks. */
+  checkSummary?: AuditCheckSummary[]
   comparison?: AuditComparison
   verifications?: ActionVerification[]
   durationMs: number

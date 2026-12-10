@@ -346,4 +346,54 @@ describe('audit report export',()=>{
     expect(click).toHaveBeenCalledOnce()
     expect(anchor.download).toBe('example-ottimo-audit.html')
   })
+  const checkSummarySection = (html: string) => {
+    const start = html.indexOf('<h2>Checks passed</h2>')
+    const end = html.indexOf('<h2>Priority actions</h2>', start)
+    return html.slice(start, end)
+  }
+  it('lists the passed checks grouped by lens, with per-page counts',()=>{
+    const html = buildAuditReportHtml({ ...audit, checkSummary: [
+      { criterion: 'canonical-url', category: 'seo', pagesPassed: 10, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+      { criterion: 'lcp', category: 'performance', pagesPassed: 9, pagesFailed: 1, pagesUnavailable: 0, status: 'failed' },
+      { criterion: 'llms-txt-present', category: 'ai', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+    ] }, 'Example')
+    const section = checkSummarySection(html)
+    expect(section).toContain('Checks passed')
+    expect(section).toContain('Every check the audit ran')
+    // Lenses in the app's order: Performance before SEO before AI readiness.
+    expect(section.indexOf('Performance')).toBeLessThan(section.indexOf('SEO'))
+    expect(section.indexOf('SEO')).toBeLessThan(section.indexOf('AI readiness'))
+    expect(section).toContain('Canonical URL')
+    expect(section).toContain('passed on 10 of 10 pages')
+    expect(section).toContain('Largest contentful paint (LCP)')
+    expect(section).toContain('passed on 9 of 10 pages, 1 failed')
+    // A site-level check measured once reads out of 1, not out of 10.
+    expect(section).toContain('llms.txt present')
+    expect(section).toContain('passed on 1 of 1 page')
+    // The section sits after Web vitals and before Priority actions.
+    expect(html.indexOf('<h2>Checks passed</h2>')).toBeGreaterThan(html.indexOf('<h2>Web vitals</h2>'))
+    expect(html.indexOf('<h2>Checks passed</h2>')).toBeLessThan(html.indexOf('<h2>Priority actions</h2>'))
+  })
+  it('shows mixed and failed checks honestly, never as passed',()=>{
+    const html = buildAuditReportHtml({ ...audit, checkSummary: [
+      { criterion: 'title', category: 'seo', pagesPassed: 0, pagesFailed: 2, pagesUnavailable: 0, status: 'failed' },
+      { criterion: 'viewport', category: 'seo', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 1, status: 'mixed' },
+      { criterion: 'image-alt', category: 'accessibility', pagesPassed: 0, pagesFailed: 0, pagesUnavailable: 2, status: 'unavailable' },
+    ] }, 'Example')
+    const section = checkSummarySection(html)
+    expect(section).toContain('Page title')
+    expect(section).toContain('failed on 2 of 2 pages')
+    expect(section).toContain('Viewport meta tag')
+    expect(section).toContain('passed on 1 of 2 pages, 1 not measured')
+    expect(section).toContain('Image alternative text')
+    expect(section).toContain('not measured on 2 of 2 pages')
+    expect(section).not.toContain('passed on 2 of 2 pages')
+  })
+  it('says check results were not recorded, without throwing, for an old audit with no check summary',()=>{
+    expect(() => buildAuditReportHtml(audit, 'Example')).not.toThrow()
+    const html = buildAuditReportHtml(audit, 'Example')
+    expect(checkSummarySection(html)).toContain('Check results were not recorded for this audit.')
+    // No invented list: the section carries no check rows at all.
+    expect(checkSummarySection(html)).not.toContain('<li>')
+  })
 })
