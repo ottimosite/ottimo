@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { AUDIT_POLL_TIMEOUT_MS, ActiveAuditJobs, AuditList, NewAudit } from './Audits'
@@ -386,5 +387,69 @@ describe('NewAudit', () => {
     expect(screen.getByText(/keep this terminal running/)).toBeInTheDocument()
     expect(screen.getByText(/stops if local dev stops or the laptop sleeps/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Audits' })).toHaveAttribute('href', '/app/audits')
+  })
+})
+
+describe('NewAudit under StrictMode', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    providerMocks.listAudits.mockResolvedValue({ audits: [], websites: [website] })
+    providerMocks.startAudit.mockResolvedValue({ jobId: 'job-1', state: 'audit_queued', websiteId: 'website-1' })
+    providerMocks.startAuditForUrl.mockResolvedValue({ jobId: 'job-1', state: 'audit_queued', websiteId: 'website-1' })
+    providerMocks.getAudit.mockResolvedValue({
+      id: 'audit-1', websiteId: 'website-1', url: 'https://example.com',
+      createdAt: '2026-12-07T21:05:00Z', durationMs: 40000, score: 85, scores: [], issues: [], actions: [],
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+
+  function renderRunPageStrict() {
+    return render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/app/audits/new/run?url=https%3A%2F%2Fexample.com']}>
+          <NewAudit />
+          <LocationSpy />
+        </MemoryRouter>
+      </StrictMode>,
+    )
+  }
+
+  it('navigates to the finished report when the job completes, despite the dev double-mount', async () => {
+    // The audit is still running on the first poll, then completes.
+    providerMocks.getAuditStatus
+      .mockResolvedValueOnce({
+        id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+        progress: { pagesMeasured: 1, pagesTotal: 10, currentStep: 'measuring' },
+      })
+      .mockResolvedValue({
+        id: 'job-1', websiteId: 'website-1', state: 'audit_ready', auditId: 'audit-1',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:05:00Z',
+      })
+    renderRunPageStrict()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(providerMocks.getAudit).toHaveBeenCalledWith('audit-1')
+    expect(screen.getByTestId('location')).toHaveTextContent('/app/audits/audit-1')
+  })
+
+  it('shows the error state, not a hang, when the job fails retryable', async () => {
+    providerMocks.getAuditStatus.mockResolvedValue({
+      id: 'job-1', websiteId: 'website-1', state: 'audit_failed_retryable',
+      createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+      error: { code: 'AUDIT_EXECUTION_FAILED', message: 'The audit could not be completed.', retryable: true },
+    })
+    renderRunPageStrict()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(screen.getByText('We could not complete the audit.')).toBeInTheDocument()
+    expect(screen.getByText(/The audit could not be completed\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 })
