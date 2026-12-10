@@ -145,11 +145,44 @@ describe('audit engine rules', () => {
     expect(context.measurements.find(item => item.metric === 'inp')?.source).toBe('EventTiming')
   })
 
-  it('flags a cross-origin canonical while preserving its measured URL', () => {
-    const context = { page: { ...page, searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: 'https://canonical.example/page', canonicalSameOrigin: false, canonicalNormalised: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+  it('fails a cross-origin canonical and gives it score impact', () => {
+    const crossOrigin = { page: { ...page, searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: 'https://canonical.example/page', canonicalSameOrigin: false, canonicalNormalised: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(crossOrigin, ['seo'])
+    // The check used to pass on any parseable canonical, which left
+    // this finding with zero score impact: the scorer only penalises
+    // failed checks.
+    expect(crossOrigin.checks.find(item => item.criterion === 'canonical-url')?.status).toBe('fail')
+    expect(crossOrigin.checks.find(item => item.criterion === 'canonical-url')?.message).toBe('The canonical URL points to another origin.')
+    expect(crossOrigin.findings.some(item => item.title === 'Canonical URL points to another origin')).toBe(true)
+    expect(crossOrigin.evidence.some(item => item.value === 'https://canonical.example/page')).toBe(true)
+
+    // Same page, same-origin canonical: the check passes and the
+    // SEO score is higher — the finding now moves the score.
+    const sameOrigin = { page: { ...crossOrigin.page, searchVisibility: { ...crossOrigin.page.searchVisibility, canonicalUrl: 'https://example.test/page', canonicalSameOrigin: true } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(sameOrigin, ['seo'])
+    expect(sameOrigin.checks.find(item => item.criterion === 'canonical-url')?.status).toBe('pass')
+    expect(sameOrigin.findings.some(item => item.title === 'Canonical URL points to another origin')).toBe(false)
+    const reportFor = (context: typeof crossOrigin): AuditReport => ({ engineVersion: 'test', run: { id: 'test', status: 'completed', startedAt: '2026-12-10T00:00:00.000Z', completedAt: '2026-12-10T00:00:01.000Z', durationMs: 1000 }, measurements: context.measurements, checks: context.checks, findings: context.findings, evidence: context.evidence })
+    const crossScore = calculateHealth([reportFor(crossOrigin)]).categoryScores.find(item => item.category === 'seo')?.score
+    const sameScore = calculateHealth([reportFor(sameOrigin)]).categoryScores.find(item => item.category === 'seo')?.score
+    expect(crossScore).toBeLessThan(sameScore as number)
+  })
+
+  it('passes a self-referencing canonical', () => {
+    const context = { page: { ...page, searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: 'https://example.test', canonicalSameOrigin: true, canonicalNormalised: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
     runAuditRules(context, ['seo'])
-    expect(context.findings.some(item => item.title === 'Canonical URL points to another origin')).toBe(true)
-    expect(context.evidence.some(item => item.value === 'https://canonical.example/page')).toBe(true)
+    expect(context.checks.find(item => item.criterion === 'canonical-url')?.status).toBe('pass')
+    expect(context.checks.find(item => item.criterion === 'canonical-url')?.message).toBe('The canonical URL is a valid normalised URL.')
+    expect(context.findings.some(item => item.title.startsWith('Canonical URL'))).toBe(false)
+  })
+
+  it('still fails an unparseable canonical', () => {
+    const context = { page: { ...page, searchVisibility: { titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, canonicalUrl: undefined, canonicalSameOrigin: undefined, canonicalNormalised: false, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked: false } }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(context, ['seo'])
+    expect(context.checks.find(item => item.criterion === 'canonical-url')?.status).toBe('fail')
+    expect(context.checks.find(item => item.criterion === 'canonical-url')?.message).toBe('The canonical URL could not be normalised.')
+    const finding = context.findings.find(item => item.title === 'Canonical URL is invalid')
+    expect(finding?.severity).toBe('medium')
   })
 
   it('reports document-dependent checks as unavailable on an HTTP error page', () => {
