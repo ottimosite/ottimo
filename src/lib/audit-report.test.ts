@@ -3,6 +3,15 @@ import { buildAuditReportHtml, downloadAuditReport } from './audit-report'
 import { buildOptimizationActions } from '../audit-engine/actions'
 import type { Audit, AuditIssue, OptimizationAction } from '../types/domain'
 
+const baseAction: OptimizationAction = {
+  id:'action-1', issueId:'issue-1', fingerprint:'performance|slow-page', title:'Improve page performance',
+  category:'performance', severity:'high', impact:'high', confidence:'high', effort:'low', priorityScore:90,
+  status:'open', lifecycleStatus:'planned', affectedPages:['https://example.com'], affectedResources:[],
+  evidenceCount:1, dependencies:[], implementationSteps:['Reduce blocking work'],
+  verification:[{description:'Finding no longer reported',affectedPages:['https://example.com']}],
+  expectedOutcome:'Faster page', priority:{impact:80,severity:80,confidence:1,effort:1,evidence:2,score:90}
+}
+
 const audit: Audit = {
   id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T07:00:00Z',
   durationMs: 1200, scores: [], issues: [{
@@ -10,14 +19,7 @@ const audit: Audit = {
     impact:'Visitors wait longer.', solution:'Reduce blocking work.', effort:'low', priority:90, status:'open',
     evidence:{status:'measured',value:3200,unit:'ms',details:'LCP observed at 3200ms'}
   }],
-  actions:[{
-    id:'action-1', issueId:'issue-1', fingerprint:'performance|slow-page', title:'Improve page performance',
-    category:'performance', severity:'high', impact:'high', confidence:'high', effort:'low', priorityScore:90,
-    status:'open', lifecycleStatus:'planned', affectedPages:['https://example.com'], affectedResources:[],
-    evidenceCount:1, dependencies:[], implementationSteps:['Reduce blocking work'],
-    verification:[{description:'Finding no longer reported',affectedPages:['https://example.com']}],
-    expectedOutcome:'Faster page', priority:{impact:80,severity:80,confidence:1,effort:1,evidence:2,score:90}
-  }],
+  actions:[baseAction],
   health:{score:72,status:'needs-improvement',measuredCategories:['performance'],excludedCategories:[],checks:1,passed:0,failed:1,unavailable:0,methodology:'Evidence-backed score'},
   comparison:{previousAuditId:'audit-0',previousCreatedAt:'2026-09-19T07:00:00Z',comparedAt:'2026-09-20T07:00:00Z',changes:[{type:'new',fingerprint:'performance|slow-page',title:'Slow page',category:'performance',currentSeverity:'high',affectedPages:['https://example.com']}],resolved:0,newFindings:1,improved:0,regressed:0,unchanged:0},
   standards:['Core Web Vitals']
@@ -118,7 +120,7 @@ describe('audit report export',()=>{
   })
   it('distinguishes identical action titles with their affected resource URL',()=>{
     const imageAltAction = (id: string, resource: string): OptimizationAction => ({
-      ...audit.actions[0],
+      ...baseAction,
       id, issueId: id, fingerprint: `accessibility|images-are-missing-alternative-text|${resource}`,
       title: 'Images are missing alternative text', category: 'accessibility', severity: 'high',
       affectedResources: [resource], priorityScore: 80,
@@ -135,7 +137,7 @@ describe('audit report export',()=>{
   })
   it('shows the first affected resource plus a count when an action has several',()=>{
     const html = buildAuditReportHtml({ ...audit, actions: [{
-      ...audit.actions[0],
+      ...baseAction,
       title: 'Resource may be adding avoidable page weight', category: 'performance',
       affectedResources: ['https://example.com/assets/app.js', 'https://example.com/assets/vendor.js'],
     }] }, 'Example')
@@ -150,7 +152,7 @@ describe('audit report export',()=>{
     const longUrl = `https://example.com/images/${'a'.repeat(100)}.jpg`
     expect(longUrl.length).toBeGreaterThan(80)
     const html = buildAuditReportHtml({ ...audit, actions: [{
-      ...audit.actions[0],
+      ...baseAction,
       title: 'Images are missing alternative text', category: 'accessibility',
       affectedResources: [longUrl],
     }] }, 'Example')
