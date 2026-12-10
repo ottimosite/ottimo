@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
 import type { ServerSiteAuditReport } from './site-audit-runner'
-import type { AuditCheck, AuditCategory, AuditReport, PageSnapshot } from '../audit-engine/types'
+import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot } from '../audit-engine/types'
 
 const check = (id: string, category: AuditCategory): AuditCheck => ({
   id,
@@ -44,6 +44,34 @@ const report = (url: string, checks: AuditCheck[], status: 'completed' | 'failed
   findings: [],
   evidence: [],
   error,
+})
+
+const evidence = (
+  id: string,
+  kind: AuditEvidence['kind'],
+  source: AuditEvidence['source'],
+  selector?: string,
+): AuditEvidence => ({
+  id,
+  category: 'seo',
+  kind,
+  description: 'Test evidence',
+  source,
+  url: 'https://example.com',
+  selector,
+  observedAt: '2026-09-25T20:00:00.000Z',
+})
+
+const finding = (overrides: Partial<AuditFinding> & { id: string }): AuditFinding => ({
+  category: 'seo',
+  severity: 'high',
+  title: 'Test finding',
+  summary: 'Test summary',
+  impact: 'Test impact',
+  recommendation: 'Test recommendation',
+  scope: 'page',
+  evidenceIds: [],
+  ...overrides,
 })
 
 const site = (pages: Array<{ url: string; report: AuditReport }>): ServerSiteAuditReport => ({
@@ -157,5 +185,138 @@ describe('toResult audit contract', () => {
     expect(result.truncated).toBe(false)
     expect(result.stats?.discovery?.discoveredPageCount).toBe(1)
     expect(result.stats?.discovery?.measuredPageCount).toBe(1)
+  })
+})
+
+describe('toResult confidence and effort labels (M5)', () => {
+  it('labels a single-page deterministic failure high-confidence, low-effort', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('seo-1', 'seo')]),
+          findings: [finding({ id: 'finding-alt', category: 'accessibility', title: 'Images are missing alternative text', evidenceIds: ['ev-alt'] })],
+          evidence: [evidence('ev-alt', 'dom', 'playwright', 'img.hero')],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].confidence).toBe('high')
+    expect(result.issues[0].effort).toBe('low')
+  })
+
+  it('labels the same deterministic finding high-effort when it spans many pages', () => {
+    const pages = ['/', '/about', '/services', '/pricing', '/blog', '/contact'].map(path => ({
+      url: `https://example.com${path}`,
+      report: {
+        ...report(path, [check('seo-1', 'seo')]),
+        findings: [finding({ id: 'finding-alt', category: 'accessibility', title: 'Images are missing alternative text', evidenceIds: ['ev-alt'] })],
+        evidence: [evidence('ev-alt', 'dom', 'playwright', 'img.hero')],
+      },
+    }))
+    const result = toResult(site(pages))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].affectedPages).toHaveLength(6)
+    expect(result.issues[0].confidence).toBe('high')
+    expect(result.issues[0].effort).toBe('high')
+  })
+
+  it('labels a lab timing measurement medium-confidence', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('perf-1', 'performance')]),
+          findings: [finding({ id: 'finding-lcp', category: 'performance', title: 'Largest Contentful Paint is slow', evidenceIds: ['ev-lcp'] })],
+          evidence: [evidence('ev-lcp', 'timing', 'browser-performance')],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].confidence).toBe('medium')
+    expect(result.issues[0].effort).toBe('low')
+  })
+
+  it('labels a site-level file finding medium-confidence, low-effort', () => {
+    const pages = ['/', '/about', '/contact'].map(path => ({
+      url: `https://example.com${path}`,
+      report: {
+        ...report(path, [check('ai-1', 'ai')]),
+        findings: [finding({ id: 'finding-robots', category: 'ai', title: 'robots.txt blocks AI crawlers', scope: 'site', evidenceIds: ['ev-robots'] })],
+        evidence: [evidence('ev-robots', 'http', 'server-fetch')],
+      },
+    }))
+    const result = toResult(site(pages))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].affectedPages).toHaveLength(3)
+    expect(result.issues[0].confidence).toBe('medium')
+    expect(result.issues[0].effort).toBe('low')
+  })
+
+  it('labels a finding with unresolvable evidence low-confidence', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('seo-1', 'seo')]),
+          findings: [finding({ id: 'finding-orphan', title: 'Orphan finding', evidenceIds: ['ev-missing'] })],
+          evidence: [],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].confidence).toBe('low')
+    expect(result.issues[0].evidence?.status).toBe('unavailable')
+  })
+
+  it('labels a single failed resource high-confidence, low-effort', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('perf-1', 'performance')]),
+          findings: [finding({ id: 'finding-res', category: 'performance', title: 'A resource failed to load', scope: 'resource', resourceUrl: 'https://example.com/broken.js', evidenceIds: ['ev-res'] })],
+          evidence: [evidence('ev-res', 'resource', 'browser-performance')],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].confidence).toBe('high')
+    expect(result.issues[0].effort).toBe('low')
+  })
+
+  it('orders actions by the derived labels, not by severity alone', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('seo-1', 'seo'), check('perf-1', 'performance')]),
+          findings: [
+            finding({ id: 'finding-alt', category: 'accessibility', title: 'Images are missing alternative text', evidenceIds: ['ev-alt'] }),
+            finding({ id: 'finding-lcp', category: 'performance', title: 'Largest Contentful Paint is slow', evidenceIds: ['ev-lcp'] }),
+          ],
+          evidence: [
+            evidence('ev-alt', 'dom', 'playwright', 'img.hero'),
+            evidence('ev-lcp', 'timing', 'browser-performance'),
+          ],
+        },
+      },
+    ]))
+
+    expect(result.issues).toHaveLength(2)
+    const actions = result.actions ?? []
+    expect(actions).toHaveLength(2)
+    const [first, second] = actions
+    expect(first.title).toBe('Images are missing alternative text')
+    expect(first.confidence).toBe('high')
+    expect(second.title).toBe('Largest Contentful Paint is slow')
+    expect(second.confidence).toBe('medium')
+    expect(first.priorityScore).toBeGreaterThan(second.priorityScore)
   })
 })

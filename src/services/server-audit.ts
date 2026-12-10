@@ -1,11 +1,11 @@
-import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats } from '../types/domain'
+import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats, Effort } from '../types/domain'
 import type { AuditJob } from './persistence'
 import { calculateHealth } from '../audit-engine/scoring'
 import { aggregateFindings } from '../audit-engine/aggregation'
 import { buildOptimizationActions } from '../audit-engine/actions'
 import { buildWebsiteHealthModel } from '../audit-engine/health-model'
 import { buildSiteIntelligence, summariseSearchVisibility, summariseSocial, summariseTechnology } from '../audit-engine/site-intelligence'
-import type { AuditReport, AuditProgress } from '../audit-engine/types'
+import type { AuditEvidence, AuditFinding, AuditReport, AuditProgress } from '../audit-engine/types'
 
 interface ServerSiteAuditReport {
   run: AuditReport['run']
@@ -113,6 +113,47 @@ const measuredCategoriesFor = (report: AuditReport): Category[] => {
   return [...measured]
 }
 
+/**
+ * Confidence is derived from the evidence the audit already carries for
+ * the finding — never a fixed label. A finding whose supporting evidence
+ * could not be resolved is the least certain thing the engine can report.
+ * A direct observation of a specific thing (a DOM node, an axe violation,
+ * a failed network resource, the document's own HTTP status) is certain;
+ * a lab timing measurement varies run to run, and a server-fetched file
+ * (robots.txt, llms.txt) is read, not observed in the browser, so those
+ * diagnoses are less pinpointed.
+ */
+export const confidenceFor = (
+  evidence: AuditEvidence | undefined,
+): NonNullable<AuditIssue['confidence']> => {
+  if (!evidence) return 'low'
+  if (
+    evidence.kind === 'dom' ||
+    evidence.kind === 'accessibility' ||
+    evidence.kind === 'network' ||
+    evidence.kind === 'resource' ||
+    (evidence.kind === 'http' && evidence.source === 'playwright')
+  ) return 'high'
+  return 'medium'
+}
+
+/**
+ * Effort is derived from how many distinct places the fix touches, from
+ * the finding's own scope. A site-level finding is fixed once, in one
+ * site file or setting (robots.txt, sitemap, llms.txt), however many
+ * pages it touches; a resource finding names one resource, so it is one
+ * fix; a page finding is fixed once per affected page.
+ */
+export const effortFor = (
+  finding: AuditFinding,
+  affectedPages: number,
+): Effort => {
+  if (finding.scope === 'site' || finding.scope === 'resource') return 'low'
+  if (affectedPages <= 1) return 'low'
+  if (affectedPages <= 4) return 'medium'
+  return 'high'
+}
+
 export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   const successfulPages = site.pages.filter(page => page.report.run.status === 'completed' && page.report.page)
   const failedPages = site.pages.filter(page => page.report.run.status === 'failed')
@@ -128,7 +169,11 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
     message: page.report.error?.message ?? 'The page audit could not be completed.',
   }))
   const partial = failedPageRecords.length > 0
-  const issues: AuditIssue[] = aggregated.map(({ finding, fingerprint, affectedPages, affectedResources, occurrenceCount, evidenceIds }) => ({
+  const issues: AuditIssue[] = aggregated.map(({ finding, fingerprint, affectedPages, affectedResources, occurrenceCount, evidenceIds }) => {
+    const source = successfulPages
+      .flatMap(page => page.report.evidence)
+      .find(item => finding.evidenceIds.includes(item.id))
+    return {
       id: `${finding.id}-${encodeURIComponent(fingerprint)}`,
       category: finding.category,
       severity: severity(finding.severity),
@@ -136,32 +181,28 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
       summary: finding.summary,
       impact: finding.impact,
       solution: finding.recommendation,
-      effort: 'medium',
+      effort: effortFor(finding, affectedPages.length),
       priority: finding.severity === 'critical' ? 100 : finding.severity === 'high' ? 85 : finding.severity === 'medium' ? 65 : 40,
       status: 'open',
       criterion: finding.title,
-      evidence: (() => {
-        const source = successfulPages
-          .flatMap(page => page.report.evidence)
-          .find(item => finding.evidenceIds.includes(item.id))
-        return {
-          status: source ? 'measured' as const : 'unavailable' as const,
-          value: source?.value,
-          unit: source?.unit,
-          source: source?.source,
-          details: source
-            ? `${finding.summary} Affected pages: ${affectedPages.length}${source.selector ? ` Affected element: ${source.selector}` : ''}`
-            : `The finding was recorded on ${affectedPages.length} page${affectedPages.length === 1 ? '' : 's'}, but its supporting evidence could not be resolved.`,
-        }
-      })(),
-      confidence: 'high',
+      evidence: {
+        status: source ? 'measured' as const : 'unavailable' as const,
+        value: source?.value,
+        unit: source?.unit,
+        source: source?.source,
+        details: source
+          ? `${finding.summary} Affected pages: ${affectedPages.length}${source.selector ? ` Affected element: ${source.selector}` : ''}`
+          : `The finding was recorded on ${affectedPages.length} page${affectedPages.length === 1 ? '' : 's'}, but its supporting evidence could not be resolved.`,
+      },
+      confidence: confidenceFor(source),
       affectedPages,
       affectedResources,
       occurrenceCount,
       evidenceCount: evidenceIds.length,
       fingerprint,
       standards: finding.category === 'accessibility' ? ['WCAG 2.2 AA'] : finding.category === 'performance' ? ['Core Web Vitals'] : finding.category === 'seo' ? ['Technical SEO'] : undefined,
-    }))
+    }
+  })
 
   const actions = buildOptimizationActions(issues)
   const health = calculateHealth(successfulPages.map(page => page.report))
