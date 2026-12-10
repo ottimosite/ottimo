@@ -21,12 +21,68 @@ const TEXT_STATUS = `
 service_role key: ${SERVICE_KEY}
 `
 
+// Deliberately fake keys — test fixtures, not secrets.
+const PUBLISHABLE_KEY = 'sb_publishable_test-anon-key'
+const SECRET_KEY = 'sb_secret_test-service-key'
+
+// Current `supabase status` output (CLI 2.117.0): boxed tables with the
+// new labels "Project URL", "Publishable" and "Secret". The Storage box
+// is included on purpose — its "Secret Key" row must not be mistaken
+// for the Authentication Keys "Secret" row.
+const BOXED_TEXT_STATUS = `
+╭──────────────────────────────────────╮
+│ 🔧 Development Tools                 │
+├─────────┬────────────────────────────┤
+│ Studio  │ http://127.0.0.1:54323     │
+│ Mailpit │ http://127.0.0.1:54324     │
+│ MCP     │ http://127.0.0.1:54321/mcp │
+╰─────────┴────────────────────────────╯
+
+╭─────────────────────────────────────────────────╮
+│ 🌐 APIs                                         │
+├─────────────┬───────────────────────────────────┤
+│ Project URL │ http://127.0.0.1:54321            │
+│ REST        │ http://127.0.0.1:54321/rest/v1    │
+│ GraphQL     │ http://127.0.0.1:54321/graphql/v1 │
+╰─────────────┴───────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────╮
+│ ⛁ Database                                                    │
+├─────┬─────────────────────────────────────────────────────────┤
+│ URL │ postgresql://postgres:postgres@127.0.0.1:54322/postgres │
+╰─────┴─────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────╮
+│ 🔑 Authentication Keys                                       │
+├─────────────┬────────────────────────────────────────────────┤
+│ Publishable │ ${PUBLISHABLE_KEY} │
+│ Secret      │ ${SECRET_KEY}      │
+╰─────────────┴────────────────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────────────────────╮
+│ 📦 Storage (S3)                                                               │
+├────────────┬──────────────────────────────────────────────────────────────────┤
+│ URL        │ http://127.0.0.1:54321/storage/v1/s3                             │
+│ Access Key │ 625729a08b95bf1b7ff351a663f3a23c                                 │
+│ Secret Key │ 850181e4652dd023b7a98c58ae0d2d34bd487ee0cc3254aed6eda37307425907 │
+│ Region     │ local                                                            │
+╰────────────┴──────────────────────────────────────────────────────────────────╯
+`
+
 describe('parseSupabaseStatus', () => {
   it('reads the plain-text form', () => {
     expect(parseSupabaseStatus(TEXT_STATUS)).toEqual({
       apiUrl: 'http://127.0.0.1:54321',
       anonKey: ANON_KEY,
       serviceRoleKey: SERVICE_KEY,
+    })
+  })
+
+  it('reads the current boxed-table form', () => {
+    expect(parseSupabaseStatus(BOXED_TEXT_STATUS)).toEqual({
+      apiUrl: 'http://127.0.0.1:54321',
+      anonKey: PUBLISHABLE_KEY,
+      serviceRoleKey: SECRET_KEY,
     })
   })
 
