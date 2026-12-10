@@ -45,6 +45,22 @@ describe('auditCoverage', () => {
     expect(result.coverageNote).toBe('Based on 10 of 15 pages — the crawl stopped at the page limit, so 5 pages weren’t measured.')
   })
 
+  it('does not claim truncation when the discovered total equals the measured count', () => {
+    // L4: a stored truncated flag on its own is not evidence — the
+    // display only claims the crawl stopped at the page limit when
+    // more pages were discovered than measured. A run whose every
+    // measurable page was measured (robots-excluded pages are not in
+    // the discovered total) shows no limit caveat.
+    const result = auditCoverage(audit({
+      truncated: true,
+      stats: { source: 'live', discovery: { discoveredPageCount: 3 } } as Audit['stats'],
+      healthModel: { pages: measuredPages(3) } as Audit['healthModel'],
+    }))
+    expect(result.truncated).toBe(false)
+    expect(result.coverageTotal).toBe(3)
+    expect(result.coverageNote).toBe(null)
+  })
+
   it('combines truncation and partial failure in one caveat', () => {
     const result = auditCoverage(audit({
       partial: true,

@@ -91,6 +91,41 @@ describe('SiteAuditEngine', () => {
     expect(result.truncated).toBe(true)
   })
 
+  it('still reports truncated when the run genuinely hits the 10-page cap', async () => {
+    // The default cap is 10 pages: 12 sitemap URLs means 10 measured
+    // and 3 discovered-but-unmeasured, so truncated must still fire.
+    // (The robots test below is the mirror image: pages the crawl was
+    // never going to measure must not fire it.)
+    const sitemapUrls = Array.from({ length: 12 }, (_, i) => `https://example.com/p${i + 1}`)
+    const fake = { audit: async ({ url }: { url: string }) => report(url, '') }
+    const result = await new SiteAuditEngine(fake as never, async () => ({
+      robots: { found: false, sitemaps: [], disallow: [], allow: [] },
+      sitemap: { found: true, documents: ['https://example.com/sitemap.xml'], urls: sitemapUrls },
+    })).audit({ url: 'https://example.com/' })
+    expect(result.pages).toHaveLength(10)
+    expect(result.discoveredUrls).toHaveLength(13)
+    expect(result.truncated).toBe(true)
+  })
+
+  it('does not report truncated for robots-excluded sitemap pages', async () => {
+    // /private/from-sitemap is in the sitemap but disallowed by
+    // robots, so it is never queued and never measured. Before L4 it
+    // still counted towards the discovered total, which tripped
+    // `truncated` on a run that never came near the page limit.
+    const html = '<a href="/linked">Linked</a><a href="/private/secret">Private</a>'
+    const audited: string[] = []
+    const fake = { audit: async ({ url }: { url: string }) => { audited.push(url); return report(url, html) } }
+    const result = await new SiteAuditEngine(fake as never, async () => ({
+      robots: { found: true, sitemaps: [], disallow: ['/private'], allow: [] },
+      sitemap: { found: true, documents: ['https://example.com/sitemap.xml'], urls: ['https://example.com/from-sitemap', 'https://example.com/private/from-sitemap'] },
+    })).audit({ url: 'https://example.com/', maxPages: 3 })
+    expect(result.pages).toHaveLength(3)
+    expect(audited).not.toContain('https://example.com/private/from-sitemap')
+    expect(result.discoveredUrls).toHaveLength(3)
+    expect(result.discoveredUrls).not.toContain('https://example.com/private/from-sitemap')
+    expect(result.truncated).toBe(false)
+  })
+
   it('does not report truncated when every discovered page was measured', async () => {
     // The old queue-full disjunct reported truncated whenever the
     // queue was full, even when the site had exactly maxPages pages.
@@ -280,6 +315,32 @@ describe('SiteAuditEngine', () => {
       { pagesMeasured: 1, pagesTotal: 3, currentStep: 'measuring' },
       { pagesMeasured: 2, pagesTotal: 3, currentStep: 'measuring' },
       { pagesMeasured: 3, pagesTotal: 3, currentStep: 'measuring' },
+    ])
+  })
+
+  it('does not count a failed page as measured in progress', async () => {
+    // /flaky fails on every attempt, so it lands as a failed page: the
+    // run records it, but the "N of M pages measured" count must not
+    // move for it — only the first page and /ok were measured.
+    // Concurrency 1 keeps the landing order deterministic.
+    const fake = {
+      audit: async ({ url }: { url: string }) => {
+        if (url === 'https://example.com/flaky') return failedReport(url)
+        return report(url, '<a href="/flaky">Flaky</a><a href="/ok">Ok</a>')
+      },
+    }
+    const seen: AuditProgress[] = []
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({
+      url: 'https://example.com/', maxPages: 3, concurrency: 1, onProgress: (progress) => { seen.push(progress) },
+    })
+    expect(result.pages).toHaveLength(3)
+    expect(result.pages.find(item => item.url === 'https://example.com/flaky')?.report.run.status).toBe('failed')
+    expect(result.truncated).toBe(false)
+    expect(seen).toEqual([
+      { pagesMeasured: 1, currentStep: 'discovering' },
+      { pagesMeasured: 1, pagesTotal: 3, currentStep: 'measuring' },
+      { pagesMeasured: 1, pagesTotal: 3, currentStep: 'measuring' },
+      { pagesMeasured: 2, pagesTotal: 3, currentStep: 'measuring' },
     ])
   })
 
