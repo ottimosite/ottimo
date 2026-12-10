@@ -212,7 +212,12 @@ export class SiteAuditEngine {
 
       const queue = [...new Set([...sitemapQueue, ...linkedQueue])].slice(0, maxPages - 1)
       const allDiscovered = [...new Set([first.page.finalUrl, ...sitemap.urls, ...linkedQueue])]
-      const discoveredUrls = allDiscovered.filter(url => sameOrigin(url, first.page!.finalUrl))
+      // Depth-1 discovery only seeds the total: every measured page's
+      // links are merged in as the run proceeds (M3), so the total
+      // covers pages reachable from any measured page, not just the
+      // homepage's links. Counting only — the measurement queue is
+      // unchanged, so no page is measured that was not queued here.
+      const discovered = new Set(allDiscovered.filter(url => sameOrigin(url, first.page!.finalUrl)))
       const pages: SitePageResult[] = [{ url: first.page.finalUrl, report: first }]
       // Discovery has built the queue, so the total the run plans to
       // measure is now known: the first page plus the queued pages.
@@ -231,6 +236,15 @@ export class SiteAuditEngine {
             if (!isAllowedByRobots(safe.href, robots)) continue
             const report = await auditPage(safe.href)
             pages.push({ url: safe.href, report })
+            // Merge this measured page's links into the discovered
+            // total (M3): the page's HTML is already in hand, so this
+            // costs no extra fetch. A failed page has no page
+            // snapshot, so it contributes nothing.
+            if (report.page) {
+              for (const link of extractInternalLinks(report.page.html, report.page.finalUrl, robots)) {
+                discovered.add(link)
+              }
+            }
           } catch (error) {
             pages.push({
               url,
@@ -277,8 +291,11 @@ export class SiteAuditEngine {
         requestedUrl: firstUrl,
         finalUrl: first.page.finalUrl,
         pages,
-        discoveredUrls,
-        truncated: discoveredUrls.length > pages.length || queue.length >= maxPages - 1,
+        discoveredUrls: [...discovered],
+        // Only "we know of pages we did not measure" counts: the old
+        // queue-full disjunct fired whenever the queue was full, even
+        // when the site had exactly maxPages pages.
+        truncated: discovered.size > pages.length,
         discovery,
       }
     } catch (error) {
