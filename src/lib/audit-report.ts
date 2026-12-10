@@ -1,4 +1,4 @@
-import type { Audit, AuditIssue, OptimizationAction } from '../types/domain'
+import type { Audit, AuditIssue, Category, OptimizationAction } from '../types/domain'
 import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
 
@@ -13,6 +13,55 @@ const escapeHtml = (value: string | number | undefined) =>
 const severityRank: Record<AuditIssue['severity'], number> = { critical: 4, high: 3, medium: 2, low: 1 }
 
 const pluralSuffix = (count: number) => (count === 1 ? '' : 's')
+
+/**
+ * The five audit lenses, in the order the app presents them. Usability is a
+ * stored category but not one of the five lenses, so it never appears here.
+ */
+const SUMMARY_LENSES: Category[] = ['performance', 'accessibility', 'seo', 'technical', 'ai']
+
+const CATEGORY_LABELS: Record<Category, string> = {
+  performance: 'Performance',
+  accessibility: 'Accessibility',
+  seo: 'SEO',
+  usability: 'Usability',
+  technical: 'Technical',
+  ai: 'AI readiness',
+}
+
+const joinLabels = (labels: string[]): string => {
+  if (labels.length === 1) return labels[0]
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+}
+
+/**
+ * Executive summary, generated deterministically from the stored audit —
+ * nothing in it is invented. The score and check counts come from
+ * audit.health, the top 3 issues use the same sort as the findings section
+ * (priority desc, then severity rank), and a lens counts as fine only when
+ * audit.scores records it as measured and no issue belongs to it. When no
+ * lens qualifies, the fine sentence is omitted rather than invented.
+ */
+function executiveSummary(audit: Audit, issues: AuditIssue[]): string {
+  const scoreLine = audit.health?.score === undefined
+    ? 'The health score was Not measured.'
+    : `This audit scored ${audit.health.score}/100.`
+  const checksLine = audit.health && typeof audit.health.checks === 'number' && typeof audit.health.passed === 'number'
+    ? ` ${audit.health.passed} of ${audit.health.checks} checks passed.`
+    : ''
+  const intro = issues.length
+    ? `${scoreLine}${checksLine} The top findings are:`
+    : `${scoreLine}${checksLine} No findings were recorded.`
+  const topList = issues.length
+    ? `<ul>${issues.slice(0, 3).map(issue => `<li><strong>${escapeHtml(issue.title)}</strong> — ${escapeHtml(issue.severity)} severity, ${escapeHtml(CATEGORY_LABELS[issue.category])}</li>`).join('')}</ul>`
+    : ''
+  const issueCategories = new Set(issues.map(issue => issue.category))
+  const fineLabels = SUMMARY_LENSES
+    .filter(category => audit.scores.some(score => score.category === category && score.measurement === 'measured') && !issueCategories.has(category))
+    .map(category => CATEGORY_LABELS[category])
+  const fineLine = fineLabels.length ? `<p>No findings were recorded in ${escapeHtml(joinLabels(fineLabels))}.</p>` : ''
+  return `<p>${intro}</p>${topList}${fineLine}`
+}
 
 /**
  * Coverage line for the report header. Unlike auditCoverage's coverageNote,
@@ -192,7 +241,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
 <style>:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18221d;background:#f5f7ef}body{margin:0;padding:40px;background:#f5f7ef;line-height:1.55}main{max-width:980px;margin:auto;background:#fff;padding:48px;border:1px solid rgba(18,61,46,.16);border-radius:20px}h1,h2,h3{line-height:1.1;color:#123d2e}h1{font:normal 46px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:8px 0 12px}h2{font:normal 28px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin-top:42px}.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:900;color:#f05a3c}.meta,.muted{color:#6c776f}.coverage{margin:4px 0 0;font-weight:700;color:#123d2e}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0}.metric{padding:18px;background:#f5f7ef;border-radius:12px}.metric strong{display:block;font-size:24px;color:#123d2e}.finding{padding:22px 0;border-top:1px solid #dfe5df}.pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#e4f1df;font-size:12px;font-weight:800}.pill.critical,.pill.high{background:#fbe1db}.evidence{font-size:13px;color:#526158}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:11px;border-bottom:1px solid #dfe5df;vertical-align:top}th{color:#526158;font-size:12px;text-transform:uppercase;letter-spacing:.05em}.note{padding:16px;background:#e4f1df;border-radius:12px;margin-top:20px}footer{margin-top:48px;padding-top:20px;border-top:1px solid #dfe5df;font-size:12px;color:#6c776f}@media(max-width:700px){body{padding:12px}main{padding:26px}.summary{grid-template-columns:repeat(2,1fr)}h1{font-size:36px}}@media print{body{padding:0;background:#fff}main{border:0;padding:24px;max-width:none}.finding{break-inside:avoid}}</style></head>
 <body><main><span class="eyebrow">Ottimo audit report</span><h1>${escapeHtml(title)}</h1><p class="meta">${escapeHtml(audit.url)} · Audited ${escapeHtml(formatDateTime(audit.createdAt))}</p><p class="coverage">${escapeHtml(coverageLine(audit))}</p>
 <div class="summary"><div class="metric"><span class="muted">Health</span><strong>${escapeHtml(health)}</strong></div><div class="metric"><span class="muted">Findings</span><strong>${audit.issues.length}</strong></div><div class="metric"><span class="muted">Open findings</span><strong>${audit.issues.filter(issue => issue.status !== 'resolved').length}</strong></div><div class="metric"><span class="muted">Analysis</span><strong>${formatDuration(audit.durationMs)}</strong></div></div>
-<h2>Executive summary</h2><p>Ottimo interprets the evidence collected during this audit and separates measured observations from unavailable data. This report reflects the saved audit state at the time it was generated.</p>
+<h2>Executive summary</h2>${executiveSummary(audit, issues)}
 <div class="note"><strong>Audit basis:</strong> ${escapeHtml((audit.standards ?? []).join(' · ') || 'Standards not recorded')}</div>
 ${technologySection(audit)}
 ${webVitalsSection(audit)}
