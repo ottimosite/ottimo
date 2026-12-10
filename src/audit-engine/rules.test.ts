@@ -379,6 +379,27 @@ describe('audit engine AI readiness rules', () => {
     expect(aiCheck(partial, 'robots-ai-crawlers')).toBe('pass')
   })
 
+  it('treats wildcard and end-anchored rules as blocking the root (RFC 9309)', () => {
+    const robotsCheck = (disallow: string[], allow: string[]) =>
+      aiCheck(runAiRules({
+        ...aiBarePage,
+        aiReadiness: {
+          llmsTxt: { status: 404, bytes: 0, headings: 0, links: 0 },
+          robots: { status: 200, groups: [{ userAgents: ['GPTBot'], disallow, allow }], sitemaps: [] },
+        },
+      }), 'robots-ai-crawlers')
+
+    // `/*` matches every path, including the root.
+    expect(robotsCheck(['/*'], [])).toBe('fail')
+    // `/$` matches the root and nothing else.
+    expect(robotsCheck(['/$'], [])).toBe('fail')
+    // Longest rule wins: `/*` (length 2) beats `Allow: /` (length 1).
+    expect(robotsCheck(['/*'], ['/'])).toBe('fail')
+    // On a tie an Allow beats a Disallow.
+    expect(robotsCheck(['/*'], ['/*'])).toBe('pass')
+    expect(robotsCheck(['/'], ['/'])).toBe('pass')
+  })
+
   it('reports the AI file checks as unavailable when the profile was never fetched', () => {
     const context = runAiRules(page)
     expect(aiCheck(context, 'llms-txt-present')).toBe('unavailable')

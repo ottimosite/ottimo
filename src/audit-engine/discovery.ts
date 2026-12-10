@@ -170,7 +170,7 @@ export async function discoverRobots(baseUrl: string): Promise<RobotsPolicy> {
  * `/private/*.pdf` now matches `/private/report.pdf` and `/*.pdf$` only
  * matches paths that end in `.pdf`.
  */
-const robotsRulePattern = (rule: string): RegExp => {
+export const robotsRulePattern = (rule: string): RegExp => {
   const endAnchored = rule.endsWith('$')
   const body = endAnchored ? rule.slice(0, -1) : rule
   const pattern = body
