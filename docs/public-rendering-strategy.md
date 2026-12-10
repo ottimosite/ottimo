@@ -44,9 +44,7 @@ The following are public/content routes and are candidates for generated static 
 - `/technical`
 - `/pricing`
 - `/about`
-- `/case-studies`
 - `/contact`
-- `/example-audit`
 - `/concepts/*`
 
 Public pages must be understandable, navigable and content-complete in their initial HTML response.
@@ -180,8 +178,6 @@ It must not expose:
 - server-only configuration;
 - internal storage credentials;
 - private user information.
-
-The public example-audit experience may use deterministic fixture evidence where explicitly labelled as such. Fixture evidence must not be represented as a live customer measurement.
 
 ## Netlify routing contract
 

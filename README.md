@@ -158,7 +158,7 @@ npm run lint
 ```text
 src/
   components/       shared UI + layouts
-  data/             deterministic fixtures
+  data/             category display labels
   features/         dashboard, websites, audits, recommendations, platform views
   lib/              validation and formatting utilities
   pages/            public website pages
@@ -177,15 +177,7 @@ tests/
 
 ## Demo behaviour
 
-In production no page renders local demo data: the dashboard, websites and audit pages are server-backed, and the seed fallback is gated to e2e/test mode only. The deterministic Wikipedia fixture below is used by the public `/example-audit` sample-audit page and by e2e/test runs, where it is labelled as a fixture.
-
-The snapshot is deliberately conservative: structural observations are retained as evidence, while unavailable browser measurements remain unavailable rather than being invented.
-
-## Wikipedia real-site snapshot
-
-The deterministic fixture lives in `src/data/fixtures/wikipedia.ts`. It records the public Wikipedia portal observed on 20 September 2026.
-
-To refresh it, capture the public portal again, record the new capture date and source observations, update the fixture and update its tests. Do not make CI fetch Wikipedia directly.
+In production no page renders local demo data: the dashboard, websites and audit pages are server-backed. There is no demo or seed data — an empty workspace is empty, and the pages render a genuine empty state. Tests that need a website or an audit save their own data through the repository boundary.
 
 ## Production persistence
 

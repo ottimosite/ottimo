@@ -113,11 +113,10 @@ Deliver:
 Phase 1 is deliberately broader than the landing page. It establishes the public product surface and its engineering quality contract before Phase 2 introduces the full authenticated SaaS lifecycle.
 
 Deliver:
-- Active public information architecture and navigation for the five launch pages: Home, Services, Sample Audit, Methodology and Plans. Legacy public routes remain recoverable by redirect but are not part of the active IA.
+- Active public information architecture and navigation for the four launch pages: Home, Services, Methodology and Plans. Legacy public routes remain recoverable by redirect but are not part of the active IA.
 - Clear value proposition and problem/solution narrative.
 - Methodology and evidence-first explanation.
 - Core audit domains: performance, search/SEO, accessibility, UX/usability, technical health and AI readiness.
-- Representative audit/example-findings experience using clearly illustrative or deterministic fixture data.
 - Prioritisation/action/verification concept.
 - Trust, privacy, limitations and FAQ.
 - Strong primary CTA into onboarding.

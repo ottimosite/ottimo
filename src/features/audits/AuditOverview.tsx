@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { categoryLabels, seedAudits } from '../../data/mock'
+import { categoryLabels } from '../../data/mock'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'
 import { auditCoverage } from '../../lib/audit-coverage'
@@ -55,7 +55,7 @@ function MetricCard({ metric }: { metric: MetricDefinition }) {
 // Exported for the shared public report (SharedAuditView, S12): the
 // presentational panels are the same report in both places, so the shared
 // view reuses them instead of re-rendering the audit a second way.
-export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<typeof seedAudits[number]['stats']>['performance']> | undefined }) {
+export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<Audit['stats']>['performance']> | undefined }) {
   const definitions: MetricDefinition[] = [
     { label: 'Time to first byte', unit: 'ms', value: metrics?.ttfbMs, state: classifyThreshold(metrics?.ttfbMs, 800, 1800), meaning: 'How long the browser waited before the server started responding.', impact: 'A slow response delays everything that follows, especially on slower networks.', action: 'Check server processing time, caching, CDN coverage and backend requests.', benchmark: 'Good ≤ 800 ms · Needs improvement 801–1,800 ms · Poor > 1,800 ms' },
     { label: 'First contentful paint', unit: 'ms', value: metrics?.fcpMs, state: classifyThreshold(metrics?.fcpMs, 1800, 3000), meaning: 'How quickly the first piece of page content becomes visible.', impact: 'Earlier visible content makes a page feel faster and gives visitors immediate feedback.', action: 'Reduce render-blocking work, improve server response and prioritise above-the-fold assets.', benchmark: 'Good ≤ 1.8 s · Needs improvement 1.8–3 s · Poor > 3 s' },

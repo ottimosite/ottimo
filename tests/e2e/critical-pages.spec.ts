@@ -59,7 +59,7 @@ function accessibilitySummary(
   }))
 }
 
-const publicRoutes = ['/', '/services', '/example-audit', '/methodology', '/pricing']
+const publicRoutes = ['/', '/services', '/methodology', '/pricing']
 
 test.describe('public landing page', () => {
   test('keeps the hero responsive without overflow or cramped columns', async ({ browser }) => {
@@ -238,7 +238,9 @@ test.describe('public landing page', () => {
     const errors = await assertNoPageErrors(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('link', { name: /start|audit|get started/i }).first()).toBeVisible()
+    // The homepage's entry-point CTA is "Analyse your website" — the
+    // sample-audit links the old regex matched are gone (PR #427).
+    await expect(page.getByRole('link', { name: /start|analyse|audit|get started/i }).first()).toBeVisible()
 
     const results = await runAccessibilityCheck(page)
     const violations = accessibilitySummary(results.violations)
@@ -272,11 +274,13 @@ test.describe('onboarding and audit workspace', () => {
       errors.assertClean()
     })
 
-  test('renders the deterministic audit list without runtime errors', async ({ page }) => {
+  test('renders the audit list empty state without runtime errors', async ({ page }) => {
     const errors = await assertNoPageErrors(page)
     await page.goto('/app/audits')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('link').filter({ hasText: /audit/i }).first()).toBeVisible()
+    // No seed data any more: an empty workspace shows the genuine empty
+    // state instead of a seeded audit.
+    await expect(page.getByText('No released audits are available yet.')).toBeVisible()
     errors.assertClean()
   })
 })

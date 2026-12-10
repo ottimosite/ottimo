@@ -154,7 +154,6 @@ These are structural observations. They do not by themselves prove that every du
 - `/technical`
 - `/pricing`
 - `/about`
-- `/case-studies`
 - `/contact`
 - `/concepts`
 - `/concepts/reliability`
@@ -202,7 +201,7 @@ Confirmed search evidence identifies repeated access patterns across:
 - `features/audits/AuditOverview.tsx`
 - `features/recommendations/Recommendations.tsx`
 
-These features directly interact with `storage.audits()` and/or `seedAudits`.
+These features directly interact with `storage.audits()`.
 
 Date construction/formatting is also distributed across audit engine, services and feature components. This is a refactor candidate, not evidence that every date operation should be centralised.
 

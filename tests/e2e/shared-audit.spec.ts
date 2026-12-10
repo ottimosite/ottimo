@@ -17,7 +17,14 @@ const sharedAudit = {
   url: 'https://example.com/',
   createdAt: '2026-12-09T10:00:00.000Z',
   durationMs: 45000,
-  scores: [],
+  scores: [
+    { category: 'performance', measurement: 'measured', score: 82 },
+    { category: 'accessibility', measurement: 'measured', score: 95 },
+    { category: 'seo', measurement: 'measured', score: 90 },
+    { category: 'usability', measurement: 'unavailable' },
+    { category: 'technical', measurement: 'measured', score: 88 },
+    { category: 'ai', measurement: 'measured', score: 80 },
+  ],
   issues: [
     {
       id: 'issue-1',
@@ -48,6 +55,16 @@ const sharedAudit = {
     discovery: { discoveredPageCount: 3, pagesAudited: 3, totalPages: 3, technologySignals: ['React'] },
   },
   standards: ['WCAG 2.2 AA', 'Core Web Vitals', 'Technical SEO'],
+}
+
+// The workspace view in e2e mode reads the browser-storage repository, so
+// the owner flow seeds its own audit there instead of relying on the
+// removed deterministic seed data.
+const sharedWebsite = {
+  id: 'website-1',
+  name: 'Example site',
+  url: 'https://example.com/',
+  createdAt: '2026-12-09T10:00:00.000Z',
 }
 
 const UNAVAILABLE_BODY = JSON.stringify({
@@ -92,6 +109,11 @@ test.describe('shared audit reports', () => {
 
   test('owner create → copy → revoke → link dead', async ({ page }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    // Seed the workspace view's own audit: there is no seed data any more.
+    await page.addInitScript(([website, audit]) => {
+      localStorage.setItem('ottimo-websites', JSON.stringify([website]))
+      localStorage.setItem('ottimo-audits', JSON.stringify([audit]))
+    }, [sharedWebsite, sharedAudit])
     let shareActive = false
     const shareUrl = 'http://127.0.0.1:4173/s/token-owner-1'
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
@@ -120,7 +142,7 @@ test.describe('shared audit reports', () => {
       }
     })
 
-    await page.goto('/app/audits/audit-wikipedia')
+    await page.goto('/app/audits/audit-shared-1')
     await expect(page.getByRole('button', { name: 'Share' })).toBeVisible()
     await page.getByRole('button', { name: 'Share' }).click()
     await expect(page.getByRole('heading', { name: 'Share this report' })).toBeVisible()
@@ -137,7 +159,7 @@ test.describe('shared audit reports', () => {
     await expect(page.getByRole('heading', { name: 'Example site' })).toBeVisible()
 
     // Revoke it from the workspace view.
-    await page.goto('/app/audits/audit-wikipedia')
+    await page.goto('/app/audits/audit-shared-1')
     await page.getByRole('button', { name: 'Share' }).click()
     await expect(page.getByLabel('Share link')).toHaveValue(shareUrl)
     await page.getByRole('button', { name: 'Revoke link' }).click()

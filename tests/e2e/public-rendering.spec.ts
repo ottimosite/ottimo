@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises'
 const routes = [
   { path: '/', title: 'Make your website work better. Know what to fix next. — Ottimo', heading: 'Make your website work better. Know what to fix next.' },
   { path: '/services/', title: 'Services — Ottimo', heading: 'One website. One improvement system.' },
-  { path: '/example-audit/', title: 'Sample audit — Ottimo', heading: 'See the evidence before you analyse your own website.' },
   { path: '/methodology/', title: 'Methodology — Ottimo', heading: 'Measure first. Explain clearly. Improve progressively.' },
   { path: '/pricing/', title: 'Plans — Ottimo', heading: 'Start with evidence. Scale when the work demands it.' },
   { path: '/contact/', title: 'Contact — Ottimo', heading: 'Get help.' },
@@ -22,7 +21,6 @@ test.describe('generated public rendering', () => {
       expect(html).toContain('<link rel="canonical"')
       expect(html).toMatch(/<meta name="robots" content="index,follow"\/?>/)
       expect(html).toContain('Analyse your website')
-      expect(html).toContain('Sample audit')
       expect(html).toContain('Methodology')
       expect(html).toContain('Plans')
       expect(html).not.toContain('Concept lab')
@@ -51,7 +49,6 @@ test.describe('generated public rendering', () => {
       await expect(page.getByRole('link', { name: 'Analyse your website' }).first()).toHaveAttribute('href', '/app/audits/new')
       const primaryNav = page.getByRole('navigation', { name: 'Primary' })
       await expect(primaryNav.getByRole('link', { name: 'Services' })).toHaveAttribute('href', '/services')
-      await expect(primaryNav.getByRole('link', { name: 'Sample audit' })).toHaveAttribute('href', '/example-audit')
       await expect(primaryNav.getByRole('link', { name: 'Methodology' })).toHaveAttribute('href', '/methodology')
       await expect(primaryNav.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/pricing')
     }

@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { PublicLayout, AppLayout } from './components/Layout'
-import { Home, InfoPage, PublicAuditExample } from './pages/PublicPages'
+import { Home, InfoPage } from './pages/PublicPages'
 import { ContactPage, PrivacyPage, TermsPage } from './pages/LegalPages'
 import { AuthConfirmPage, AuthErrorPage, OnboardingPage } from './pages/OnboardingPages'
 import { SignInPage } from './pages/SignInPage'
@@ -28,7 +28,6 @@ export default function App() {
 			<Route path="/terms" element={<TermsPage />} />
 			<Route path="/privacy" element={<PrivacyPage />} />
 			<Route path="/contact" element={<ContactPage />} />
-			<Route path="/example-audit" element={<PublicAuditExample />} />
 			<Route path="/s/:token" element={<SharedAuditView />} />
 			<Route path="/start" element={<OnboardingPage />} />
 			<Route path="/signin" element={<SignInPage />} />
@@ -43,7 +42,6 @@ export default function App() {
 			<Route path="/usability" element={<Navigate to="/services" replace />} />
 			<Route path="/technical" element={<Navigate to="/services" replace />} />
 			<Route path="/about" element={<Navigate to="/" replace />} />
-			<Route path="/case-studies" element={<Navigate to="/example-audit" replace />} />
 			<Route path="/concepts" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/reliability" element={<Navigate to="/methodology" replace />} />
 			<Route path="/concepts/speed" element={<Navigate to="/methodology" replace />} />

@@ -20,7 +20,7 @@ const routes = {
     description: 'Ottimo live audits measure performance, search visibility, accessibility, AI readiness and technical quality. Usability is planned for live measurement.',
     h1: 'Make your website work better. Know what to fix next.',
     intro: 'Ottimo live audits measure performance, search, accessibility, AI readiness and technical quality. Experience remains in product direction while its live evidence collector is developed.',
-    body: '<section><p class="eyebrow">One website. One improvement system.</p><h2>Your website is one system, even when the signals are not.</h2><p>Ottimo connects the signals that describe the same digital property, then turns supported findings into useful next actions.</p></section><section><p class="eyebrow">What Ottimo covers</p><h2>Live audits today. Product direction next.</h2><p>Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality.</p><p>Usability is planned for live measurement and is not included in current live results.</p><p><a href="/example-audit">See the sample audit →</a></p></section><section><p class="eyebrow">The standard</p><h2>We would rather say “unknown” than give you a made-up number.</h2><p>Measured, inferred and unavailable evidence stays distinguishable.</p></section>'
+    body: '<section><p class="eyebrow">One website. One improvement system.</p><h2>Your website is one system, even when the signals are not.</h2><p>Ottimo connects the signals that describe the same digital property, then turns supported findings into useful next actions.</p></section><section><p class="eyebrow">What Ottimo covers</p><h2>Live audits today. Product direction next.</h2><p>Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality.</p><p>Usability is planned for live measurement and is not included in current live results.</p></section><section><p class="eyebrow">The standard</p><h2>We would rather say “unknown” than give you a made-up number.</h2><p>Measured, inferred and unavailable evidence stays distinguishable.</p></section>'
   },
   '/services': {
     title: 'Services — Ottimo',
@@ -28,13 +28,6 @@ const routes = {
     h1: 'One website. One improvement system.',
     intro: 'Ottimo live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is planned and is not included in live results yet.',
     body: '<section><h2>Five live audit areas. One planned domain.</h2><p>Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality.</p><p>Usability is planned for live measurement and is not included in current live results.</p></section><section><h2>From signal to decision.</h2><ol><li>Discover what can be observed.</li><li>Understand the evidence and why it matters.</li><li>Prioritise the next useful action.</li><li>Verify what changed.</li></ol></section><section><h2>A report with the evidence underneath.</h2><p>Start with the decision-maker summary, then move into findings, evidence, affected scope, technical context and verification.</p></section>'
-  },
-  '/example-audit': {
-    title: 'Sample audit — Ottimo',
-    description: 'Explore a deterministic Ottimo audit example showing evidence, uncertainty, prioritisation and verification without presenting fixture data as a live customer measurement.',
-    h1: 'See the evidence before you analyse your own website.',
-    intro: 'This working example uses a deterministic fixture so you can see how Ottimo connects findings, evidence, uncertainty and next actions.',
-    body: '<section><h2>Finding → evidence → action.</h2><p>The sample audit shows how a finding is explained, what evidence supports it and what could happen next.</p></section><section><h2>Coverage stays explicit.</h2><p>Measured and unavailable evidence remain distinguishable. Ottimo does not turn missing evidence into a zero just to complete a dashboard.</p></section><section><h2>Improvement needs a second piece of evidence.</h2><p>A later comparable audit can show whether a finding was resolved, improved, regressed or remains inconclusive.</p></section>'
   },
   '/methodology': {
     title: 'Methodology — Ottimo',
@@ -74,8 +67,8 @@ const routes = {
   }
 }
 
-const nav = '<header><a href="/" aria-label="Ottimo home"><strong>OTTIMO.</strong></a><nav aria-label="Primary"><a href="/services">Services</a><a href="/example-audit">Sample audit</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a></nav><a class="cta" href="/app/audits/new">Analyse your website</a></header>'
-const footer = '<footer><strong>OTTIMO.</strong><p>Fast. Accessible. Clear. Useful.</p><p>Digital presence, made measurable.</p><nav aria-label="Footer"><a href="/services">Services</a><a href="/example-audit">Sample audit</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/contact">Contact</a></nav></footer>'
+const nav = '<header><a href="/" aria-label="Ottimo home"><strong>OTTIMO.</strong></a><nav aria-label="Primary"><a href="/services">Services</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a></nav><a class="cta" href="/app/audits/new">Analyse your website</a></header>'
+const footer = '<footer><strong>OTTIMO.</strong><p>Fast. Accessible. Clear. Useful.</p><p>Digital presence, made measurable.</p><nav aria-label="Footer"><a href="/services">Services</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/contact">Contact</a></nav></footer>'
 // Critical CSS for the prerendered shell only. Every selector is scoped to
 // .static-shell: the shell markup is replaced when the React app mounts, and
 // these unscoped element selectors used to leak into the live app. In
