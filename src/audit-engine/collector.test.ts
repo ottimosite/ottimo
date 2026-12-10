@@ -645,3 +645,68 @@ describe('readPageIntelligence technology detection (M8)', () => {
     expect(techNames(['https://example.com/js/interactive.js'])).toEqual([])
   })
 })
+
+describe('readPageIntelligence social profiles', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // Same minimal stand-in as the M8 block, plus the anchor links the
+  // profiles filter reads. The profile regex used to contain `\\.`
+  // (a literal backslash) instead of `\.`, so no real URL ever
+  // matched and profiles was always empty.
+  function fakeDocument({ html = '', scripts = [], links = [], anchors = [] }: {
+    html?: string
+    scripts?: string[]
+    links?: Array<{ rel: string; href: string; type: string }>
+    anchors?: string[]
+  } = {}) {
+    return {
+      documentElement: { innerHTML: html },
+      title: '',
+      scripts: scripts.map(src => ({ src })),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => {
+        if (selector === 'link') return links
+        if (selector === 'script[type="application/ld+json"]') return []
+        if (selector === 'h1') return []
+        if (selector === 'a[href]') return anchors.map(href => ({ href }))
+        return []
+      },
+    }
+  }
+
+  const profilesFor = (anchors: string[], scripts: string[] = []) => {
+    vi.stubGlobal('document', fakeDocument({ anchors, scripts }))
+    vi.stubGlobal('location', { href: 'https://example.com/' })
+    return readPageIntelligence().socialPresence
+  }
+
+  it('detects a profile link on every supported social domain', () => {
+    const links = [
+      'https://www.facebook.com/ottimo',
+      'https://instagram.com/ottimo',
+      'https://www.linkedin.com/company/ottimo',
+      'https://x.com/ottimo',
+      'https://twitter.com/ottimo',
+      'https://www.youtube.com/@ottimo',
+      'https://www.tiktok.com/@ottimo',
+    ]
+    expect(profilesFor(links).profiles).toEqual(links)
+  })
+
+  it('ignores non-social links', () => {
+    expect(profilesFor([
+      'https://example.com/about',
+      'https://news.ycombinator.com/item?id=1',
+    ]).profiles).toEqual([])
+  })
+
+  it('keeps the social-scripts behaviour unchanged', () => {
+    const result = profilesFor([], [
+      'https://connect.facebook.net/en_US/sdk.js',
+      'https://example.com/app.js',
+    ])
+    expect(result.socialScripts).toEqual(['https://connect.facebook.net/en_US/sdk.js'])
+  })
+})
