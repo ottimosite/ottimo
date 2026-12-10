@@ -158,7 +158,7 @@ describe('audit engine rules', () => {
 
     // Everything that judges the document is unknown: the HTML is
     // the server's error response, not the audited page.
-    for (const criterion of ['ttfb', 'fcp', 'lcp', 'cls', 'inp', 'title', 'meta-description', 'canonical-url', 'document-language', 'image-alt', 'resource-http-status', 'network-failed-resources', 'structured-data-present', 'structured-data-valid']) {
+    for (const criterion of ['ttfb', 'fcp', 'lcp', 'cls', 'inp', 'title', 'meta-description', 'viewport', 'canonical-url', 'document-language', 'image-alt', 'resource-http-status', 'network-failed-resources', 'structured-data-present', 'structured-data-valid']) {
       expect(context.checks.find(item => item.criterion === criterion)?.status).toBe('unavailable')
     }
 
@@ -175,12 +175,43 @@ describe('audit engine rules', () => {
     expect(health.status).toBe('not-measured')
     expect(health.failed).toBe(1)
     expect(health.checks).toBe(1)
-    expect(health.unavailable).toBe(18)
+    expect(health.unavailable).toBe(19)
     expect(health.measuredCategories).toEqual([])
     expect(health.categoryScores.find(item => item.category === 'technical')?.score).toBe(50)
     for (const category of ['performance', 'accessibility', 'seo', 'ai'] as const) {
       expect(health.categoryScores.find(item => item.category === category)?.score).toBeUndefined()
     }
+  })
+
+  it('recognises a meta description declared content-first or with an apostrophe', () => {
+    // The old regex required name before content and stopped at any
+    // quote, so content-first tags were missed and `It's ...` was
+    // truncated to `It`.
+    for (const [html, expected] of [
+      ['<html><head><title>Example</title><meta content="Content first wins" name="description"></head><body></body></html>', 'Content first wins'],
+      ['<html><head><title>Example</title><meta name="description" content="It\'s a great page"></head><body></body></html>', "It's a great page"],
+      ["<html><head><title>Example</title><meta name='description' content='Plain single quotes'></head><body></body></html>", 'Plain single quotes'],
+    ] as const) {
+      const context = { page: { ...page, html }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+      runAuditRules(context, ['seo'])
+      expect(context.checks.find(item => item.criterion === 'meta-description')?.status).toBe('pass')
+      expect(context.evidence.find(item => item.description === 'Meta description')?.value).toBe(expected)
+      expect(context.findings.some(item => item.title === 'Page is missing a meta description')).toBe(false)
+    }
+  })
+
+  it('checks for a viewport meta tag', () => {
+    // The base fixture has no viewport tag: fail with one finding.
+    const missing = { page, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(missing, ['seo'])
+    expect(missing.checks.find(item => item.criterion === 'viewport')?.status).toBe('fail')
+    expect(missing.findings.filter(item => item.title === 'Page is missing a viewport meta tag')).toHaveLength(1)
+
+    // With the tag present the check passes and no finding is raised.
+    const present = { page: { ...page, html: '<html><head><title>Example</title><meta name="description" content="Example page"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>' }, evidence: [] as import('./types').AuditEvidence[], measurements: [] as import('./types').AuditMeasurement[], checks: [] as import('./types').AuditCheck[], findings: [] as import('./types').AuditFinding[] }
+    runAuditRules(present, ['seo'])
+    expect(present.checks.find(item => item.criterion === 'viewport')?.status).toBe('pass')
+    expect(present.findings.some(item => item.title === 'Page is missing a viewport meta tag')).toBe(false)
   })
 
   it('measures image-alt once when axe and the page agree', () => {

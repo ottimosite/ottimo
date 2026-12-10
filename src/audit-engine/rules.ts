@@ -71,12 +71,25 @@ const measurement = (
   return item
 }
 
+// A meta description may declare `content` before `name`, and its
+// value may contain an apostrophe when double-quoted — so find the
+// tag by its name attribute first, then read content up to the
+// matching quote. (The old single regex required name before content
+// and stopped at any quote, truncating `It's ...` to `It`.)
+const metaDescription = (html: string) => {
+  const tag = html.match(/<meta\b[^>]*>/gi)?.find((candidate) =>
+    /(?:^|\s)name\s*=\s*(?:"description"|'description'|description(?=[\s/>]))/i.test(
+      candidate,
+    ),
+  )
+  const content = tag?.match(
+    /(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))/i,
+  )
+  return (content?.[1] ?? content?.[2] ?? content?.[3])?.trim()
+}
+
 const seo = (html: string) => ({
-  description: html
-    .match(
-      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["'][^>]*>/i,
-    )?.[1]
-    ?.trim(),
+  description: metaDescription(html),
   canonical:
     /<link[^>]+rel=["'][^"']*canonical[^"']*["'][^>]+href=["'][^"']+["'][^>]*>/i.test(
       html,
@@ -524,6 +537,46 @@ export function runAuditRules(
         recommendation: 'Add a concise, page-specific meta description.',
         scope: 'page',
         evidenceIds: [descriptionEvidence.id],
+      })
+    }
+
+    const viewportEvidence = evidence(context, {
+      category: 'seo',
+      kind: 'dom',
+      description: 'Viewport meta tag',
+      value: metadata.viewport ? 'present' : '',
+      source: 'playwright',
+      url: page.finalUrl,
+    })
+
+    check(context, {
+      category: 'seo',
+      criterion: 'viewport',
+      status: documentFailed
+        ? 'unavailable'
+        : metadata.viewport
+          ? 'pass'
+          : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : metadata.viewport
+          ? 'A viewport meta tag is present.'
+          : 'No viewport meta tag was found.',
+      evidenceIds: [viewportEvidence.id],
+    })
+
+    if (!metadata.viewport && !documentFailed) {
+      finding(context, {
+        category: 'seo',
+        severity: 'medium',
+        title: 'Page is missing a viewport meta tag',
+        summary: 'The rendered document does not declare a viewport meta tag.',
+        impact:
+          'Mobile browsers may render the page at desktop width, forcing horizontal scrolling and pinch-zoom.',
+        recommendation:
+          'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the document head.',
+        scope: 'page',
+        evidenceIds: [viewportEvidence.id],
       })
     }
   }
