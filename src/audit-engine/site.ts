@@ -191,7 +191,11 @@ export class SiteAuditEngine {
 
       // The first page is measured before discovery, so the total is
       // not known yet: report the count honestly without a total.
-      await emit({ pagesMeasured: 1, currentStep: 'discovering' })
+      // Only genuinely measured pages move this count: a page that
+      // lands failed is recorded in `pages` but was not measured, so
+      // it must not count as "measured" (L4).
+      let pagesMeasured = 1
+      await emit({ pagesMeasured, currentStep: 'discovering' })
 
       const { robots, sitemap } = await this.discoveryLoader(first.page.finalUrl)
       const discovery: SiteAuditDiscovery = {
@@ -211,7 +215,13 @@ export class SiteAuditEngine {
         .filter(url => url !== first.page!.finalUrl)
 
       const queue = [...new Set([...sitemapQueue, ...linkedQueue])].slice(0, maxPages - 1)
-      const allDiscovered = [...new Set([first.page.finalUrl, ...sitemap.urls, ...linkedQueue])]
+      // Only pages the crawl was actually allowed to measure count
+      // towards the discovered total: a robots-disallowed sitemap URL
+      // is never queued, so counting it here tripped `truncated` on
+      // runs that never came near the page limit (L4). Linked pages
+      // are already robots-filtered by extractInternalLinks, and the
+      // M3 merge below filters the same way.
+      const allDiscovered = [...new Set([first.page.finalUrl, ...sitemap.urls.filter(url => isAllowedByRobots(url, robots)), ...linkedQueue])]
       // Depth-1 discovery only seeds the total: every measured page's
       // links are merged in as the run proceeds (M3), so the total
       // covers pages reachable from any measured page, not just the
@@ -222,7 +232,7 @@ export class SiteAuditEngine {
       // Discovery has built the queue, so the total the run plans to
       // measure is now known: the first page plus the queued pages.
       const pagesTotal = 1 + queue.length
-      await emit({ pagesMeasured: 1, pagesTotal, currentStep: 'measuring' })
+      await emit({ pagesMeasured, pagesTotal, currentStep: 'measuring' })
       let cursor = 0
 
       const worker = async () => {
@@ -236,6 +246,12 @@ export class SiteAuditEngine {
             if (!isAllowedByRobots(safe.href, robots)) continue
             const report = await auditPage(safe.href)
             pages.push({ url: safe.href, report })
+            // Only a completed report with a page snapshot counts as
+            // measured — the same measured/failed split toResult
+            // applies when the run is saved. A failed page stays in
+            // `pages` (the run records it as failed) but leaves the
+            // progress count where it was (L4).
+            if (report.run.status === 'completed' && report.page) pagesMeasured++
             // Merge this measured page's links into the discovered
             // total (M3): the page's HTML is already in hand, so this
             // costs no extra fetch. A failed page has no page
@@ -277,9 +293,11 @@ export class SiteAuditEngine {
               },
             })
           }
-          // One emit per page that lands (measured or failed): a retried
-          // page reports once, when auditPage returns, never per attempt.
-          await emit({ pagesMeasured: pages.length, pagesTotal, currentStep: 'measuring' })
+          // One emit per page that lands: a retried page reports once,
+          // when auditPage returns, never per attempt. Only measured
+          // pages move pagesMeasured — a failed page leaves the count
+          // where it was (L4).
+          await emit({ pagesMeasured, pagesTotal, currentStep: 'measuring' })
         }
       }
 
@@ -302,7 +320,11 @@ export class SiteAuditEngine {
         discoveredUrls: [...discovered],
         // Only "we know of pages we did not measure" counts: the old
         // queue-full disjunct fired whenever the queue was full, even
-        // when the site had exactly maxPages pages.
+        // when the site had exactly maxPages pages. `discovered` holds
+        // only robots-allowed pages (L4), so a robots-excluded page
+        // that was never going to be measured cannot trip this — the
+        // flag fires only when the crawl stopped at the page limit
+        // with measurable pages left.
         truncated: discovered.size > pages.length,
         discovery,
       }
