@@ -1,4 +1,4 @@
-import type { AuditFinding, AuditReport } from './types'
+import type { AuditFinding, AuditReport, AuditSeverity } from './types'
 
 export interface AggregatedFinding {
   fingerprint: string
@@ -10,6 +10,11 @@ export interface AggregatedFinding {
 }
 
 const normalise = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+
+// Severity order, worst first: critical > high > medium > low.
+// Aggregation keeps the worst severity seen for a finding, so the
+// aggregated result does not depend on which page was measured first.
+const severityRank: Record<AuditSeverity, number> = { critical: 4, high: 3, medium: 2, low: 1 }
 
 export const findingFingerprint = (finding: AuditFinding) => {
   const scopeKey = finding.scope === 'resource'
@@ -43,6 +48,13 @@ export function aggregateFindings(
         existing.occurrenceCount += 1
         for (const evidenceId of finding.evidenceIds) {
           if (!existing.evidenceIds.includes(evidenceId)) existing.evidenceIds.push(evidenceId)
+        }
+        // Keep the worst severity across pages: the stored finding is
+        // the first page's, so escalate it when a later page reports
+        // the same finding more severely. Only severity changes — id,
+        // summary and impact stay as first recorded.
+        if (severityRank[finding.severity] > severityRank[existing.finding.severity]) {
+          existing.finding = { ...existing.finding, severity: finding.severity }
         }
         continue
       }
