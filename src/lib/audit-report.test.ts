@@ -36,6 +36,21 @@ describe('audit report export',()=>{
       discoveredPageCount, technologies: [],
     },
   })
+  const technologySignals = [
+    { name: 'Next.js', category: 'framework' as const, confidence: 'high' as const, evidence: '_next/static chunk observed' },
+    { name: 'React', category: 'library' as const, confidence: 'high' as const, evidence: 'React root marker observed' },
+  ]
+  const statsWithTechnology = (signals: typeof technologySignals) => {
+    const stats = discoveryFor(10)
+    return {
+      ...stats,
+      discovery: {
+        ...stats.discovery,
+        technologySignals: signals,
+        technologySummary: { signals, categories: [...new Set(signals.map(signal => signal.category))] },
+      },
+    }
+  }
   it('states coverage for a truncated run',()=>{
     const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10), stats: discoveryFor(15), truncated: true }, 'Example')
     expect(html).toContain('Based on 10 of 15 pages')
@@ -64,6 +79,26 @@ describe('audit report export',()=>{
   it('falls back safely for an old audit with no health model or stats',()=>{
     expect(() => buildAuditReportHtml(audit, 'Example')).not.toThrow()
     expect(buildAuditReportHtml(audit, 'Example')).toContain('No pages were measured.')
+    expect(buildAuditReportHtml(audit, 'Example')).toContain('No technology could be identified confidently from the rendered pages.')
+  })
+  it('shows the detected technology stack from the same source as the app card',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10), stats: statsWithTechnology(technologySignals) }, 'Example')
+    expect(html).toContain('Technology fingerprint')
+    expect(html).toContain('Next.js')
+    expect(html).toContain('React')
+    expect(html).toContain('framework · high confidence · _next/static chunk observed')
+    expect(html).toContain('library · high confidence · React root marker observed')
+    expect(html).toContain('2 unique signals across the audited pages.')
+  })
+  it('shows the empty state when no technology signals were identified',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: healthModelFor(10), stats: statsWithTechnology([]) }, 'Example')
+    expect(html).toContain('Technology fingerprint')
+    expect(html).toContain('No technology could be identified confidently from the rendered pages.')
+    expect(html).not.toContain('unique signals across the audited pages.')
+  })
+  it('shows the empty state, without throwing, for an old audit with no stats at all',()=>{
+    expect(() => buildAuditReportHtml(audit, 'Example')).not.toThrow()
+    expect(buildAuditReportHtml(audit, 'Example')).toContain('No technology could be identified confidently from the rendered pages.')
   })
   it('builds a deterministic evidence-backed HTML report',()=>{
     const html=buildAuditReportHtml(audit,'Example')
