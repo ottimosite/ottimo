@@ -1,4 +1,4 @@
-import { assertPublicTarget } from './security'
+import { assertPublicTarget, AuditSecurityError } from './security'
 import { discoverRobots, discoverSitemaps, isAllowedByRobots, type RobotsPolicy, type SitemapDiscovery } from './discovery'
 import type { AuditProgress, AuditProgressCallback, AuditReport, AuditRequest } from './types'
 import { AUDIT_ENGINE_VERSION, AuditEngine } from './engine'
@@ -246,6 +246,14 @@ export class SiteAuditEngine {
               }
             }
           } catch (error) {
+            // assertPublicTarget is the only call here that throws, and
+            // it throws AuditSecurityError for a URL the guard deliberately
+            // blocked. That is not a navigation failure and it will fail
+            // the same way on every retry, so it keeps its
+            // security-blocked identity and is marked non-retryable —
+            // the same convention the page engine applies in engine.ts.
+            // Any other error keeps the old navigation_failed label.
+            const blocked = error instanceof AuditSecurityError
             pages.push({
               url,
               report: {
@@ -262,9 +270,9 @@ export class SiteAuditEngine {
                 checks: [],
                 findings: [],
                 error: {
-                  code: 'navigation_failed',
+                  code: blocked ? 'security_blocked' : 'navigation_failed',
                   message: error instanceof Error ? error.message : 'Page audit failed.',
-                  recoverable: true,
+                  recoverable: !blocked,
                 },
               },
             })

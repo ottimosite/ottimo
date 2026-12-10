@@ -6,12 +6,21 @@ import type { AuditErrorCode, AuditProgress, AuditReport, PageSnapshot } from '.
 // The site engine's job here is orchestration, not URL validation: the
 // real check does a live DNS lookup (and the sandbox resolver answers
 // example.com with a blocked-range address), so it is stubbed out. The
-// security module has its own test file.
-vi.mock('./security', () => ({
-  AuditSecurityError: class extends Error {},
-  assertPublicTarget: async (rawUrl: string) => new URL(rawUrl),
-  assertRedirectTarget: async (rawUrl: string) => new URL(rawUrl),
-}))
+// security module has its own test file. The stub still throws for the
+// two URLs the blocked/failed-queue tests use, so the worker's catch
+// block — which only the real guard can reach — is exercised.
+vi.mock('./security', () => {
+  class AuditSecurityError extends Error {}
+  return {
+    AuditSecurityError,
+    assertPublicTarget: async (rawUrl: string) => {
+      if (rawUrl === 'https://example.com/blocked') throw new AuditSecurityError('The audit target resolves to a private or reserved network address.')
+      if (rawUrl === 'https://example.com/broken') throw new Error('socket hang up')
+      return new URL(rawUrl)
+    },
+    assertRedirectTarget: async (rawUrl: string) => new URL(rawUrl),
+  }
+})
 
 const page = (url: string, html: string): PageSnapshot => ({
   requestedUrl: url, finalUrl: url, status: 200, statusText: 'OK', contentType: 'text/html',
@@ -204,19 +213,52 @@ describe('SiteAuditEngine', () => {
   })
 
   it('does not retry a page blocked for safety reasons', async () => {
+    // This is the page-engine path: the collector itself reports the
+    // block, so the guard lets the URL through and auditPage refuses
+    // the retry. The guard-thrown path is covered by the next test.
     const attempts = new Map<string, number>()
     const fake = {
       audit: async ({ url }: { url: string }) => {
         attempts.set(url, (attempts.get(url) ?? 0) + 1)
-        if (url === 'https://example.com/blocked') return failedReport(url, 'security_blocked', false)
-        return report(url, '<a href="/blocked">Blocked</a>')
+        if (url === 'https://example.com/engine-blocked') return failedReport(url, 'security_blocked', false)
+        return report(url, '<a href="/engine-blocked">Blocked</a>')
       },
     }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    const blocked = result.pages.find(item => item.url === 'https://example.com/engine-blocked')
+    expect(blocked?.report.run.status).toBe('failed')
+    expect(blocked?.report.error?.code).toBe('security_blocked')
+    expect(attempts.get('https://example.com/engine-blocked')).toBe(1)
+  })
+
+  it('keeps a security-blocked queued page labelled security_blocked and non-retryable', async () => {
+    // The guard throws AuditSecurityError in the worker before the page
+    // engine ever sees the URL. The old catch relabelled that
+    // navigation_failed and marked it recoverable — a block is neither.
+    const audited: string[] = []
+    const fake = { audit: async ({ url }: { url: string }) => { audited.push(url); return report(url, '<a href="/blocked">Blocked</a>') } }
     const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
     const blocked = result.pages.find(item => item.url === 'https://example.com/blocked')
     expect(blocked?.report.run.status).toBe('failed')
     expect(blocked?.report.error?.code).toBe('security_blocked')
-    expect(attempts.get('https://example.com/blocked')).toBe(1)
+    expect(blocked?.report.error?.recoverable).toBe(false)
+    expect(audited).not.toContain('https://example.com/blocked')
+    // The run still completes: one blocked page makes it partial, not failed.
+    expect(result.run.status).toBe('completed')
+  })
+
+  it('still labels a genuine queued-page failure navigation_failed and retryable', async () => {
+    // A non-security throw in the worker keeps the old label, so only
+    // the guard's blocks change identity.
+    const audited: string[] = []
+    const fake = { audit: async ({ url }: { url: string }) => { audited.push(url); return report(url, '<a href="/broken">Broken</a>') } }
+    const result = await new SiteAuditEngine(fake as never, emptyDiscovery).audit({ url: 'https://example.com/', maxPages: 3 })
+    const broken = result.pages.find(item => item.url === 'https://example.com/broken')
+    expect(broken?.report.run.status).toBe('failed')
+    expect(broken?.report.error?.code).toBe('navigation_failed')
+    expect(broken?.report.error?.recoverable).toBe(true)
+    expect(audited).not.toContain('https://example.com/broken')
+    expect(result.run.status).toBe('completed')
   })
 
   it('reports real progress: count first, total once discovery builds the queue', async () => {
