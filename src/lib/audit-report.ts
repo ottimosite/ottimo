@@ -59,6 +59,88 @@ function technologySection(audit: Audit): string {
 
 const MAX_RESOURCE_DETAIL_LENGTH = 80
 
+const MAX_VITALS_URL_LENGTH = 80
+
+/**
+ * Shortens a page URL for display the same way actionResourceDetail does:
+ * cut at a path boundary where possible, with "…" when it exceeds ~80
+ * characters. Worst-page and per-page URLs in the vitals section stay
+ * readable without inventing a shorter URL.
+ */
+function truncateVitalsUrl(value: string): string {
+  if (value.length <= MAX_VITALS_URL_LENGTH) return value
+  const cut = value.slice(0, MAX_VITALS_URL_LENGTH - 1)
+  const boundary = cut.lastIndexOf('/')
+  return `${boundary > MAX_VITALS_URL_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
+}
+
+const formatVitalsMs = (value: number) => `${Math.round(value)} ms`
+
+/** CLS is a plain number, shown with up to 2 decimals and no unit. */
+const formatCls = (value: number) => `${Number(value.toFixed(2))}`
+
+type VitalsMetricKey = 'lcpMs' | 'fcpMs' | 'ttfbMs' | 'cls' | 'inpMs'
+
+const VITALS_METRICS: Array<{ key: VitalsMetricKey; label: string; format: (value: number) => string }> = [
+  { key: 'lcpMs', label: 'LCP', format: formatVitalsMs },
+  { key: 'cls', label: 'CLS', format: formatCls },
+  { key: 'inpMs', label: 'INP', format: formatVitalsMs },
+  { key: 'ttfbMs', label: 'TTFB', format: formatVitalsMs },
+  { key: 'fcpMs', label: 'FCP', format: formatVitalsMs },
+]
+
+const VITALS_OBSERVATION_KINDS: Record<string, VitalsMetricKey> = {
+  'performance.lcp': 'lcpMs',
+  'performance.fcp': 'fcpMs',
+  'performance.cls': 'cls',
+  'performance.inp': 'inpMs',
+  'performance.ttfb': 'ttfbMs',
+}
+
+/**
+ * Web vitals section. Reads the site aggregates from
+ * healthModel.siteIntelligence.performance (PerformanceSiteSummary, built
+ * by summarisePerformance in src/audit-engine/site-intelligence.ts) — the
+ * median and worst across the measured pages, with the worst page. It
+ * deliberately does NOT use audit.stats.performance, which is the first
+ * page only. summarisePerformance skips undefined values, so an absent
+ * metric means it was not measured, and it renders "Not measured" rather
+ * than staying silent. No thresholds or pass/fail verdicts are added here;
+ * the findings already carry the judgement — this section shows values
+ * only. All values are lab measurements from the audit's browser pass;
+ * INP comes from the synthetic lab interaction pass, not from real users.
+ * Per-page values come from healthModel.pages[].observations
+ * (performance.lcp/fcp/cls/inp/ttfb, numeric and measured only); no
+ * per-page number is ever derived from the site aggregate.
+ */
+function webVitalsSection(audit: Audit): string {
+  const performance = audit.healthModel?.siteIntelligence?.performance
+  const metricRows = VITALS_METRICS.map(({ key, label, format }) => {
+    const summary = performance?.[key]
+    if (!summary) return `<tr><td><strong>${label}</strong></td><td>Not measured</td><td>Not measured</td></tr>`
+    const worst = summary.worstPage
+      ? `${format(summary.worst)} · ${escapeHtml(truncateVitalsUrl(summary.worstPage))}`
+      : format(summary.worst)
+    return `<tr><td><strong>${label}</strong></td><td>${format(summary.median)}</td><td>${worst}</td></tr>`
+  }).join('')
+  const perPage = new Map<string, Partial<Record<VitalsMetricKey, number>>>()
+  for (const page of audit.healthModel?.pages ?? []) {
+    for (const observation of page.observations ?? []) {
+      const key = VITALS_OBSERVATION_KINDS[observation.kind]
+      if (!key || observation.status !== 'measured' || typeof observation.value !== 'number') continue
+      const row = perPage.get(page.url) ?? {}
+      if (row[key] === undefined) row[key] = observation.value
+      perPage.set(page.url, row)
+    }
+  }
+  const perPageRows = [...perPage.entries()].map(([url, values]) => {
+    const cells = VITALS_METRICS.map(({ key, format }) =>
+      `<td>${values[key] === undefined ? 'Not measured' : format(values[key])}</td>`).join('')
+    return `<tr><td>${escapeHtml(truncateVitalsUrl(url))}</td>${cells}</tr>`
+  }).join('')
+  return `<h2>Web vitals</h2><p class="muted">Lab measurements from the audit’s browser pass. Interaction to Next Paint (INP) is measured from the synthetic lab interaction pass, not from real users.</p><table><thead><tr><th>Metric</th><th>Median across measured pages</th><th>Worst page</th></tr></thead><tbody>${metricRows}</tbody></table>${perPageRows ? `<table><thead><tr><th>Page</th><th>LCP</th><th>CLS</th><th>INP</th><th>TTFB</th><th>FCP</th></tr></thead><tbody>${perPageRows}</tbody></table>` : ''}`
+}
+
 /**
  * Distinguishing detail for a priority-action row. Several actions can
  * share a title (e.g. one "Images are missing alternative text" action
@@ -113,6 +195,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
 <h2>Executive summary</h2><p>Ottimo interprets the evidence collected during this audit and separates measured observations from unavailable data. This report reflects the saved audit state at the time it was generated.</p>
 <div class="note"><strong>Audit basis:</strong> ${escapeHtml((audit.standards ?? []).join(' · ') || 'Standards not recorded')}</div>
 ${technologySection(audit)}
+${webVitalsSection(audit)}
 <h2>Priority actions</h2>${actions.length ? `<table><thead><tr><th>Action</th><th>Priority</th><th>Impact</th><th>Effort</th><th>Lifecycle</th></tr></thead><tbody>${actionRows}</tbody></table>` : '<p class="muted">No optimisation actions were recorded for this audit.</p>'}
 <h2>Key findings</h2>${issueRows || '<p class="muted">No findings were recorded.</p>'}
 ${comparison ? `<h2>What changed since the previous audit?</h2><div class="summary"><div class="metric"><span class="muted">Resolved</span><strong>${comparison.resolved}</strong></div><div class="metric"><span class="muted">New</span><strong>${comparison.newFindings}</strong></div><div class="metric"><span class="muted">Improved</span><strong>${comparison.improved}</strong></div><div class="metric"><span class="muted">Regressed</span><strong>${comparison.regressed}</strong></div></div>${changeRows ? `<table><thead><tr><th>Change</th><th>Finding</th><th>Category</th><th>Severity</th></tr></thead><tbody>${changeRows}</tbody></table>` : '<p class="muted">No material changes were detected.</p>'}` : ''}
