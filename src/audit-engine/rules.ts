@@ -215,6 +215,243 @@ const isValidJsonLd = (value: unknown): boolean => {
   return hasJsonLdType(value)
 }
 
+// Per-rule guidance for axe-core accessibility findings, keyed by
+// axe rule id. The impact states what the violation means for users
+// and the recommendation states the concrete fix; both are written
+// from axe-core's own rule definitions (help and description text in
+// axe-core's locale data), not from anything site-specific. Rules
+// not listed here keep the generic wording in the violations loop.
+const AXE_RULE_GUIDANCE: Record<string, { impact: string; recommendation: string }> = {
+  'button-name': {
+    impact:
+      'Screen reader users cannot tell what the button does, because it has no discernible text.',
+    recommendation:
+      'Give every button discernible text, an aria-label, or an aria-labelledby reference that names its action.',
+  },
+  'aria-required-parent': {
+    impact:
+      'An element with an ARIA role that requires a particular parent is not contained by one, so assistive technology may not recognise its role.',
+    recommendation:
+      'Move the element inside the parent role its ARIA role requires, or remove the role.',
+  },
+  list: {
+    impact:
+      'A list contains elements other than list items, so screen readers may not announce it as a list.',
+    recommendation:
+      'Make <ul> and <ol> contain only <li>, <script> or <template> elements directly.',
+  },
+  'aria-input-field-name': {
+    impact:
+      'An ARIA input field has no accessible name, so screen reader users cannot tell what to enter in it.',
+    recommendation:
+      'Give every ARIA input field an accessible name with a label, aria-label, or aria-labelledby.',
+  },
+  'color-contrast': {
+    impact:
+      'Text does not meet the WCAG 2 AA minimum contrast ratio, so it can be hard or impossible to read for people with low vision.',
+    recommendation:
+      'Increase the contrast between the text and its background to at least 4.5:1 for normal text and 3:1 for large text.',
+  },
+  'aria-hidden-focus': {
+    impact:
+      'A focusable element is hidden from assistive technology, so keyboard users can reach a control that screen reader users cannot perceive.',
+    recommendation:
+      'Remove aria-hidden from focusable elements and from any element that contains focusable elements, or remove those elements from the tab order.',
+  },
+  'scrollable-region-focusable': {
+    impact:
+      'A scrollable region cannot be reached by keyboard, so keyboard users cannot scroll to content inside it.',
+    recommendation:
+      'Make scrollable regions keyboard-accessible, for example by giving the region a tabindex of 0.',
+  },
+  'heading-order': {
+    impact:
+      'Heading levels skip a level, so screen reader users navigating by headings get a misleading picture of the page structure.',
+    recommendation:
+      'Order headings so levels only increase by one, without skipping from h1 to h3 or similar.',
+  },
+  'empty-heading': {
+    impact:
+      'An empty heading adds a meaningless stop for screen reader users navigating by headings.',
+    recommendation:
+      'Give the heading discernible text, or remove the empty heading element.',
+  },
+  'link-name': {
+    impact:
+      'A link has no discernible text, so screen reader users cannot tell where it leads.',
+    recommendation:
+      'Give every link discernible text, an aria-label, or an aria-labelledby reference that names its destination or purpose.',
+  },
+  region: {
+    impact:
+      'Page content sits outside any landmark, so screen reader users cannot skip to it or find it by landmark navigation.',
+    recommendation:
+      'Wrap all page content in landmarks such as header, nav, main, or footer.',
+  },
+  'landmark-one-main': {
+    impact:
+      'The page has no main landmark, so screen reader users cannot jump straight to the main content.',
+    recommendation:
+      'Add exactly one <main> landmark containing the page’s main content.',
+  },
+  'landmark-no-duplicate-banner': {
+    impact:
+      'The page has more than one banner landmark, so screen reader users cannot tell which one is the site header.',
+    recommendation:
+      'Keep a single banner landmark and mark any additional header elements with a different role or none.',
+  },
+  'landmark-no-duplicate-contentinfo': {
+    impact:
+      'The page has more than one contentinfo landmark, so screen reader users cannot tell which one is the site footer.',
+    recommendation:
+      'Keep a single contentinfo landmark and mark any additional footer elements with a different role or none.',
+  },
+  label: {
+    impact:
+      'A form element has no label, so screen reader users cannot tell what the field is for.',
+    recommendation:
+      'Associate every form element with a visible <label>, or give it an aria-label or aria-labelledby.',
+  },
+  'meta-viewport': {
+    impact:
+      'The viewport meta tag disables zooming and scaling, so users with low vision cannot magnify the page.',
+    recommendation:
+      'Remove maximum-scale=1, user-scalable=no, and similar restrictions from the viewport meta tag.',
+  },
+  'duplicate-id': {
+    impact:
+      'Two elements share the same id, so labels, aria references, and scripts may target the wrong element.',
+    recommendation:
+      'Give every id attribute value a unique value across the page.',
+  },
+  'nested-interactive': {
+    impact:
+      'An interactive control is nested inside another, so screen readers may not announce it and focus behaviour can break.',
+    recommendation:
+      'Do not nest interactive controls; restructure the markup so each control stands on its own.',
+  },
+  'aria-valid-attr-value': {
+    impact:
+      'An ARIA attribute has an invalid value, so assistive technology may ignore it or behave unpredictably.',
+    recommendation:
+      'Replace the invalid ARIA attribute value with one the ARIA specification allows for that attribute.',
+  },
+  'aria-required-attr': {
+    impact:
+      'An element with an ARIA role is missing an attribute that role requires, so assistive technology may not expose the control correctly.',
+    recommendation:
+      'Add the required ARIA attributes for the element’s role.',
+  },
+  'aria-allowed-attr': {
+    impact:
+      'An element uses an ARIA attribute its role does not support, so assistive technology may ignore the attribute.',
+    recommendation:
+      'Remove the unsupported ARIA attribute, or change the element’s role to one that supports it.',
+  },
+  'frame-title': {
+    impact:
+      'A frame has no accessible name, so screen reader users cannot tell what content it contains.',
+    recommendation:
+      'Give every <iframe> and <frame> a title attribute describing its content.',
+  },
+  'html-has-lang': {
+    impact:
+      'The document has no lang attribute, so screen readers may pronounce its text with the wrong language rules.',
+    recommendation:
+      'Declare the document’s primary language with a lang attribute on the <html> element.',
+  },
+  'document-title': {
+    impact:
+      'The document has no usable title, so screen reader and browser users cannot identify the page in tabs, history, or navigation.',
+    recommendation:
+      'Add a non-empty <title> element that names the page.',
+  },
+  'svg-img-alt': {
+    impact:
+      'An SVG used as an image has no alternative text, so screen reader users get no description of it.',
+    recommendation:
+      'Give the SVG an accessible name with a <title> child, aria-label, or role="img" with a label, or mark it decorative with aria-hidden="true" if it adds nothing.',
+  },
+  'input-image-alt': {
+    impact:
+      'An image button has no alternative text, so screen reader users cannot tell what it does.',
+    recommendation:
+      'Give every <input type="image"> an alt attribute describing its action.',
+  },
+  'select-name': {
+    impact:
+      'A select element has no accessible name, so screen reader users cannot tell what the dropdown is for.',
+    recommendation:
+      'Give every select element a label, aria-label, or aria-labelledby.',
+  },
+  tabindex: {
+    impact:
+      'An element has a tabindex greater than zero, which reorders keyboard navigation in a way that can confuse keyboard users.',
+    recommendation:
+      'Remove positive tabindex values and rely on the natural document order, or use tabindex="0" where an element genuinely needs focus.',
+  },
+  'focus-order-semantics': {
+    impact:
+      'An element in the focus order has a role that does not fit interactive content, so screen reader users may not understand what it does.',
+    recommendation:
+      'Give focusable elements a role appropriate for interactive content, or remove them from the focus order.',
+  },
+  'presentation-role-conflict': {
+    impact:
+      'An element marked presentational still exposes global ARIA attributes or a tabindex, so some screen readers do not ignore it as intended.',
+    recommendation:
+      'Remove global ARIA attributes and tabindex from elements with role="presentation" or role="none".',
+  },
+  'aria-prohibited-attr': {
+    impact:
+      'An element uses an ARIA attribute that is prohibited for its role, so assistive technology may ignore the attribute or the role.',
+    recommendation:
+      'Remove the prohibited ARIA attribute from the element.',
+  },
+  'aria-conditional-attr': {
+    impact:
+      'An ARIA attribute is used in a way the element’s role does not allow, so assistive technology may misinterpret the control.',
+    recommendation:
+      'Use the ARIA attribute only as the specification for the element’s role describes, or remove it.',
+  },
+  'aria-deprecated-role': {
+    impact:
+      'An element uses a deprecated ARIA role, so assistive technology support for it is unreliable.',
+    recommendation:
+      'Replace the deprecated role with the role the ARIA specification now recommends for that purpose.',
+  },
+  'aria-hidden-body': {
+    impact:
+      'aria-hidden="true" is set on the document body, hiding the entire page from assistive technology.',
+    recommendation:
+      'Remove aria-hidden="true" from the <body> element.',
+  },
+  'aria-required-children': {
+    impact:
+      'An element with an ARIA role that requires particular children does not contain them, so assistive technology may not recognise its structure.',
+    recommendation:
+      'Add the child roles the ARIA role requires, or remove the role.',
+  },
+  'aria-roles': {
+    impact:
+      'An element uses a role value that is not a valid ARIA role, so assistive technology may ignore it.',
+    recommendation:
+      'Replace the role attribute value with a valid ARIA role, or remove it.',
+  },
+  'aria-toggle-field-name': {
+    impact:
+      'An ARIA toggle field has no accessible name, so screen reader users cannot tell what it toggles.',
+    recommendation:
+      'Give every ARIA toggle field an accessible name with a label, aria-label, or aria-labelledby.',
+  },
+  'autocomplete-valid': {
+    impact:
+      'A form field’s autocomplete attribute is incorrect or unsuitable, so browsers and password managers may not fill it correctly.',
+    recommendation:
+      'Set the autocomplete attribute to the correct token for the field’s purpose, or remove it if the field should not be autofilled.',
+  },
+}
+
 export function runAuditRules(
   context: AuditRuleContext,
   categories: AuditCategory[],
@@ -680,6 +917,10 @@ export function runAuditRules(
 
       if (documentFailed) continue
 
+      // Known axe rules get specific guidance; unmapped rules keep
+      // the generic wording so impact and recommendation are never blank.
+      const guidance = AXE_RULE_GUIDANCE[violation.id]
+
       finding(context, {
         category: 'accessibility',
         severity:
@@ -693,8 +934,10 @@ export function runAuditRules(
         title: violation.help,
         summary: violation.description,
         impact:
+          guidance?.impact ??
           'axe-core identified an accessibility rule violation in the rendered page.',
         recommendation:
+          guidance?.recommendation ??
           'Review the affected nodes and fix the underlying WCAG issue.',
         scope: 'page',
         selector: nodes,
