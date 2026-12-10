@@ -9,6 +9,42 @@ describe('website health model', () => {
     expect(inferPageArchetype('https://example.com/contact')).toBe('contact')
   })
 
+  it('labels coverage by measurement alone, never by whether a category has issues', () => {
+    const issue = (id: string, category: 'performance' | 'usability' | 'ai') => ({
+      id,
+      category,
+      severity: 'medium' as const,
+      title: 'Example issue',
+      summary: 'Example issue summary.',
+      impact: 'Example impact.',
+      solution: 'Example solution.',
+      effort: 'low' as const,
+      priority: 1,
+      status: 'open' as const,
+    })
+    const model = buildWebsiteHealthModel({
+      websiteUrl: 'https://example.com',
+      pages: [
+        { url: 'https://example.com/', title: 'Example', measuredCategories: ['performance', 'ai'] },
+        { url: 'https://example.com/services/accounting', title: 'Accounting services', measuredCategories: ['performance'] },
+      ],
+      issues: [issue('issue-performance', 'performance'), issue('issue-usability', 'usability')],
+      actions: [],
+      generatedAt: '2026-09-19T20:00:00.000Z',
+    })
+
+    // Fully measured on every modelled page, even though it has an issue.
+    expect(model.categoryCoverage.performance).toBe('measured')
+    // Measured on one of two modelled pages: genuinely partially measured.
+    expect(model.categoryCoverage.ai).toBe('partial')
+    // Never measured — an issue alone must not promote it to 'partial'.
+    expect(model.categoryCoverage.usability).toBe('unavailable')
+    // Never measured and no issues either.
+    expect(model.categoryCoverage.seo).toBe('unavailable')
+    // Issue presence is still expressed by the issues themselves.
+    expect(model.issueCount).toBe(2)
+  })
+
   it('builds pages, observations and inferred journeys without inventing acquisition data', () => {
     const model = buildWebsiteHealthModel({
       websiteUrl: 'https://example.com',

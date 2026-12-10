@@ -77,17 +77,20 @@ export function inferPageArchetype(url: string, title = ''): PageArchetype {
   return 'unknown'
 }
 
+// Coverage says only whether a category was actually measured across the
+// modelled pages — never whether it has issues. Issue presence is already
+// expressed by the issues themselves, so a fully-measured category with
+// issues is 'measured', and 'partial' means exactly one thing: measured on
+// some, but not all, modelled pages.
 function categoryCoverage(
   pages: Array<{ measuredCategories?: Category[] }>,
-  issues: AuditIssue[],
 ): WebsiteHealthModel['categoryCoverage'] {
   const categories: Category[] = ['performance', 'accessibility', 'seo', 'usability', 'technical', 'ai']
-  const measured = new Set(pages.flatMap(page => page.measuredCategories ?? []))
 
   return Object.fromEntries(categories.map(category => {
-    const hasMeasurement = measured.has(category)
-    const hasIssue = issues.some(issue => issue.category === category)
-    return [category, hasMeasurement ? (hasIssue ? 'partial' : 'measured') : hasIssue ? 'partial' : 'unavailable']
+    const measuredPages = pages.filter(page => (page.measuredCategories ?? []).includes(category)).length
+    const status = measuredPages === 0 ? 'unavailable' : measuredPages === pages.length ? 'measured' : 'partial'
+    return [category, status]
   })) as WebsiteHealthModel['categoryCoverage']
 }
 
@@ -173,7 +176,7 @@ export function buildWebsiteHealthModel(input: {
     observations,
     issueCount: input.issues.length,
     actionCount: input.actions.length,
-    categoryCoverage: categoryCoverage(input.pages, input.issues),
+    categoryCoverage: categoryCoverage(input.pages),
     siteIntelligence: input.siteIntelligence ?? buildSiteIntelligence({ pages: input.pages.map(page => ({ url: page.url, performance: page.stats?.performance, searchVisibility: page.stats?.searchVisibility, technology: page.stats?.technologySignals, socialPresence: page.stats?.socialPresence })) }),
   }
 }
