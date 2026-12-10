@@ -1,9 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Badge, Card } from '../components/ui'
-import { categoryLabels } from '../data/mock'
-import { wikipediaAudit } from '../data/fixtures/wikipedia'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 import { PLANS, type PlanId } from '../services/billing-plans'
 
@@ -181,32 +178,7 @@ export function Home() {
 
     <section className="coverage-section" id="coverage">
       <div className="section-intro"><span className="eyebrow">What Ottimo covers</span><h2>Five live audit lenses. One planned domain.</h2><p>Live results currently cover performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is planned for live measurement.</p></div>
-      <div className="coverage-grid">{coverage.map(({ title, body, status }, index) => <article className="coverage-item" key={title}><span>0{index + 1}</span><span className="eyebrow">{status}</span><h3>{title}</h3><p>{body}</p><Link to="/example-audit">See the sample audit →</Link></article>)}</div>
-    </section>
-
-    <section className="case-study-lead" aria-labelledby="audit-example-title">
-      <div>
-        <span className="eyebrow">See the product, not a mockup</span>
-        <h2 id="audit-example-title">See how Ottimo turns evidence into the next action.</h2>
-        <p>This working example uses a deterministic fixture. It shows how Ottimo connects a finding, its evidence and its next action without presenting the snapshot as a live customer measurement.</p>
-        <Link className="text-link" to="/example-audit">Open the sample audit →</Link>
-      </div>
-      <div className="case-score audit-example-card">
-        <div className="audit-example-header"><span>Illustrative audit</span><strong>Deterministic fixture</strong></div>
-        <div className="audit-example-finding">
-          <span>SEO · Site scope</span>
-          <h3>{wikipediaAudit.issues[1].title}</h3>
-          <p>{wikipediaAudit.issues[1].summary}</p>
-        </div>
-        <div className="audit-example-meta">
-          <div><span>Evidence</span><b>Measured</b></div>
-          <div><span>Confidence</span><b>{wikipediaAudit.issues[1].confidence}</b></div>
-          <div><span>Next action</span><b>{wikipediaAudit.issues[1].solution}</b></div>
-        </div>
-        <div className="audit-domain-states">
-          {wikipediaAudit.scores.slice(0, 6).map(score => <span key={score.category}><b>{score.category}</b><em>{score.measurement}</em></span>)}
-        </div>
-      </div>
+      <div className="coverage-grid">{coverage.map(({ title, body, status }, index) => <article className="coverage-item" key={title}><span>0{index + 1}</span><span className="eyebrow">{status}</span><h3>{title}</h3><p>{body}</p></article>)}</div>
     </section>
 
     <section className="audit-output-section" aria-labelledby="audit-output-title">
@@ -255,66 +227,6 @@ export function Home() {
   </div>
 }
 
-export function PublicAuditExample() {
-  usePublicMetadata('Sample audit', 'Explore a deterministic Ottimo sample audit showing evidence, uncertainty, prioritisation and verification without presenting fictional customer results as live measurements.')
-
-  return <div className="public-audit-example content-page">
-    <div className="content-hero">
-      <span className="eyebrow">Sample audit</span>
-      <h1>See the evidence before you analyse your own website.</h1>
-      <p>This example uses Ottimo's captured Wikipedia fixture. It is deliberately labelled as a deterministic snapshot so you can see the product model without mistaking fixture data for a live customer measurement.</p>
-      <div className="hero-actions">
-        <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
-        <Link className="text-link" to="/methodology">Read the methodology →</Link>
-      </div>
-    </div>
-
-    <section className="public-example-summary" aria-labelledby="example-summary-title">
-      <div>
-        <span className="eyebrow">Executive summary</span>
-        <h2 id="example-summary-title">What the snapshot can actually tell us</h2>
-        <p>The fixture gives us structural evidence about the public Wikipedia portal. Browser timing and several other measurements are intentionally unavailable.</p>
-      </div>
-      <div className="public-example-state-grid">
-        <div><span>Source</span><strong>Deterministic fixture</strong><small>Captured {wikipediaAudit.createdAt.slice(0, 10)}</small></div>
-        <div><span>Scope</span><strong>1 snapshot page</strong><small>Public Wikipedia portal</small></div>
-        <div><span>Performance</span><strong>Unavailable</strong><small>No browser timing retained</small></div>
-      </div>
-    </section>
-
-    <section className="public-example-findings" aria-labelledby="example-findings-title">
-      <div className="section-intro"><span className="eyebrow">Priority findings</span><h2 id="example-findings-title">Finding → evidence → action.</h2><p>Each finding explains what was observed, what it means, what evidence supports it and what could happen next.</p></div>
-      <div className="public-example-finding-list">
-        {wikipediaAudit.issues.map(issue => <article key={issue.id}>
-          <div className="public-example-finding-top"><Badge tone={issue.severity}>{issue.severity}</Badge><span>{categoryLabels[issue.category as keyof typeof categoryLabels]}</span></div>
-          <h3>{issue.title}</h3>
-          <p>{issue.summary}</p>
-          <dl>
-            <div><dt>Evidence</dt><dd>{issue.evidence?.status ?? 'unavailable'} · {issue.evidence?.details ?? 'No additional evidence detail is available.'}</dd></div>
-            <div><dt>Why it matters</dt><dd>{issue.impact}</dd></div>
-            <div><dt>Next action</dt><dd>{issue.solution}</dd></div>
-          </dl>
-          <details><summary>Show technical context</summary><p>Confidence: {issue.confidence}. Priority: {issue.priority}. {issue.affectedPages?.length ? `Affected page: ${issue.affectedPages[0]}` : 'No affected-page list is available in this fixture.'}</p></details>
-        </article>)}
-      </div>
-    </section>
-
-    <section className="public-example-coverage" aria-labelledby="example-coverage-title">
-      <div className="section-intro"><span className="eyebrow">Six lenses</span><h2 id="example-coverage-title">Coverage stays explicit.</h2><p>Ottimo does not turn unavailable measurements into scores just to fill a dashboard.</p></div>
-      <div className="public-example-coverage-grid">
-        {wikipediaAudit.scores.map(score => <div key={score.category}><span>{categoryLabels[score.category as keyof typeof categoryLabels]}</span><strong>{score.measurement === 'measured' ? 'Measured' : 'Unavailable'}</strong></div>)}
-      </div>
-    </section>
-
-    <section className="public-example-verification" aria-labelledby="example-verification-title">
-      <div><span className="eyebrow">Verification</span><h2 id="example-verification-title">Improvement needs a second piece of evidence.</h2><p>The fixture does not claim an optimisation was completed. In the real product, a later comparable audit can show whether a finding was resolved, improved, regressed or remains inconclusive.</p></div>
-      <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
-    </section>
-
-    <section className="callout"><span className="eyebrow">Ready to use your website</span><h2>Analyse your website.</h2><p>Enter a public website and review the audit setup before the live browser inspection runs.</p><Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link></section>
-  </div>
-}
-
 function PublicPageHero({ eyebrow, title, intro, children }: { eyebrow: string; title: string; intro: string; children?: ReactNode }) {
   return <div className="public-page-hero">
     <span className="eyebrow">{eyebrow}</span>
@@ -342,7 +254,6 @@ function ServicesPage() {
     <PublicPageHero eyebrow="Services" title={pageContent['/services'].title} intro={pageContent['/services'].intro}>
       <div className="hero-actions">
         <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
-        <Link className="text-link" to="/example-audit">See a sample audit →</Link>
       </div>
     </PublicPageHero>
 
@@ -399,7 +310,6 @@ function MethodologyPage() {
   return <div className="public-focused-page methodology-page">
     <PublicPageHero eyebrow="Methodology" title={pageContent['/methodology'].title} intro={pageContent['/methodology'].intro}>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/example-audit">See the evidence <span aria-hidden="true">↗</span></Link>
         <Link className="text-link" to="/#start">Analyse your website →</Link>
       </div>
     </PublicPageHero>
@@ -573,7 +483,6 @@ function PlansPage() {
       <span className="eyebrow">Current product status</span>
       <h2>The audit experience comes first.</h2>
       <p>Ottimo is currently focused on making the public audit experience and evidence model useful. Monitoring on Partner is hands-on for now — regular re-audits and checks by a person, not a scheduler — because scheduled audits are not built yet.</p>
-      <Link className="text-link" to="/example-audit">See the working audit example →</Link>
     </section>
 
     <PublicPageCta label="Start with an audit" />

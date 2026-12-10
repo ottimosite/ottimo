@@ -25,7 +25,7 @@ Audit request → validation → discovery → page inventory → collection →
 
 ## Current implementation boundary
 
-The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard, websites and audit pages are server-backed (since PR #336, M1): no page renders local demo data in production, and the seed fallback is gated to e2e/test mode only. The public `/example-audit` page still uses the labelled Wikipedia fixture.
+The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard, websites and audit pages are server-backed (since PR #336, M1): no page renders local demo data in production, and there is no seed data — an empty workspace is empty.
 
 The next stages replace the remaining local/demo surface incrementally rather than discarding the working product shell.
 

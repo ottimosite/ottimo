@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { seedAudits, seedWebsites } from '../data/mock'
+import { testAudit, testWebsite } from '../tests/test-data'
 import { localRepository } from './local-repository'
 import { storage } from './storage'
 
@@ -8,14 +8,14 @@ describe('localRepository', () => {
     localStorage.clear()
   })
 
-  it('uses seed data when persisted collections are empty', () => {
-    expect(localRepository.audits()).toEqual(seedAudits)
-    expect(localRepository.websites()).toEqual(seedWebsites)
+  it('returns empty collections when nothing is persisted', () => {
+    expect(localRepository.audits()).toEqual([])
+    expect(localRepository.websites()).toEqual([])
   })
 
   it('prefers persisted collections when they contain data', () => {
-    const audit = { ...seedAudits[0], id: 'stored-audit' }
-    const website = { ...seedWebsites[0], id: 'stored-website' }
+    const audit = { ...testAudit, id: 'stored-audit' }
+    const website = { ...testWebsite, id: 'stored-website' }
 
     localRepository.saveAudits([audit])
     localRepository.saveWebsites([website])
@@ -27,8 +27,8 @@ describe('localRepository', () => {
   })
 
   it('persists audits and websites through the repository boundary', () => {
-    const audit = { ...seedAudits[0], id: 'written-audit' }
-    const website = { ...seedWebsites[0], id: 'written-website' }
+    const audit = { ...testAudit, id: 'written-audit' }
+    const website = { ...testWebsite, id: 'written-website' }
 
     localRepository.saveAudits([audit])
     localRepository.saveWebsites([website])
@@ -37,12 +37,14 @@ describe('localRepository', () => {
     expect(localRepository.websites()).toEqual([website])
   })
 
-  it('adds a new audit without dropping the deterministic seed audit', () => {
-    const audit = { ...seedAudits[0], id: 'new-audit' }
+  it('adds a new audit without dropping persisted audits', () => {
+    const existing = { ...testAudit, id: 'existing-audit' }
+    const audit = { ...testAudit, id: 'new-audit' }
 
+    localRepository.saveAudits([existing])
     localRepository.addAudit(audit)
 
-    expect(localRepository.audits()).toContainEqual(seedAudits[0])
+    expect(localRepository.audits()).toContainEqual(existing)
     expect(localRepository.audits()).toContainEqual(audit)
   })
 
@@ -52,9 +54,19 @@ describe('localRepository', () => {
   })
 
   it('resolves the website associated with an audit', () => {
-    const audit = { ...seedAudits[0], id: 'stored-audit', websiteId: seedWebsites[0].id }
+    const audit = { ...testAudit, id: 'stored-audit', websiteId: testWebsite.id }
     localRepository.saveAudits([audit])
+    localRepository.saveWebsites([testWebsite])
 
-    expect(localRepository.websiteForAudit(audit)).toEqual(seedWebsites[0])
+    expect(localRepository.websiteForAudit(audit)).toEqual(testWebsite)
+  })
+
+  it('does not read the removed seed data', () => {
+    // The deterministic Wikipedia seed is gone: an empty workspace stays
+    // empty even in test mode, and no seed keys are consulted.
+    expect(storage.audits()).toEqual([])
+    expect(storage.websites()).toEqual([])
+    expect(localRepository.audits()).toEqual([])
+    expect(localRepository.websites()).toEqual([])
   })
 })

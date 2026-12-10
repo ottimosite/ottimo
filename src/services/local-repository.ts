@@ -1,27 +1,19 @@
-import { seedAudits, seedWebsites } from '../data/mock'
 import { storage } from './storage'
 import type { Audit, Website } from '../types/domain'
 
 /**
- * The Wikipedia seed data exists only so e2e and unit tests have a
- * deterministic workspace to render. It must never leak into a real
- * account: in production (and local dev) an empty workspace is empty,
- * and the pages render a genuine empty state instead of someone else's
- * audit presented as the signed-in user's own.
+ * The local repository is the browser-storage fallback used by e2e/test
+ * renders. There is no seed data: an empty workspace is empty, and the
+ * pages render a genuine empty state instead of someone else's audit
+ * presented as the signed-in user's own.
  */
-const seedFallbackAllowed = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
-
 export const localRepository = {
   audits(): Audit[] {
-    const stored = storage.audits()
-    if (stored.length) return stored
-    return seedFallbackAllowed ? seedAudits : []
+    return storage.audits()
   },
 
   websites(): Website[] {
-    const stored = storage.websites()
-    if (stored.length) return stored
-    return seedFallbackAllowed ? seedWebsites : []
+    return storage.websites()
   },
 
   saveAudits(audits: Audit[]): void {
@@ -33,7 +25,7 @@ export const localRepository = {
   },
 
   addAudit(audit: Audit): void {
-    storage.saveAudits([...(seedFallbackAllowed ? seedAudits : []), ...storage.audits(), audit])
+    storage.saveAudits([...storage.audits(), audit])
   },
 
   findAudit(id: string): Audit | undefined {

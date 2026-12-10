@@ -138,8 +138,7 @@ The public site must never promise an application capability that the current pr
 A claim should be traceable to one of:
 1. current product behaviour;
 2. measured audit evidence;
-3. deterministic fixture data explicitly labelled as such;
-4. user-provided information.
+3. user-provided information.
 
 If none applies, phrase the statement as a product intention rather than a factual outcome.
 

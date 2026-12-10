@@ -55,6 +55,7 @@
 - The `contact_messages` migration is idempotent, so the Supabase deploy check no longer fails on merges (PR #379).
 - ADRs added for Supabase as platform, Netlify hosting, the Playwright/Chromium audit worker and email (PR #373, #154).
 - Docs catch-up: ROADMAP, CHANGELOG, architecture, README and environment variables brought up to date with what has shipped (PR #366, S1); local audit-path wording corrected in the README and ADR-005 (PR #382).
+- The public `/example-audit` sample-audit page and the deterministic Wikipedia fixture behind it were removed, including the seed fallback that served the fixture in e2e/test mode; an empty workspace is now empty in every mode, the `/case-studies` redirect was removed with it, and tests that need a website or an audit save their own data.
 
 ### Fixed
 
