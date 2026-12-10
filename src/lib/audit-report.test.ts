@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildAuditReportHtml, downloadAuditReport } from './audit-report'
-import type { Audit } from '../types/domain'
+import { buildOptimizationActions } from '../audit-engine/actions'
+import type { Audit, AuditIssue, OptimizationAction } from '../types/domain'
 
 const audit: Audit = {
   id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T07:00:00Z',
@@ -114,6 +115,65 @@ describe('audit report export',()=>{
     const html=buildAuditReportHtml(audit,'Example')
     expect(html).toContain('1.2 s')
     expect(html).not.toContain('1200 ms')
+  })
+  it('distinguishes identical action titles with their affected resource URL',()=>{
+    const imageAltAction = (id: string, resource: string): OptimizationAction => ({
+      ...audit.actions[0],
+      id, issueId: id, fingerprint: `accessibility|images-are-missing-alternative-text|${resource}`,
+      title: 'Images are missing alternative text', category: 'accessibility', severity: 'high',
+      affectedResources: [resource], priorityScore: 80,
+    })
+    const html = buildAuditReportHtml({ ...audit, actions: [
+      imageAltAction('action-alt-1', 'https://example.com/images/hero.jpg'),
+      imageAltAction('action-alt-2', 'https://example.com/images/product.jpg'),
+    ] }, 'Example')
+    expect(html).toContain('https://example.com/images/hero.jpg')
+    expect(html).toContain('https://example.com/images/product.jpg')
+    // Each URL appears exactly once, in its own row — the rows are no longer identical.
+    expect(html.split('https://example.com/images/hero.jpg').length - 1).toBe(1)
+    expect(html.split('https://example.com/images/product.jpg').length - 1).toBe(1)
+  })
+  it('shows the first affected resource plus a count when an action has several',()=>{
+    const html = buildAuditReportHtml({ ...audit, actions: [{
+      ...audit.actions[0],
+      title: 'Resource may be adding avoidable page weight', category: 'performance',
+      affectedResources: ['https://example.com/assets/app.js', 'https://example.com/assets/vendor.js'],
+    }] }, 'Example')
+    expect(html).toContain('https://example.com/assets/app.js +1 more')
+    expect(html).not.toContain('https://example.com/assets/vendor.js')
+  })
+  it('renders an action with no affected resources exactly as before',()=>{
+    const html = buildAuditReportHtml(audit, 'Example')
+    expect(html).toContain('<strong>Improve page performance</strong><br><span class="muted">performance</span>')
+  })
+  it('truncates a very long affected resource URL with an ellipsis',()=>{
+    const longUrl = `https://example.com/images/${'a'.repeat(100)}.jpg`
+    expect(longUrl.length).toBeGreaterThan(80)
+    const html = buildAuditReportHtml({ ...audit, actions: [{
+      ...audit.actions[0],
+      title: 'Images are missing alternative text', category: 'accessibility',
+      affectedResources: [longUrl],
+    }] }, 'Example')
+    expect(html).toContain('…')
+    expect(html).not.toContain(longUrl)
+    expect(html).toContain(longUrl.slice(0, 79))
+  })
+  it('carries issue.affectedResources onto the action the way the stored audit does',()=>{
+    // Same wiring as server-audit's toResult: the issue's affectedResources
+    // (populated from the finding's resourceUrl by aggregation) become the
+    // action's affectedResources, which the report then renders.
+    const issue: AuditIssue = {
+      id: 'issue-alt', category: 'accessibility', severity: 'high',
+      title: 'Images are missing alternative text', summary: 'The image does not expose an alt attribute.',
+      impact: 'Screen-reader users may miss meaningful image content.',
+      solution: 'Add concise alt text to informative images.', effort: 'low', priority: 80, status: 'open',
+      affectedPages: ['https://example.com'], affectedResources: ['https://example.com/images/hero.jpg'],
+    }
+    const actions = buildOptimizationActions([issue])
+    expect(actions[0].affectedResources).toEqual(['https://example.com/images/hero.jpg'])
+    const html = buildAuditReportHtml({ ...audit, actions }, 'Example')
+    expect(html).toContain('Images are missing alternative text')
+    expect(html).toContain('https://example.com/images/hero.jpg')
   })
   it('downloads the generated report',()=>{
     const click=vi.fn()
