@@ -6,7 +6,7 @@ import { ServerAuditProvider } from '../../services/server-audit'
 import { auditCoverage } from '../../lib/audit-coverage'
 import { auditStandards } from '../../services/audit'
 import { Badge, Button, Card, Progress, Score } from '../../components/ui'
-import { formatDate } from '../../lib/format'
+import { formatDate, formatDuration } from '../../lib/format'
 import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
@@ -307,7 +307,7 @@ export function AuditOverview() {
           <span className="eyebrow">Audit result · {stats?.source === 'live' ? 'Live page inspection' : 'Saved local audit'}</span>
           <h1>{website?.name ?? audit.url}</h1>
           <a className="audit-url" href={audit.url} target="_blank" rel="noreferrer">{audit.url}<span aria-hidden="true"> ↗</span></a>
-          <div className="audit-meta" aria-label="Audit details"><span>{formatDate(audit.createdAt)}</span><span>{audit.durationMs}ms analysis</span><span>{audit.issues.length} finding{audit.issues.length === 1 ? '' : 's'}</span></div>
+          <div className="audit-meta" aria-label="Audit details"><span>{formatDate(audit.createdAt)}</span><span>{formatDuration(audit.durationMs)} analysis</span><span>{audit.issues.length} finding{audit.issues.length === 1 ? '' : 's'}</span></div>
         </div>
         <div className="audit-actions">
           <AuditModeSwitch mode={mode} setMode={setMode} />
