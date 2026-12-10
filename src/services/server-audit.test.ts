@@ -321,6 +321,94 @@ describe('toResult confidence and effort labels (M5)', () => {
   })
 })
 
+describe('toResult check summary (item 8)', () => {
+  const statusCheck = (id: string, category: AuditCategory, criterion: string, status: AuditCheck['status']): AuditCheck => ({
+    id, category, criterion, status, message: status, evidenceIds: [],
+  })
+  const pageReport = (url: string, checks: AuditCheck[]) => ({ url, report: report(url, checks) })
+
+  it('marks a check passed on every page as passed, with per-page counts', () => {
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'seo', 'canonical-url', 'pass')]),
+      pageReport('about', [statusCheck('c1', 'seo', 'canonical-url', 'pass')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'canonical-url', category: 'seo', pagesPassed: 2, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+    ])
+  })
+
+  it('marks a check that failed on any page as failed, with its counts — never as passed', () => {
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'seo', 'title', 'pass')]),
+      pageReport('about', [statusCheck('c1', 'seo', 'title', 'fail')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'title', category: 'seo', pagesPassed: 1, pagesFailed: 1, pagesUnavailable: 0, status: 'failed' },
+    ])
+  })
+
+  it('marks a check passed on some pages and unavailable on others as mixed', () => {
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'seo', 'viewport', 'pass')]),
+      pageReport('about', [statusCheck('c1', 'seo', 'viewport', 'unavailable')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'viewport', category: 'seo', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 1, status: 'mixed' },
+    ])
+  })
+
+  it('marks a check that never ran measurably as unavailable', () => {
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'accessibility', 'image-alt', 'unavailable')]),
+      pageReport('about', [statusCheck('c1', 'accessibility', 'image-alt', 'unavailable')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'image-alt', category: 'accessibility', pagesPassed: 0, pagesFailed: 0, pagesUnavailable: 2, status: 'unavailable' },
+    ])
+  })
+
+  it('counts a site-level check once, out of 1, however many pages carry it', () => {
+    // llms.txt is fetched once per origin and the same profile is
+    // attached to every page snapshot, so every page report carries the
+    // same llms-txt-present check — the inventory must not claim 10/10.
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'ai', 'llms-txt-present', 'pass')]),
+      pageReport('about', [statusCheck('c1', 'ai', 'llms-txt-present', 'pass')]),
+      pageReport('contact', [statusCheck('c1', 'ai', 'llms-txt-present', 'pass')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'llms-txt-present', category: 'ai', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+    ])
+  })
+
+  it('omits a criterion observed only as not applicable', () => {
+    // structured-data-valid on pages with no JSON-LD: the check does
+    // not apply there, so it is neither a pass nor a gap to report.
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'ai', 'structured-data-valid', 'not_applicable')]),
+      pageReport('about', [statusCheck('c1', 'ai', 'structured-data-valid', 'not_applicable')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([])
+  })
+
+  it('aggregates per-page checks and ignores not-applicable observations on pages where it ran', () => {
+    const result = toResult(site([
+      pageReport('home', [statusCheck('c1', 'ai', 'structured-data-valid', 'pass')]),
+      pageReport('about', [statusCheck('c1', 'ai', 'structured-data-valid', 'not_applicable')]),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'structured-data-valid', category: 'ai', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+    ])
+  })
+})
+
 describe('toResult evidence selector truncation', () => {
   it('stores only the first 3 selectors plus a count for a long selector list', () => {
     const selectors = Array.from({ length: 30 }, (_, i) => `div.product-card:nth-child(${i + 1}) > a.title`).join(', ')

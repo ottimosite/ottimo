@@ -1,4 +1,4 @@
-import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats, Effort } from '../types/domain'
+import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats, Effort, AuditCheckSummary, AuditCheckSummaryStatus } from '../types/domain'
 import type { AuditJob } from './persistence'
 import { calculateHealth } from '../audit-engine/scoring'
 import { aggregateFindings } from '../audit-engine/aggregation'
@@ -6,6 +6,77 @@ import { buildOptimizationActions } from '../audit-engine/actions'
 import { buildWebsiteHealthModel } from '../audit-engine/health-model'
 import { buildSiteIntelligence, summariseSearchVisibility, summariseSocial, summariseTechnology } from '../audit-engine/site-intelligence'
 import type { AuditEvidence, AuditFinding, AuditReport, AuditProgress } from '../audit-engine/types'
+
+/**
+ * Criteria whose observation comes from a file fetched once per origin,
+ * not from each page: the collector caches the AI-readiness profile per
+ * origin (collector.ts getAiReadiness) and attaches the same profile to
+ * every page snapshot, so rules.ts emits these checks once per page
+ * report with an identical outcome. Counting them per page would claim
+ * e.g. "llms.txt passed on 10 of 10 pages" for a single fetch, so they
+ * are aggregated from the first successful page's observation only —
+ * pagesPassed is out of 1. sitemap-declared is NOT in this set: it also
+ * reads each page's own sitemap link, so it can genuinely vary per page.
+ * structured-data-* are per-page too (each page's own JSON-LD).
+ */
+const SITE_LEVEL_CRITERIA = new Set(['llms-txt-present', 'llms-txt-content', 'robots-ai-crawlers'])
+
+/**
+ * Passed-checks inventory (item 8): the engine's per-page checks,
+ * aggregated to one entry per distinct criterion. One entry per
+ * criterion, never per-page records.
+ *
+ * Semantics, defined once here:
+ * - A page contributes at most one observation per criterion (the first
+ *   if a report ever carried it twice). 'not_applicable' observations
+ *   (e.g. structured-data-valid on a page with no JSON-LD) do not count
+ *   — the check does not apply there — and a criterion observed only as
+ *   'not_applicable' is omitted from the inventory entirely.
+ * - status 'passed' ONLY when the check passed on every page where it
+ *   ran measurably and never failed; 'failed' when it failed on any
+ *   page (those checks already appear as findings — the inventory lists
+ *   them with their counts, it does not hide them); 'mixed' when it
+ *   passed on some pages and was unavailable on others; 'unavailable'
+ *   when it never ran measurably on any page.
+ */
+export const aggregateCheckSummary = (reports: AuditReport[]): AuditCheckSummary[] => {
+  const byKey = new Map<string, AuditCheckSummary>()
+  const lensOrder: Category[] = ['performance', 'accessibility', 'seo', 'technical', 'ai']
+  for (const report of reports) {
+    const seenThisPage = new Set<string>()
+    for (const check of report.checks) {
+      const key = `${check.category}:${check.criterion}`
+      if (seenThisPage.has(key)) continue
+      seenThisPage.add(key)
+      // A site-level check was measured once for the whole origin; the
+      // first page's observation is the only one that counts.
+      if (SITE_LEVEL_CRITERIA.has(check.criterion) && byKey.has(key)) continue
+      let entry = byKey.get(key)
+      if (!entry) {
+        entry = { criterion: check.criterion, category: check.category, pagesPassed: 0, pagesFailed: 0, pagesUnavailable: 0, status: 'unavailable' }
+        byKey.set(key, entry)
+      }
+      if (check.status === 'pass') entry.pagesPassed += 1
+      else if (check.status === 'fail') entry.pagesFailed += 1
+      else if (check.status === 'unavailable') entry.pagesUnavailable += 1
+      // 'not_applicable' counts nowhere; see the doc comment above.
+    }
+  }
+  const summaries: AuditCheckSummary[] = []
+  for (const entry of byKey.values()) {
+    const total = entry.pagesPassed + entry.pagesFailed + entry.pagesUnavailable
+    if (total === 0) continue
+    const status: AuditCheckSummaryStatus = entry.pagesFailed > 0
+      ? 'failed'
+      : entry.pagesPassed > 0 && entry.pagesUnavailable === 0
+        ? 'passed'
+        : entry.pagesPassed > 0
+          ? 'mixed'
+          : 'unavailable'
+    summaries.push({ ...entry, status })
+  }
+  return summaries.sort((a, b) => lensOrder.indexOf(a.category) - lensOrder.indexOf(b.category) || a.criterion.localeCompare(b.criterion))
+}
 
 interface ServerSiteAuditReport {
   run: AuditReport['run']
@@ -217,6 +288,7 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   })
 
   const actions = buildOptimizationActions(issues)
+  const checkSummary = aggregateCheckSummary(successfulPages.map(page => page.report))
   const health = calculateHealth(successfulPages.map(page => page.report))
   const first = successfulPages[0].report
   const firstPage = first.page
@@ -258,6 +330,7 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
     scores,
     issues,
     actions,
+    checkSummary,
     healthModel,
     durationMs: site.run.durationMs,
     standards: ['WCAG 2.2 AA', 'Core Web Vitals', 'Technical SEO'],
