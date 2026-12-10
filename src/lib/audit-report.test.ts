@@ -177,6 +177,77 @@ describe('audit report export',()=>{
     expect(html).toContain('Images are missing alternative text')
     expect(html).toContain('https://example.com/images/hero.jpg')
   })
+  const vitalsHealthModel = (performance: Record<string, { median: number; worst: number; worstPage?: string }>, pages?: ReturnType<typeof measuredPages>) => ({
+    pages: pages ?? measuredPages(2),
+    siteIntelligence: { performance },
+  }) as unknown as Audit['healthModel']
+  const fullPerformance = {
+    lcpMs: { median: 2400, worst: 5200, worstPage: `https://example.com/${'a'.repeat(100)}` },
+    fcpMs: { median: 900, worst: 1800, worstPage: 'https://example.com/page-2' },
+    ttfbMs: { median: 320, worst: 900, worstPage: 'https://example.com/page-2' },
+    cls: { median: 0.1, worst: 0.25, worstPage: 'https://example.com/page-1' },
+    inpMs: { median: 120, worst: 480, worstPage: 'https://example.com/page-2' },
+  }
+  const vitalsObservation = (kind: string, value: number, url: string) => ({
+    id: `obs-${kind}`, kind, value, unit: 'ms', status: 'measured' as const,
+    pageUrl: url, provenance: { source: 'browser', observedAt: '2026-09-20T07:00:00Z' },
+  })
+  const vitalsPages = () => ([
+    {
+      url: 'https://example.com/page-1', archetype: 'page',
+      observations: [
+        vitalsObservation('performance.lcp', 2100, 'https://example.com/page-1'),
+        vitalsObservation('performance.fcp', 800, 'https://example.com/page-1'),
+        vitalsObservation('performance.cls', 0.04, 'https://example.com/page-1'),
+        vitalsObservation('performance.inp', 110, 'https://example.com/page-1'),
+        vitalsObservation('performance.ttfb', 300, 'https://example.com/page-1'),
+      ],
+      issueIds: [], actionIds: [],
+    },
+    {
+      url: 'https://example.com/page-2', archetype: 'page',
+      observations: [vitalsObservation('performance.lcp', 5200, 'https://example.com/page-2')],
+      issueIds: [], actionIds: [],
+    },
+  ]) as unknown as ReturnType<typeof measuredPages>
+  it('shows the measured web vitals with median, worst value and worst page',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(fullPerformance, vitalsPages()) }, 'Example')
+    expect(html).toContain('Web vitals')
+    expect(html).toContain('Lab measurements')
+    expect(html).toContain('2400 ms')
+    expect(html).toContain('5200 ms')
+    expect(html).toContain('https://example.com/page-2')
+    expect(html).toContain('0.1')
+    expect(html).toContain('0.25')
+    expect(html).toContain('120 ms')
+    expect(html).toContain('320 ms')
+    expect(html).toContain('900 ms')
+    // The very long LCP worst-page URL is truncated, not printed in full.
+    expect(html).toContain('…')
+    expect(html).not.toContain(`https://example.com/${'a'.repeat(100)}`)
+  })
+  it('shows per-page vitals from the page observations, with Not measured where a page has none',()=>{
+    const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(fullPerformance, vitalsPages()) }, 'Example')
+    expect(html).toContain('2100 ms')
+    expect(html).toContain('0.04')
+    expect(html).toContain('110 ms')
+    // Page 2 was measured for LCP only, so its other per-page cells say so.
+    expect(html).toContain('Not measured')
+  })
+  it('renders Not measured for INP when it was not measured',()=>{
+    const { inpMs: _inp, ...withoutInp } = fullPerformance
+    const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(withoutInp) }, 'Example')
+    expect(html).toContain('Web vitals')
+    expect(html).toContain('<strong>INP</strong></td><td>Not measured</td><td>Not measured</td>')
+    expect(html).toContain('2400 ms')
+  })
+  it('renders Not measured vitals, without throwing, for an old audit with no health model',()=>{
+    expect(() => buildAuditReportHtml(audit, 'Example')).not.toThrow()
+    const html = buildAuditReportHtml(audit, 'Example')
+    expect(html).toContain('Web vitals')
+    for (const label of ['LCP', 'CLS', 'INP', 'TTFB', 'FCP']) expect(html).toContain(`<strong>${label}</strong>`)
+    expect(html).toContain('Not measured')
+  })
   it('downloads the generated report',()=>{
     const click=vi.fn()
     const anchor={click,href:'',download:'',remove:vi.fn()} as unknown as HTMLAnchorElement
