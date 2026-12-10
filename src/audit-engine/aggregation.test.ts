@@ -42,6 +42,52 @@ describe('site finding aggregation', () => {
     expect(result[0].evidenceIds).toEqual(['e1', 'e2'])
   })
 
+  it('keeps the worst severity across pages when a later page is worse', () => {
+    const base = {
+      id: 'finding-title',
+      category: 'seo' as const,
+      title: 'Page is missing a title',
+      summary: 'The rendered document does not expose a document title.',
+      impact: 'Search engines and users receive less page context.',
+      recommendation: 'Add one unique, descriptive title matching the page intent.',
+      scope: 'page' as const,
+      evidenceIds: ['e1'],
+    }
+
+    const result = aggregateFindings([
+      { url: 'https://example.com/', report: report([{ ...base, severity: 'low' as const }]) },
+      { url: 'https://example.com/about', report: report([{ ...base, id: 'finding-title-2', severity: 'critical' as const, evidenceIds: ['e2'] }]) },
+      { url: 'https://example.com/contact', report: report([{ ...base, id: 'finding-title-3', severity: 'medium' as const, evidenceIds: ['e3'] }]) },
+    ])
+
+    expect(result).toHaveLength(1)
+    expect(result[0].finding.severity).toBe('critical')
+    expect(result[0].occurrenceCount).toBe(3)
+    expect(result[0].affectedPages).toEqual(['https://example.com/', 'https://example.com/about', 'https://example.com/contact'])
+  })
+
+  it('keeps the worst severity across pages when the first page is worst', () => {
+    const base = {
+      id: 'finding-title',
+      category: 'seo' as const,
+      title: 'Page is missing a title',
+      summary: 'The rendered document does not expose a document title.',
+      impact: 'Search engines and users receive less page context.',
+      recommendation: 'Add one unique, descriptive title matching the page intent.',
+      scope: 'page' as const,
+      evidenceIds: ['e1'],
+    }
+
+    const result = aggregateFindings([
+      { url: 'https://example.com/', report: report([{ ...base, severity: 'high' as const }]) },
+      { url: 'https://example.com/about', report: report([{ ...base, id: 'finding-title-2', severity: 'low' as const, evidenceIds: ['e2'] }]) },
+    ])
+
+    expect(result).toHaveLength(1)
+    expect(result[0].finding.severity).toBe('high')
+    expect(result[0].occurrenceCount).toBe(2)
+  })
+
   it('keeps different resource failures separate', () => {
     const base = {
       category: 'technical' as const,
