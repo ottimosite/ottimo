@@ -167,11 +167,43 @@ export const readPageIntelligence = () => {
   // interactive.js, reactor.js or preact.min.js.
   const scriptFileName = (url: string) => url.split(/[?#]/)[0].split('/').pop() ?? ''
   const isReactScript = (url: string) => /(?:^|[^A-Za-z0-9])react(?:-dom)?(?:[.\-@]|$)/i.test(scriptFileName(url))
+  // Same filename/token discipline as the React check above, generalised:
+  // a library counts only when its name is a distinct token in the file
+  // being loaded, optionally versioned — never a bare substring, so
+  // e.g. myvueapp.js is not Vue and myjquery.js is not jQuery.
+  const fileToken = (url: string, token: string) => new RegExp('(?:^|[^A-Za-z0-9])' + token + '(?:[.\\-@]|$)', 'i').test(scriptFileName(url))
   if (text.includes('wp-content/') || text.includes('wp-includes/')) add('WordPress','cms','wp-content/wp-includes paths detected','high')
-  if (scripts.some(s => /googletagmanager|google-analytics/i.test(s))) add('Google Analytics / Tag Manager','analytics','Google analytics/tag manager script URL detected','high')
-  if (scripts.some(isReactScript) || /data-reactroot|__NEXT_DATA__/.test(text)) add('React','framework','React markers detected in rendered document','medium')
-  if (scripts.some(s => /shopify/i.test(s)) || /cdn\.shopify\.com/i.test(text)) add('Shopify','commerce','Shopify CDN/script marker detected','high')
-  if (links.some(l => /cloudflare/i.test(l.href)) || scripts.some(s => /cloudflare/i.test(s))) add('Cloudflare','cdn','Cloudflare asset marker detected','medium')
+  // Tightened (was a bare substring on the whole script URL): a genuine
+  // Google Analytics / Tag Manager load comes from a Google host, or is
+  // a file actually named gtag / google-analytics / googletagmanager.
+  // A self-hosted proxy serving gtag.js still counts; an unrelated file
+  // that merely mentions the name in its path does not.
+  if (scripts.some(s => /googletagmanager\.com|google-analytics\.com/i.test(s) || fileToken(s, 'gtag') || fileToken(s, 'google-analytics') || fileToken(s, 'googletagmanager'))) add('Google Analytics / Tag Manager','analytics','Google analytics/tag manager script URL detected','high')
+  const hasNextData = /__NEXT_DATA__/.test(text)
+  if (scripts.some(isReactScript) || /data-reactroot/.test(text) || hasNextData) add('React','framework','React markers detected in rendered document','medium')
+  // Next.js is split out from React: __NEXT_DATA__ and _next/static
+  // evidence Next.js. __NEXT_DATA__ still reports React too, because a
+  // Next.js app genuinely is a React app; a _next/static chunk path on
+  // its own evidences only the framework, not the React library file.
+  if (hasNextData || scripts.some(s => /\/_next\/static\//i.test(s)) || text.includes('/_next/static/')) add('Next.js','framework','Next.js markers detected in rendered document','medium')
+  if (text.includes('wp-content/plugins/woocommerce') || scripts.some(s => s.includes('wp-content/plugins/woocommerce') || fileToken(s, 'woocommerce'))) add('WooCommerce','commerce','WooCommerce plugin paths/script detected','high')
+  if (scripts.some(s => fileToken(s, 'vue')) || /data-v-[0-9a-f]+\s*=|__vue__/.test(text)) add('Vue','framework','Vue markers detected in rendered document','medium')
+  if (scripts.some(s => fileToken(s, 'angular')) || /ng-version\s*=|ng-app/.test(text)) add('Angular','framework','Angular markers detected in rendered document','medium')
+  if (scripts.some(s => fileToken(s, 'svelte')) || /__sveltekit_/.test(text)) add('Svelte','framework','Svelte markers detected in rendered document','medium')
+  if (scripts.some(s => /\/_nuxt\//i.test(s)) || text.includes('/_nuxt/') || /__NUXT__/.test(text)) add('Nuxt','framework','Nuxt.js markers detected in rendered document','medium')
+  if (scripts.some(s => fileToken(s, 'jquery'))) add('jQuery','library','jQuery library file detected','medium')
+  const styleAssets = links.map(l => l.href)
+  if ([...scripts, ...styleAssets].some(u => /cdn\.tailwindcss\.com/i.test(u) || fileToken(u, 'tailwind'))) add('Tailwind','framework','Tailwind CDN/stylesheet detected','medium')
+  if ([...scripts, ...styleAssets].some(u => fileToken(u, 'bootstrap'))) add('Bootstrap','library','Bootstrap CSS/JS file detected','medium')
+  // Tightened (was a bare substring on the whole URL): a genuine Shopify
+  // signal is a shopify.com / myshopify.com host, or a file actually
+  // named shopify. Left as-is in shape otherwise — the text check keeps
+  // the cdn.shopify.com host match it already had.
+  if (scripts.some(s => /cdn\.shopify\.com|myshopify\.com/i.test(s) || fileToken(s, 'shopify')) || /cdn\.shopify\.com|myshopify\.com/i.test(text)) add('Shopify','commerce','Shopify CDN/script marker detected','high')
+  // Tightened (was a bare substring on the whole URL): a genuine
+  // Cloudflare signal is a cloudflare.com host, a /cdn-cgi/ path, or a
+  // file actually named cloudflare.
+  if (links.some(l => /cloudflare\.com/i.test(l.href) || /\/cdn-cgi\//i.test(l.href) || fileToken(l.href, 'cloudflare')) || scripts.some(s => /cloudflare\.com/i.test(s) || /\/cdn-cgi\//i.test(s) || fileToken(s, 'cloudflare'))) add('Cloudflare','cdn','Cloudflare asset marker detected','medium')
   const jsonLd = [...document.querySelectorAll('script[type="application/ld+json"]')].length
   const canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
   let canonicalUrl: string | undefined
