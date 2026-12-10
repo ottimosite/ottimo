@@ -33,6 +33,11 @@ describe('audit report export',()=>{
     expect(html).toContain('new')
     expect(html).not.toContain('conversion rate')
   })
+  it('formats the Analysis metric as a human duration, not raw milliseconds',()=>{
+    const html=buildAuditReportHtml(audit,'Example')
+    expect(html).toContain('1.2 s')
+    expect(html).not.toContain('1200 ms')
+  })
   it('downloads the generated report',()=>{
     const click=vi.fn()
     const anchor={click,href:'',download:'',remove:vi.fn()} as unknown as HTMLAnchorElement
