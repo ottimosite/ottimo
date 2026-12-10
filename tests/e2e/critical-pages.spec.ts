@@ -238,7 +238,9 @@ test.describe('public landing page', () => {
     const errors = await assertNoPageErrors(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('link', { name: /start|audit|get started/i }).first()).toBeVisible()
+    // The homepage's entry-point CTA is "Analyse your website" — the
+    // sample-audit links the old regex matched are gone (PR #427).
+    await expect(page.getByRole('link', { name: /start|analyse|audit|get started/i }).first()).toBeVisible()
 
     const results = await runAccessibilityCheck(page)
     const violations = accessibilitySummary(results.violations)
