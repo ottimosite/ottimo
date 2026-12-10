@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PlaywrightPageCollector } from './collector'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PlaywrightPageCollector, readPageIntelligence } from './collector'
 import { discoverAiReadiness } from './discovery'
 import { assertRedirectTarget } from './security'
 import { runInteractionPass } from './interaction-pass'
@@ -570,5 +570,78 @@ describe('PlaywrightPageCollector subresource validation', () => {
       expect.objectContaining({ url: failedUrl, type: 'script', failed: true }),
     )
     expect(browser.close).toHaveBeenCalled()
+  })
+})
+
+describe('readPageIntelligence technology detection (M8)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // Minimal stand-in for the rendered document: only the surface
+  // readPageIntelligence touches — inner HTML, script srcs, links,
+  // meta/property lookups and the few querySelectorAll calls it makes.
+  function fakeDocument({ html = '', scripts = [], links = [] }: {
+    html?: string
+    scripts?: string[]
+    links?: Array<{ rel: string; href: string; type: string }>
+  } = {}) {
+    return {
+      documentElement: { innerHTML: html },
+      title: '',
+      scripts: scripts.map(src => ({ src })),
+      querySelector: (selector: string) => {
+        if (selector.startsWith('meta[name="')) {
+          return null
+        }
+        if (selector.startsWith('meta[property="')) {
+          return null
+        }
+        if (selector === 'link[rel="canonical"]') return null
+        return null
+      },
+      querySelectorAll: (selector: string) => {
+        if (selector === 'link') return links
+        if (selector === 'script[type="application/ld+json"]') return []
+        if (selector === 'h1') return []
+        if (selector === 'a[href]') return []
+        return []
+      },
+    }
+  }
+
+  const techNames = (scripts: string[], html = '') => {
+    vi.stubGlobal('document', fakeDocument({ html, scripts }))
+    vi.stubGlobal('location', { href: 'https://example.com/' })
+    return readPageIntelligence().technology.map(t => t.name)
+  }
+
+  it('does not report React for unrelated names containing "react"', () => {
+    expect(techNames(['https://example.com/js/interactive.js'])).not.toContain('React')
+    expect(techNames(['https://example.com/js/reactor.js'])).not.toContain('React')
+    expect(techNames(['https://example.com/js/reaction.min.js'])).not.toContain('React')
+    expect(techNames(['https://example.com/js/preact.min.js'])).not.toContain('React')
+    expect(techNames(['https://example.com/js/reactivity.js'])).not.toContain('React')
+  })
+
+  it('reports React for genuine React bundles', () => {
+    expect(techNames(['https://example.com/js/react.production.min.js'])).toContain('React')
+    expect(techNames(['https://example.com/js/react-dom.production.min.js'])).toContain('React')
+    expect(techNames(['https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js'])).toContain('React')
+    expect(techNames(['https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js'])).toContain('React')
+    expect(techNames(['https://esm.sh/react@18.2.0'])).toContain('React')
+    expect(techNames(['https://example.com/js/react-18.2.0.min.js'])).toContain('React')
+    expect(techNames(['https://example.com/chunks/773.react.chunk.js'])).toContain('React')
+  })
+
+  it('still reports React for rendered-document markers', () => {
+    expect(techNames([], '<div data-reactroot=""></div>')).toContain('React')
+    expect(techNames([], '<script id="__NEXT_DATA__" type="application/json">{}</script>')).toContain('React')
+  })
+
+  it('leaves the other technology detectors unchanged', () => {
+    expect(techNames(['https://cdn.shopify.com/s/javascripts/shopify.js'])).toContain('Shopify')
+    expect(techNames([], '<link href="https://example.com/wp-content/themes/x/style.css">')).toContain('WordPress')
+    expect(techNames(['https://example.com/js/interactive.js'])).toEqual([])
   })
 })
