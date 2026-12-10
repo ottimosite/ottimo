@@ -1,4 +1,4 @@
-import type { Audit, AuditIssue } from '../types/domain'
+import type { Audit, AuditIssue, OptimizationAction } from '../types/domain'
 import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
 
@@ -57,6 +57,33 @@ function technologySection(audit: Audit): string {
   return `<h2>Technology fingerprint</h2><ul>${signalRows}</ul><p class="muted">${uniqueCount} unique signals across the audited pages.</p>`
 }
 
+const MAX_RESOURCE_DETAIL_LENGTH = 80
+
+/**
+ * Distinguishing detail for a priority-action row. Several actions can
+ * share a title (e.g. one "Images are missing alternative text" action
+ * per offending image), and the table shows only the title, so identical
+ * rows are indistinguishable. The originating issue's affectedResources
+ * — the image or resource URL, carried through aggregation and
+ * buildOptimizationActions — tells them apart. Shows the first resource,
+ * cut at a sensible point with "…" when it exceeds ~80 characters, plus
+ * " +N more" when there is more than one. Actions with no affected
+ * resources have no detail line and render exactly as before.
+ */
+function actionResourceDetail(action: OptimizationAction): string {
+  const resources = action.affectedResources ?? []
+  if (!resources.length) return ''
+  const first = resources[0]
+  let shown = first
+  if (first.length > MAX_RESOURCE_DETAIL_LENGTH) {
+    const cut = first.slice(0, MAX_RESOURCE_DETAIL_LENGTH - 1)
+    // Prefer a path boundary so the cut does not land mid-segment.
+    const boundary = cut.lastIndexOf('/')
+    shown = `${boundary > MAX_RESOURCE_DETAIL_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
+  }
+  return resources.length > 1 ? `${shown} +${resources.length - 1} more` : shown
+}
+
 export function buildAuditReportHtml(audit: Audit, websiteName?: string): string {
   const issues = [...audit.issues].sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity])
   const actions = [...(audit.actions ?? [])].sort((a, b) => b.priorityScore - a.priorityScore)
@@ -72,8 +99,11 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
       <p><strong>Recommended action:</strong> ${escapeHtml(issue.solution)}</p>
       <p class="evidence"><strong>Evidence:</strong> ${escapeHtml(issue.evidence?.status ?? 'unavailable')}${issue.evidence?.details ? ` · ${escapeHtml(issue.evidence.details)}` : ''}</p>
     </article>`).join('')
-  const actionRows = actions.map(action => `
-    <tr><td><strong>${escapeHtml(action.title)}</strong><br><span class="muted">${escapeHtml(action.category)}</span></td><td>${escapeHtml(action.priorityScore)}</td><td>${escapeHtml(action.impact)}</td><td>${escapeHtml(action.effort)}</td><td>${escapeHtml(action.lifecycleStatus)}</td></tr>`).join('')
+  const actionRows = actions.map(action => {
+    const detail = actionResourceDetail(action)
+    return `
+    <tr><td><strong>${escapeHtml(action.title)}</strong>${detail ? `<br><span class="muted">${escapeHtml(detail)}</span>` : ''}<br><span class="muted">${escapeHtml(action.category)}</span></td><td>${escapeHtml(action.priorityScore)}</td><td>${escapeHtml(action.impact)}</td><td>${escapeHtml(action.effort)}</td><td>${escapeHtml(action.lifecycleStatus)}</td></tr>`
+  }).join('')
   const changeRows = comparison?.changes.filter(change => change.type !== 'unchanged').map(change => `
     <tr><td>${escapeHtml(change.type)}</td><td>${escapeHtml(change.title)}</td><td>${escapeHtml(change.category)}</td><td>${escapeHtml(change.previousSeverity)} → ${escapeHtml(change.currentSeverity)}</td></tr>`).join('') ?? ''
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ottimo audit report — ${escapeHtml(title)}</title>
