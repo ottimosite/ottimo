@@ -156,6 +156,19 @@ export function runAuditRules(
 ) {
   const page = context.page
 
+  // An HTTP error document is not a real page: its HTML is the
+  // server's error response, so timing, SEO, accessibility and
+  // resource judgements about it would be judgements about the
+  // error page, not the audited page. The single failing
+  // document-http-status check records the error; the checks that
+  // depend on the document are unavailable instead of passing or
+  // failing on it.
+  const documentFailed = page.status >= 400
+  const documentErrorMessage =
+    'The document returned an HTTP error status (HTTP ' +
+    page.status +
+    '), so this could not be measured.'
+
   if (categories.includes('performance')) {
     const metrics = [
       {
@@ -230,6 +243,17 @@ export function runAuditRules(
       })
 
       if (metric.value === undefined) continue
+
+      if (documentFailed) {
+        check(context, {
+          category: 'performance',
+          criterion: metric.key,
+          status: 'unavailable',
+          message: documentErrorMessage,
+          evidenceIds: [item.id],
+        })
+        continue
+      }
 
       const pass = metric.value <= metric.good
 
@@ -389,14 +413,16 @@ export function runAuditRules(
     check(context, {
       category: 'seo',
       criterion: 'title',
-      status: page.title ? 'pass' : 'fail',
-      message: page.title
-        ? 'A document title is present.'
-        : 'The document has no title.',
+      status: documentFailed ? 'unavailable' : page.title ? 'pass' : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : page.title
+          ? 'A document title is present.'
+          : 'The document has no title.',
       evidenceIds: [titleEvidence.id],
     })
 
-    if (!page.title) {
+    if (!page.title && !documentFailed) {
       finding(context, {
         category: 'seo',
         severity: 'high',
@@ -422,14 +448,20 @@ export function runAuditRules(
     check(context, {
       category: 'seo',
       criterion: 'meta-description',
-      status: metadata.description ? 'pass' : 'fail',
-      message: metadata.description
-        ? 'A meta description is present.'
-        : 'No meta description was found.',
+      status: documentFailed
+        ? 'unavailable'
+        : metadata.description
+          ? 'pass'
+          : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : metadata.description
+          ? 'A meta description is present.'
+          : 'No meta description was found.',
       evidenceIds: [descriptionEvidence.id],
     })
 
-    if (!metadata.description) {
+    if (!metadata.description && !documentFailed) {
       finding(context, {
         category: 'seo',
         severity: 'medium',
@@ -457,20 +489,24 @@ export function runAuditRules(
     check(context, {
       category: 'seo',
       criterion: 'canonical-url',
-      status: !page.searchVisibility?.canonicalPresent
+      status: documentFailed
         ? 'unavailable'
-        : page.searchVisibility.canonicalNormalised
-          ? 'pass'
-          : 'fail',
-      message: !page.searchVisibility?.canonicalPresent
-        ? 'No canonical URL was observed.'
-        : page.searchVisibility.canonicalNormalised
-          ? 'The canonical URL is a valid normalised URL.'
-          : 'The canonical URL could not be normalised.',
+        : !page.searchVisibility?.canonicalPresent
+          ? 'unavailable'
+          : page.searchVisibility.canonicalNormalised
+            ? 'pass'
+            : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : !page.searchVisibility?.canonicalPresent
+          ? 'No canonical URL was observed.'
+          : page.searchVisibility.canonicalNormalised
+            ? 'The canonical URL is a valid normalised URL.'
+            : 'The canonical URL could not be normalised.',
       evidenceIds: [canonicalEvidence.id],
     })
 
-    if (page.searchVisibility?.canonicalPresent && !page.searchVisibility.canonicalNormalised) {
+    if (page.searchVisibility?.canonicalPresent && !page.searchVisibility.canonicalNormalised && !documentFailed) {
       finding(context, {
         category: 'seo',
         severity: 'medium',
@@ -481,7 +517,7 @@ export function runAuditRules(
         scope: 'page',
         evidenceIds: [canonicalEvidence.id],
       })
-    } else if (canonical && page.searchVisibility?.canonicalSameOrigin === false) {
+    } else if (canonical && page.searchVisibility?.canonicalSameOrigin === false && !documentFailed) {
       finding(context, {
         category: 'seo',
         severity: 'low',
@@ -510,10 +546,12 @@ export function runAuditRules(
       check(context, {
         category: 'accessibility',
         criterion: `axe-${violation.id}`,
-        status: 'fail',
-        message: violation.help,
+        status: documentFailed ? 'unavailable' : 'fail',
+        message: documentFailed ? documentErrorMessage : violation.help,
         evidenceIds: [item.id],
       })
+
+      if (documentFailed) continue
 
       finding(context, {
         category: 'accessibility',
@@ -549,14 +587,16 @@ export function runAuditRules(
     check(context, {
       category: 'accessibility',
       criterion: 'document-language',
-      status: page.language ? 'pass' : 'fail',
-      message: page.language
-        ? 'The document language is declared.'
-        : 'The document language is not declared.',
+      status: documentFailed ? 'unavailable' : page.language ? 'pass' : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : page.language
+          ? 'The document language is declared.'
+          : 'The document language is not declared.',
       evidenceIds: [languageEvidence.id],
     })
 
-    if (!page.language) {
+    if (!page.language && !documentFailed) {
       finding(context, {
         category: 'accessibility',
         severity: 'low',
@@ -587,14 +627,16 @@ export function runAuditRules(
     check(context, {
       category: 'accessibility',
       criterion: 'image-alt',
-      status: missing ? 'fail' : 'pass',
-      message: missing
-        ? 'Images are missing alt attributes.'
-        : 'Images expose alt attributes.',
+      status: documentFailed ? 'unavailable' : missing ? 'fail' : 'pass',
+      message: documentFailed
+        ? documentErrorMessage
+        : missing
+          ? 'Images are missing alt attributes.'
+          : 'Images expose alt attributes.',
       evidenceIds: [altEvidence.id],
     })
 
-    if (missing) {
+    if (missing && !documentFailed) {
       finding(context, {
         category: 'accessibility',
         severity: 'high',
@@ -664,14 +706,16 @@ export function runAuditRules(
     check(context, {
       category: 'technical',
       criterion: 'resource-http-status',
-      status: failed.length ? 'fail' : 'pass',
-      message: failed.length
-        ? 'Collected resources returned HTTP errors.'
-        : 'No collected resource returned an HTTP error.',
+      status: documentFailed ? 'unavailable' : failed.length ? 'fail' : 'pass',
+      message: documentFailed
+        ? documentErrorMessage
+        : failed.length
+          ? 'Collected resources returned HTTP errors.'
+          : 'No collected resource returned an HTTP error.',
       evidenceIds: [resourceEvidence.id],
     })
 
-    for (const resource of failed.slice(0, 20)) {
+    for (const resource of documentFailed ? [] : failed.slice(0, 20)) {
       finding(context, {
         category: 'technical',
         severity:
@@ -713,14 +757,16 @@ export function runAuditRules(
     check(context, {
       category: 'technical',
       criterion: 'network-failed-resources',
-      status: networkFailures.length ? 'fail' : 'pass',
-      message: networkFailures.length
-        ? 'Collected resources failed to load.'
-        : 'No collected resource failed to load.',
+      status: documentFailed ? 'unavailable' : networkFailures.length ? 'fail' : 'pass',
+      message: documentFailed
+        ? documentErrorMessage
+        : networkFailures.length
+          ? 'Collected resources failed to load.'
+          : 'No collected resource failed to load.',
       evidenceIds: [networkEvidence.id],
     })
 
-    for (const failure of networkFailures.slice(0, 20)) {
+    for (const failure of documentFailed ? [] : networkFailures.slice(0, 20)) {
       let failureOrigin = ''
       try {
         failureOrigin = new URL(failure.url).origin
@@ -776,14 +822,16 @@ export function runAuditRules(
     check(context, {
       category: 'ai',
       criterion: 'structured-data-present',
-      status: jsonLd.length ? 'pass' : 'fail',
-      message: jsonLd.length
-        ? jsonLd.length + ' structured data block' + (jsonLd.length === 1 ? '' : 's') + ' found in the document.'
-        : 'No structured data (JSON-LD) was found in the document.',
+      status: documentFailed ? 'unavailable' : jsonLd.length ? 'pass' : 'fail',
+      message: documentFailed
+        ? documentErrorMessage
+        : jsonLd.length
+          ? jsonLd.length + ' structured data block' + (jsonLd.length === 1 ? '' : 's') + ' found in the document.'
+          : 'No structured data (JSON-LD) was found in the document.',
       evidenceIds: [structuredDataEvidence.id],
     })
 
-    if (!jsonLd.length) {
+    if (!jsonLd.length && !documentFailed) {
       finding(context, {
         category: 'ai',
         severity: 'medium',
@@ -810,16 +858,24 @@ export function runAuditRules(
     check(context, {
       category: 'ai',
       criterion: 'structured-data-valid',
-      status: !jsonLd.length ? 'not_applicable' : invalid.length ? 'fail' : 'pass',
-      message: !jsonLd.length
-        ? 'There is no structured data to validate.'
-        : invalid.length
-          ? invalid.length + ' structured data block' + (invalid.length === 1 ? '' : 's') + ' could not be read as typed JSON-LD.'
-          : 'Every structured data block parses as JSON and carries a type.',
+      status: documentFailed
+        ? 'unavailable'
+        : !jsonLd.length
+          ? 'not_applicable'
+          : invalid.length
+            ? 'fail'
+            : 'pass',
+      message: documentFailed
+        ? documentErrorMessage
+        : !jsonLd.length
+          ? 'There is no structured data to validate.'
+          : invalid.length
+            ? invalid.length + ' structured data block' + (invalid.length === 1 ? '' : 's') + ' could not be read as typed JSON-LD.'
+            : 'Every structured data block parses as JSON and carries a type.',
       evidenceIds: [validEvidence.id],
     })
 
-    if (invalid.length) {
+    if (invalid.length && !documentFailed) {
       finding(context, {
         category: 'ai',
         severity: 'high',
