@@ -100,6 +100,78 @@ export function buildExecutiveSummaryModel(audit: Audit, issues: AuditIssue[]): 
   }
 }
 
+export interface ExecutiveSummaryText {
+  scoreLine: string
+  topItems: Array<{ title: string; severity: AuditIssue['severity']; pageCount: number; description: string }>
+  fineLine: string
+  checksLine: string
+  unmeasuredParts: string[]
+}
+
+/**
+ * The executive-summary wording itself, shared by the audit page and the
+ * export so the two can never drift (the export previously carried a
+ * shorter, divergent summary). Callers pass the open-issue set and the
+ * coverage counts their surface already computed; the only deliberate
+ * difference is the lens label style — the page says "Search", the
+ * export keeps the category label "SEO".
+ */
+export function buildExecutiveSummaryText(
+  audit: Audit,
+  openIssues: AuditIssue[],
+  options: {
+    websiteName: string
+    labelStyle: 'page' | 'export'
+    measuredPageCount: number
+    failedPageCount: number
+    coverageTotal: number
+  },
+): ExecutiveSummaryText {
+  const { websiteName, labelStyle, measuredPageCount, failedPageCount, coverageTotal } = options
+  const model = buildExecutiveSummaryModel(audit, openIssues)
+  const label = (category: Category) => {
+    const lens = AUDIT_SUMMARY_LENSES.find(item => item.key === category)
+    return labelStyle === 'page' ? (lens?.pageLabel ?? category) : (lens?.label ?? category)
+  }
+  const scoreLine = model.score === undefined
+    ? 'The health score was Not measured.'
+    : measuredPageCount === 0
+      ? `${websiteName} scored ${model.score} out of 100. No pages were measured.`
+      : coverageTotal > measuredPageCount
+        ? `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} of ${coverageTotal} pages measured.`
+        : `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} page${pluralSuffix(measuredPageCount)} measured.`
+  const fineLabels = model.fineCategories.map(label)
+  const fineLine = fineLabels.length
+    ? `${joinLabels(fineLabels, true)} had no open findings.`
+    : model.everyLensHasOpenFinding
+      ? 'Every lens has at least one open finding.'
+      : ''
+  const checksLine = model.checks !== undefined && model.checks > 0
+    ? `${model.passed} checks passed out of ${model.checks} measured.`
+    : ''
+  const unmeasuredLabels = model.unmeasuredCategories.map(label)
+  const unmeasuredParts: string[] = []
+  if (unmeasuredLabels.length) {
+    unmeasuredParts.push(`${joinLabels(unmeasuredLabels, true)} ${unmeasuredLabels.length === 1 ? 'was' : 'were'} not measured in this audit.`)
+  }
+  if (!model.usabilityMeasured) unmeasuredParts.push('Usability is not measured by the engine yet.')
+  if (failedPageCount > 0) {
+    unmeasuredParts.push(`${failedPageCount} page${pluralSuffix(failedPageCount)} could not be loaded${audit.partial ? ' — see the list above' : ''}.`)
+  }
+  return {
+    scoreLine,
+    topItems: model.topIssues.map(issue => ({
+      title: issue.title,
+      severity: issue.severity,
+      pageCount: issue.affectedPages?.length ?? 0,
+      description: plainWordsSummary(issue),
+    })),
+    fineLine,
+    checksLine,
+    unmeasuredParts,
+  }
+}
+
 export interface CheckSummaryGroup {
   category: Category
   entries: AuditCheckSummary[]
