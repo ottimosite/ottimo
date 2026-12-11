@@ -4,14 +4,12 @@ import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { localRepository } from '../services/local-repository'
 import { useAuth } from '../features/auth/AuthBoundary'
 import { AuthCallbackHandler } from '../features/auth/AuthCallbackHandler'
+import { publicContent } from '../pages/public-content.mjs'
 
-const publicLinks = [
-  ['/services', 'Services'],
-  ['/methodology', 'Methodology'],
-  ['/pricing', 'Plans'],
-  ['/contact', 'Contact'],
-  ['/signin', 'Sign in'],
-] as const
+// Nav, footer and CTA copy is shared with the static shell via
+// public-content.mjs so the two cannot drift (S5).
+const { chrome } = publicContent
+const publicLinks = chrome.primaryNav
 
 const navigationGroups = [
   { label: 'Workspace', links: [['/app/dashboard', 'Overview'], ['/app/websites', 'Websites'], ['/app/audits', 'Audits'], ['/app/recommendations', 'Actions']] },
@@ -105,7 +103,7 @@ export function PublicLayout() {
   const toggleRef = useRef<HTMLButtonElement>(null)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   useMenuFocus(menuOpen, closeMenu, toggleRef, 'primary-navigation')
-  return <><AuthCallbackHandler /><SkipLink /><header className={`site-header ${menuOpen ? 'menu-open' : ''}`}><Link className="brand" to="/" onClick={closeMenu}>OTTIMO<span aria-hidden="true">.</span></Link><MenuToggle buttonRef={toggleRef} open={menuOpen} controls="primary-navigation" onClick={() => setMenuOpen(open => !open)} /><nav id="primary-navigation" aria-label="Primary">{publicLinks.map(([to, label]) => <NavLink key={to} to={to} end onClick={closeMenu}>{label}</NavLink>)}</nav><div className="header-actions"><Link className="btn btn-primary" to="/#start" onClick={closeMenu}>Analyse your website <span aria-hidden="true">↗</span></Link></div></header><main id="main" tabIndex={-1}><Outlet /></main><footer><div className="footer-brand">OTTIMO.</div><p>Fast. Accessible. Clear. Useful.</p><p>Performance, search, accessibility, AI readiness and technical quality — connected by evidence.</p><div className="footer-links"><Link to="/services">Services</Link><Link to="/methodology">Methodology</Link><Link to="/pricing">Plans</Link><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link><Link to="/contact">Contact</Link></div></footer></>
+  return <><AuthCallbackHandler /><SkipLink /><header className={`site-header ${menuOpen ? 'menu-open' : ''}`}><Link className="brand" to="/" onClick={closeMenu}>OTTIMO<span aria-hidden="true">.</span></Link><MenuToggle buttonRef={toggleRef} open={menuOpen} controls="primary-navigation" onClick={() => setMenuOpen(open => !open)} /><nav id="primary-navigation" aria-label="Primary">{publicLinks.map(([to, label]) => <NavLink key={to} to={to} end onClick={closeMenu}>{label}</NavLink>)}</nav><div className="header-actions"><Link className="btn btn-primary" to={chrome.cta.href} onClick={closeMenu}>{chrome.cta.label} <span aria-hidden="true">↗</span></Link></div></header><main id="main" tabIndex={-1}><Outlet /></main><footer><div className="footer-brand">{chrome.brand}.</div>{chrome.footerLines.map(line => <p key={line}>{line}</p>)}<div className="footer-links">{chrome.footerLinks.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}</div></footer></>
 }
 
 function AuthAccountControl() {
