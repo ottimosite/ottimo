@@ -3,6 +3,8 @@ import type { AuditJob } from './persistence'
 import { calculateHealth } from '../audit-engine/scoring'
 import { aggregateFindings } from '../audit-engine/aggregation'
 import { buildOptimizationActions } from '../audit-engine/actions'
+import { compareAudits, fingerprintFor } from '../audit-engine/audit-comparison'
+import type { RegressionRisk } from '../audit-engine/action-prioritisation'
 import { buildWebsiteHealthModel } from '../audit-engine/health-model'
 import { buildSiteIntelligence, summariseSearchVisibility, summariseSocial, summariseTechnology } from '../audit-engine/site-intelligence'
 import type { AuditEvidence, AuditFinding, AuditReport, AuditProgress } from '../audit-engine/types'
@@ -134,7 +136,10 @@ const statsForPage = (report: AuditReport): AuditStats | undefined => {
  * longest duration kept and its page count recorded — so one shared
  * chunk can no longer fill the largest/slowest lists five times over.
  * Sizes are honest: a row has a transfer only when at least one
- * occurrence carried a measured size; `transferShare` is undefined
+ * occurrence carried a measured size. A defined 0 is not a measured
+ * size (M4): the live worker's Chromium zeroes resource timing sizes,
+ * and cross-origin rows without Timing-Allow-Origin are censored to 0
+ * the same way, so 0/0 means unknown, never "0 B". `transferShare` is undefined
  * (not 0) when a row has no size, and `hasTransferSizes` is false when
  * the live worker captured no sizes at all — the panel then says
  * "size unavailable" instead of "0 B". `resourceCount` stays the
@@ -142,8 +147,10 @@ const statsForPage = (report: AuditReport): AuditStats | undefined => {
  */
 const resourcePerformanceFor = (reports: Array<{ report: AuditReport }>): NonNullable<AuditStats['resourcePerformance']> => {
   const occurrences = reports.flatMap(({ report }) => report.page?.resources.map(resource => ({ resource, pageUrl: report.page!.finalUrl })) ?? []).filter(({ resource }) => !resource.failed)
-  const sizeOf = (resource: (typeof occurrences)[number]['resource']) => resource.transferSize ?? resource.encodedBodySize ?? 0
-  const hasSize = (resource: (typeof occurrences)[number]['resource']) => resource.transferSize !== undefined || resource.encodedBodySize !== undefined
+  const sizeOf = (resource: (typeof occurrences)[number]['resource']) =>
+    (resource.transferSize ?? 0) > 0 ? resource.transferSize as number : resource.encodedBodySize ?? 0
+  const hasSize = (resource: (typeof occurrences)[number]['resource']) =>
+    (resource.transferSize ?? 0) > 0 || (resource.encodedBodySize ?? 0) > 0
   interface GroupedResource { url: string; type: string; transferBytes?: number; durationMs?: number; pageCount: number; pageUrl: string }
   const grouped = new Map<string, GroupedResource>()
   for (const { resource, pageUrl } of occurrences) {
@@ -410,6 +417,46 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
       socialPresence: firstPage?.socialPresence,
     },
   }
+}
+
+/**
+ * Wire the comparison into a completed audit (L6): when the website has
+ * a previous completed audit, populate `comparison` from compareAudits
+ * and fold regression risk into the stored action priorities — a
+ * regressed finding at high/critical severity is high risk, any other
+ * regressed finding medium, mirroring the mapping Recommendations used
+ * to apply at render time. Actions are rebuilt with that risk and each
+ * issue's priority is reset to its action's priorityScore, keeping the
+ * one scale (Batch B): the stored numbers already include the
+ * regression factor, so no reader recomputes them. Existing action
+ * fields (lifecycle, dependencies, work) survive the rebuild — only
+ * priority and priorityScore are replaced. With no previous audit (or
+ * the same audit) the audit is returned unchanged and carries no
+ * comparison. Verification weights are untouched: whether "reach 100"
+ * needs different weights is Adrian's open question.
+ */
+export const applyAuditComparison = (audit: Audit, previous: Audit | undefined): Audit => {
+  if (!previous || previous.id === audit.id) return audit
+  const comparison = compareAudits(previous, audit)
+  const regressionRiskByIssueId: Record<string, RegressionRisk> = {}
+  for (const issue of audit.issues) {
+    const change = comparison.changes.find(item => item.fingerprint === fingerprintFor(issue))
+    if (!change || change.type !== 'regressed') continue
+    regressionRiskByIssueId[issue.id] = change.currentSeverity === 'critical' || change.currentSeverity === 'high' ? 'high' : 'medium'
+  }
+  const existingByIssueId = new Map((audit.actions ?? []).map(action => [action.issueId, action]))
+  const actions = buildOptimizationActions(audit.issues, { regressionRiskByIssueId })
+    .map(rebuilt => {
+      const existing = existingByIssueId.get(rebuilt.issueId)
+      return existing ? { ...existing, priority: rebuilt.priority, priorityScore: rebuilt.priorityScore } : rebuilt
+    })
+    .sort((a, b) => b.priorityScore - a.priorityScore || a.title.localeCompare(b.title))
+  const actionByIssueId = new Map(actions.map(action => [action.issueId, action]))
+  const issues = audit.issues.map(issue => {
+    const action = actionByIssueId.get(issue.id)
+    return action ? { ...issue, priority: action.priorityScore } : issue
+  })
+  return { ...audit, comparison, issues, actions }
 }
 
 export interface AuditJobResponse {

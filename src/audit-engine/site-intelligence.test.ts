@@ -30,6 +30,13 @@ describe('site intelligence', () => {
     expect(result.titleCoverage).toBe(100)
     expect(result.metaDescriptionCoverage).toBe(50)
     expect(result.pagesWithMultipleH1).toBe(1)
+    expect(result.sitemapCoverage).toBe(100)
+  })
+
+  it('reports sitemap coverage as the share of measured pages linking a sitemap (L1)', () => {
+    const profile = (sitemapLinked: boolean) => ({ titlePresent: true, metaDescriptionPresent: true, canonicalPresent: true, h1Count: 1, structuredDataCount: 0, openGraphPresent: false, twitterCardPresent: false, sitemapLinked })
+    expect(summariseSearchVisibility([profile(true), profile(false), profile(false), profile(false)]).sitemapCoverage).toBe(25)
+    expect(summariseSearchVisibility([undefined]).sitemapCoverage).toBe(0)
   })
 
   it('keeps stronger technology evidence when signals repeat', () => {

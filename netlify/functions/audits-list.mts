@@ -2,6 +2,7 @@ import { createSupabaseStorageAdapter } from '../../src/services/supabase-storag
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository } from '../../src/services/persistence'
+import { resolveStaleAuditJob } from '../../src/services/audit-jobs'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,
@@ -42,7 +43,12 @@ export default async (request: Request) => {
       // audit to retry (issue #344, M9).
       repository.listActiveAuditJobs(session),
     ])
-    return json(200, { audits, websites, activeJobs })
+    // A run whose worker died never resolves on its own: past the
+    // one-hour terminal threshold it is marked failed here, persisted,
+    // and listed as the failed job it now is (Batch F). Healthy and
+    // already-failed jobs pass through untouched.
+    const resolvedJobs = await Promise.all(activeJobs.map(job => resolveStaleAuditJob(repository, session, job)))
+    return json(200, { audits, websites, activeJobs: resolvedJobs })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The audits could not be retrieved.'
     const status = message === 'AUDIT_NOT_RELEASED' ? 409 : 500

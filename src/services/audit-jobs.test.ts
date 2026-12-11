@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { initialLifecycle, transitionLifecycle } from './account-lifecycle'
-import { queueAuditJob, normaliseAuditCategories, auditJobError, describeAuditError, findActiveAuditJob, recoverStaleAuditJob, isStaleAuditJob, STALE_AUDIT_JOB_MS } from './audit-jobs'
+import { queueAuditJob, normaliseAuditCategories, auditJobError, describeAuditError, findActiveAuditJob, recoverStaleAuditJob, isStaleAuditJob, STALE_AUDIT_JOB_MS, resolveStaleAuditJob, isTerminallyStaleAuditJob, TERMINAL_STALE_AUDIT_JOB_MS } from './audit-jobs'
 import type { ServerStorageAdapter } from './persistence'
 import { TenantRepository, tenantKey, STORAGE_SCHEMA_VERSION } from './persistence'
 
@@ -144,5 +144,53 @@ describe('describeAuditError', () => {
   it('falls back to a default for a missing message', () => {
     expect(describeAuditError(undefined)).toBe('The audit could not be completed.')
     expect(describeAuditError('')).toBe('The audit could not be completed.')
+  })
+})
+
+describe('stale-run terminal state (Batch F)', () => {
+  it('resolves a job with no progress for over an hour to failed and persists it', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+    const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    const running = { ...job, state: 'audit_running' as const, updatedAt: '2026-09-25T20:05:00Z' }
+    await repository.saveAuditJob(principal, running)
+
+    expect(TERMINAL_STALE_AUDIT_JOB_MS).toBe(60 * 60 * 1000)
+    expect(isTerminallyStaleAuditJob(running, new Date('2026-09-25T21:05:01Z'))).toBe(true)
+
+    const resolved = await resolveStaleAuditJob(repository, principal, running, new Date('2026-09-25T22:30:00Z'))
+    expect(resolved.state).toBe('audit_failed_retryable')
+    expect(resolved.error?.message).toBe('This audit stopped making progress, so it was marked as failed. You can run it again.')
+    const stored = await repository.getAuditJob(principal, job.id)
+    expect(stored).toMatchObject({ state: 'audit_failed_retryable', error: { code: 'AUDIT_STALE_JOB', retryable: true } })
+    expect((await repository.getLifecycle(principal))?.audit).toBe('audit_failed_retryable')
+  })
+
+  it('leaves a job inside the hour untouched, even past the 10-minute start threshold', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+    const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    const running = { ...job, state: 'audit_running' as const, updatedAt: '2026-09-25T20:05:00Z' }
+    await repository.saveAuditJob(principal, running)
+
+    // 30 minutes without progress: stale for audit-start recovery, but
+    // not terminal on a read.
+    const resolved = await resolveStaleAuditJob(repository, principal, running, new Date('2026-09-25T20:35:00Z'))
+    expect(resolved).toEqual(running)
+    expect(await repository.getAuditJob(principal, job.id)).toEqual(running)
+  })
+
+  it('never resolves a finished job, however old', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    await seedVerifiedLifecycle(repository)
+    const { job } = await queueAuditJob(repository, principal, 'site-1', ['seo'], '2026-09-25T20:01:00Z')
+    const ready = { ...job, state: 'audit_ready' as const, updatedAt: '2026-09-25T20:05:00Z', auditId: job.id }
+    await repository.saveAuditJob(principal, ready)
+
+    const resolved = await resolveStaleAuditJob(repository, principal, ready, new Date('2026-09-27T20:05:00Z'))
+    expect(resolved).toEqual(ready)
   })
 })

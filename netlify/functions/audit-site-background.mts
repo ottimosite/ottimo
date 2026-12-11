@@ -1,5 +1,5 @@
 import { runSiteAudit } from '../../src/services/site-audit-runner'
-import { toResult } from '../../src/services/server-audit'
+import { applyAuditComparison, toResult } from '../../src/services/server-audit'
 import { recordCompletedAudit } from '../../src/services/audit-usage'
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
@@ -141,13 +141,29 @@ export default async (request: Request) => {
     }
 
     const result = toResult(report)
-    await repository.saveAudit(principal, {
+    // Comparison wiring (L6) happens here, at completion, not in
+    // persistence.saveAudit: that path also serves action-update
+    // re-saves, where recomputing would wipe lifecycle edits. The
+    // previous audit is the latest saved audit for this website other
+    // than this job's own. Best-effort like usage metering below: a
+    // failed lookup saves the audit without a comparison rather than
+    // failing a completed run.
+    let previousAudit
+    try {
+      const previousAudits = await repository.listAuditsForWebsite(principal, website.id)
+      previousAudit = previousAudits
+        .filter(candidate => candidate.id !== job.id && candidate.createdAt < job.createdAt)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+    } catch (comparisonError) {
+      console.error(`[audit-site-background] job ${job.id} could not load the previous audit for comparison`, comparisonError)
+    }
+    await repository.saveAudit(principal, applyAuditComparison({
       id: job.id,
       websiteId: website.id,
       url: website.url,
       createdAt: job.createdAt,
       ...result,
-    })
+    }, previousAudit))
 
     const completedLifecycle = transitionLifecycle(lifecycle, 'complete_audit')
     await repository.saveLifecycle(principal, completedLifecycle)

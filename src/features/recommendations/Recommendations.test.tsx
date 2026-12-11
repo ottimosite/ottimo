@@ -14,7 +14,19 @@ vi.mock('../../services/storage', () => ({
       createdAt: '2026-09-20T07:00:00Z',
       durationMs: 100,
       scores: [],
-      issues: [],
+      issues: [{
+        id: 'issue-1',
+        category: 'performance',
+        severity: 'low',
+        title: 'Improve test performance',
+        summary: 'Slow.',
+        impact: 'Users wait.',
+        solution: 'Apply the performance fix.',
+        effort: 'low',
+        priority: 90,
+        status: 'open',
+        affectedPages: ['https://example.com'],
+      }],
       actions: [{
         id: 'action-1',
         issueId: 'issue-1',
@@ -57,6 +69,9 @@ describe('Recommendations lifecycle UX', () => {
     expect(screen.getByRole('link', { name: /explain with evidence/i })).toHaveAttribute('href', '/app/audits/audit-1?finding=issue-1#ai-decision')
     expect(screen.getByRole('link', { name: /run verification audit/i })).toHaveAttribute('href', '/app/audits/new/run?audit=audit-1')
     expect(screen.getByText('Planned', { selector: '.badge' })).toBeInTheDocument()
+    // Stored priority wins (Batch F): recomputing from the low-severity
+    // issue would score far below the stored 90.
+    expect(screen.getByText(/90\/100/)).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: /owner for improve test performance/i })).toHaveValue('')
     fireEvent.click(screen.getByText('Work context and implementation detail'))
     expect(screen.getByText('issue-1')).toBeInTheDocument()
