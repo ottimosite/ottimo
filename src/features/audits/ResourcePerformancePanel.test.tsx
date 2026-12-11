@@ -26,4 +26,26 @@ describe('ResourcePerformancePanel', () => {
     expect(screen.getByRole('heading', { name: /top observed contributors/i })).toBeInTheDocument()
     expect(screen.getByText(/67% transfer · 10% duration/i)).toBeInTheDocument()
   })
+
+  it('says "size unavailable" instead of "0 B" when no transfer size was captured', () => {
+    render(<ResourcePerformancePanel audit={{
+      id: 'audit-resource-sizeless', websiteId: 'site-test', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+      durationMs: 100, scores: [], issues: [], stats: {
+        source: 'live',
+        resourcePerformance: {
+          resourceCount: 2,
+          totalTransferBytes: 0,
+          hasTransferSizes: false,
+          byType: [{ type: 'script', count: 2 }],
+          largest: [],
+          slowest: [{ url: 'https://example.com/app.js', type: 'script', durationMs: 1200 }],
+          contributors: [{ pageUrl: 'https://example.com/', url: 'https://example.com/app.js', type: 'script', host: 'example.com', durationMs: 1200, durationShare: 0.5, evidence: 'measured' }],
+        },
+      },
+    }} />)
+    expect(screen.getAllByText(/size unavailable/i).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/0 B/)
+    expect(screen.getByText(/1200 ms · script/i)).toBeInTheDocument()
+    expect(screen.getByText(/transfer unavailable · 50% duration/i)).toBeInTheDocument()
+  })
 })

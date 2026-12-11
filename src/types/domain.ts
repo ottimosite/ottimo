@@ -343,6 +343,8 @@ export interface PerformanceResourceAttribution {
   host: string
   transferBytes?: number
   durationMs?: number
+  /** Pages this resource was observed on (grouped by URL, Batch B). */
+  pageCount?: number
   transferShare?: number
   durationShare?: number
   evidence: MeasurementStatus
@@ -351,9 +353,11 @@ export interface PerformanceResourceAttribution {
 export interface PerformanceResourceSummary {
   resourceCount: number
   totalTransferBytes: number
-  byType: Array<{ type: string; count: number; transferBytes: number }>
-  largest: Array<{ url: string; type: string; transferBytes?: number; durationMs?: number }>
-  slowest: Array<{ url: string; type: string; transferBytes?: number; durationMs?: number }>
+  /** False when the live worker captured no transfer sizes at all — the panel then says "size unavailable" instead of "0 B". Absent on audits saved before Batch B. */
+  hasTransferSizes?: boolean
+  byType: Array<{ type: string; count: number; transferBytes?: number }>
+  largest: Array<{ url: string; type: string; transferBytes?: number; durationMs?: number; pageCount?: number }>
+  slowest: Array<{ url: string; type: string; transferBytes?: number; durationMs?: number; pageCount?: number }>
   contributors: PerformanceResourceAttribution[]
 }
 
