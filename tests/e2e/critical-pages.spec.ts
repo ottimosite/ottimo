@@ -279,8 +279,9 @@ test.describe('onboarding and audit workspace', () => {
     await page.goto('/app/audits')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     // No seed data any more: an empty workspace shows the genuine empty
-    // state instead of a seeded audit.
-    await expect(page.getByText('No released audits are available yet.')).toBeVisible()
+    // state instead of a seeded audit (Batch A copy).
+    await expect(page.getByText('No audits yet')).toBeVisible()
+    await expect(page.getByText('You have not run an audit yet. Run your first audit and it will appear here.')).toBeVisible()
     errors.assertClean()
   })
 })
