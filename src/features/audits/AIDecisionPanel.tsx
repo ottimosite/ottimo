@@ -1,8 +1,21 @@
 import { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { Audit } from '../../types/domain'
-import { analyseWithSafeguards, buildAIContext, MockAIProvider, type AIAnalysis } from '../../services/ai'
+import { analyseWithSafeguards, buildAIContext, MockAIProvider, RemoteAIProvider, type AIAnalysis } from '../../services/ai'
+import { resourceDetail } from '../../lib/audit-display'
 import { Card } from '../../components/ui'
+
+/**
+ * Distinct dropdown label: identical finding titles (e.g. one image-alt
+ * finding per image) are told apart by their first affected resource,
+ * like IssueTable rows since Batch C, or by affected-page count.
+ */
+function findingOptionLabel(issue: Audit['issues'][number]): string {
+  const detail = resourceDetail(issue.affectedResources)
+  if (detail) return `${issue.title} — ${detail}`
+  const pageCount = issue.affectedPages?.length ?? 0
+  return pageCount > 1 ? `${issue.title} — ${pageCount} pages` : issue.title
+}
 
 export function AIDecisionPanel({ audit }: { audit: Audit }) {
   const candidates = useMemo(() => audit.issues.filter(issue => issue.status !== 'resolved'), [audit.issues])
@@ -24,7 +37,12 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
     setState('loading')
     setAnalysis(undefined)
     const focusedAudit = { ...audit, issues: [selectedIssue], actions: audit.actions?.filter(action => action.issueId === selectedIssue.id) ?? [] }
-    const result = await analyseWithSafeguards(new MockAIProvider(), buildAIContext(focusedAudit))
+    const context = buildAIContext(focusedAudit)
+    // Live guidance via the ai-explain function when configured; until the
+    // OpenRouter key exists (or on any failure) this is exactly the
+    // previous canned guidance.
+    const result = await analyseWithSafeguards(new RemoteAIProvider(), context)
+      ?? await analyseWithSafeguards(new MockAIProvider(), context)
     if (!result) { setState('unavailable'); return }
     setAnalysis(result)
     setState('ready')
@@ -36,7 +54,7 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
     {candidates.length ? <div className="ai-decision-controls">
       <label htmlFor="ai-finding">Finding to explain</label>
       <select id="ai-finding" value={issueId} onChange={event => { setIssueId(event.target.value); setAnalysis(undefined); setState('idle') }}>
-        {candidates.map(issue => <option value={issue.id} key={issue.id}>{issue.title}</option>)}
+        {candidates.map(issue => <option value={issue.id} key={issue.id}>{findingOptionLabel(issue)}</option>)}
       </select>
       <button className="btn btn-primary" type="button" onClick={requestGuidance} disabled={state === 'loading'}>{state === 'loading' ? 'Preparing guidance…' : 'Explain with evidence'}</button>
     </div> : <p className="muted">There are no unresolved findings available for AI guidance.</p>}

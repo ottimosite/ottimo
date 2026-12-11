@@ -14,11 +14,22 @@ export interface AIEvidence {
   observedAt?: string
 }
 
+export interface AIFinding {
+  id: string
+  title: string
+  summary: string
+  severity: string
+  category: string
+  affectedPageCount: number
+  affectedResources: string[]
+}
+
 export interface AIContext {
   auditId: string
   websiteId: string
   findingIds: string[]
   actionIds: string[]
+  findings: AIFinding[]
   evidence: AIEvidence[]
 }
 
@@ -59,6 +70,15 @@ export function buildAIContext(audit: Pick<Audit, 'id' | 'websiteId' | 'issues' 
     websiteId: audit.websiteId,
     findingIds: audit.issues.map(issue => issue.id),
     actionIds: (audit.actions ?? []).map(action => action.id),
+    findings: audit.issues.map(issue => ({
+      id: issue.id,
+      title: issue.title,
+      summary: issue.summary,
+      severity: issue.severity,
+      category: issue.category,
+      affectedPageCount: issue.affectedPages?.length ?? 0,
+      affectedResources: (issue.affectedResources ?? []).slice(0, 5),
+    })),
     evidence: audit.issues.flatMap(issue => {
       const evidence = auditEvidence(issue, audit.id)
       return evidence ? [evidence] : []
@@ -116,5 +136,31 @@ export class MockAIProvider implements AIProvider {
         evidenceIds: [],
       },
     }
+  }
+}
+
+/**
+ * The live provider: POSTs the context to the ai-explain Netlify Function,
+ * which holds the OpenRouter API key server-side (OPENROUTER_API_KEY) and
+ * returns an AIAnalysis. Any failure — no key configured yet (503
+ * AI_NOT_CONFIGURED), not signed in, network error, malformed reply —
+ * throws, so analyseWithSafeguards returns undefined and the panel falls
+ * back to MockAIProvider: exactly the behaviour before the key existed.
+ * Adding the key in Netlify env vars lights this up with no code change.
+ */
+export class RemoteAIProvider implements AIProvider {
+  async analyse(context: AIContext): Promise<AIAnalysis> {
+    const response = await fetch('/.netlify/functions/ai-explain', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ context }),
+    })
+    if (!response.ok) throw new Error('AI guidance is not available.')
+    const body = await response.json() as { analysis?: AIAnalysis }
+    if (!body.analysis?.explanation?.text || !body.analysis?.nextStep?.text) {
+      throw new Error('AI guidance returned an unusable reply.')
+    }
+    return body.analysis
   }
 }
