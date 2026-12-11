@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { localRepository } from '../services/local-repository'
+import { useWorkspaceData } from '../features/workspace/useWorkspaceData'
 import { useAuth } from '../features/auth/AuthBoundary'
 import { AuthCallbackHandler } from '../features/auth/AuthCallbackHandler'
 import { publicContent } from '../pages/public-content.mjs'
@@ -45,14 +45,15 @@ function WebsiteContextNav({ closeMenu }: { closeMenu: () => void }) {
   const location = useLocation()
   const websiteRouteMatch = location.pathname.match(/^\/app\/websites\/([^/]+)$/)
   const websiteIdFromQuery = new URLSearchParams(location.search).get('website')
-  // No audit-id lookup here: audits live on the server, so resolving an
-  // audit to its website from the local repository never worked in
-  // production — AuditContextNav covers audit pages instead.
-  const id = websiteRouteMatch?.[1] ?? websiteIdFromQuery
-  // Heading is the website's name when known locally (demo/e2e); in
-  // production the name is not available to the shell, so show the
-  // label alone rather than the raw website id.
-  const websiteName = id ? localRepository.findWebsite(id)?.name : undefined
+  const auditRouteMatch = location.pathname.match(/^\/app\/audits\/([^/]+)$/)
+  const auditId = auditRouteMatch?.[1] !== 'new' ? auditRouteMatch?.[1] : undefined
+  // Audits and websites live on the server; resolve the audit's website
+  // (and the heading name) from workspace data, shared in-flight with
+  // the page's own fetch. The old local-repository lookup never
+  // resolved in production.
+  const { audits, websites } = useWorkspaceData(Boolean(websiteRouteMatch || websiteIdFromQuery || auditId))
+  const id = websiteRouteMatch?.[1] ?? websiteIdFromQuery ?? audits.find(audit => audit.id === auditId)?.websiteId
+  const websiteName = id ? websites.find(website => website.id === id)?.name : undefined
 
   if (!id || location.pathname.endsWith('/new') || location.pathname.endsWith('/run')) return null
 

@@ -24,20 +24,28 @@ export interface WorkspaceData {
  * reads the deterministic local repository instead — the same fallback
  * AuditOverview uses. Production builds never take that path.
  */
-export function useWorkspaceData(): WorkspaceData {
+// Concurrent mounts (app shell + page) share one in-flight request;
+// the cache clears on settle so later navigation still refetches fresh.
+let inFlight: ReturnType<ServerAuditProvider['listAudits']> | null = null
+function listAuditsShared() {
+  inFlight ??= new ServerAuditProvider().listAudits().finally(() => { inFlight = null })
+  return inFlight
+}
+
+export function useWorkspaceData(enabled = true): WorkspaceData {
   const demoMode = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
   const [audits, setAudits] = useState<Audit[]>(() => (demoMode ? localRepository.audits() : []))
   const [websites, setWebsites] = useState<Website[]>(() => (demoMode ? localRepository.websites() : []))
   // No server session in e2e/test builds, so there is no live job to
   // surface — the demo repository has no jobs at all.
   const [activeJobs, setActiveJobs] = useState<AuditJob[]>([])
-  const [loading, setLoading] = useState(!demoMode)
+  const [loading, setLoading] = useState(enabled && !demoMode)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (demoMode) return
+    if (demoMode || !enabled) return
     let cancelled = false
-    void new ServerAuditProvider().listAudits()
+    void listAuditsShared()
       .then(result => {
         if (cancelled) return
         setAudits(result.audits)
@@ -51,7 +59,7 @@ export function useWorkspaceData(): WorkspaceData {
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [demoMode])
+  }, [demoMode, enabled])
 
   return { audits, websites, activeJobs, loading, error }
 }
