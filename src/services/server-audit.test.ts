@@ -405,6 +405,26 @@ describe('toResult check summary (item 8)', () => {
     expect(result.checkSummary).toEqual([])
   })
 
+  it('counts axe passes on pages without a violation in the denominator', () => {
+    // Axe only emits a check on violation, so the other pages' outcomes
+    // come from the collector's recorded axe pass/incomplete ids.
+    // Without them this read "failed on 1 of 1" for a 4-page audit.
+    const axePage = (url: string, checks: AuditCheck[], accessibility: PageSnapshot['accessibility']) => {
+      const base = report(url, checks)
+      return { url, report: { ...base, page: base.page ? { ...base.page, accessibility } : undefined } }
+    }
+    const result = toResult(site([
+      axePage('home', [statusCheck('c1', 'accessibility', 'axe-color-contrast', 'fail')], { violations: [], ran: true, passes: [], inapplicable: [], incomplete: [] }),
+      axePage('about', [], { violations: [], ran: true, passes: ['color-contrast'], inapplicable: [], incomplete: [] }),
+      axePage('contact', [], { violations: [], ran: true, passes: [], inapplicable: [], incomplete: ['color-contrast'] }),
+      axePage('work', [], { violations: [], ran: true, passes: [], inapplicable: ['color-contrast'], incomplete: [] }),
+    ]))
+
+    expect(result.checkSummary).toEqual([
+      { criterion: 'axe-color-contrast', category: 'accessibility', pagesPassed: 1, pagesFailed: 1, pagesUnavailable: 1, status: 'failed' },
+    ])
+  })
+
   it('aggregates per-page checks and ignores not-applicable observations on pages where it ran', () => {
     const result = toResult(site([
       pageReport('home', [statusCheck('c1', 'ai', 'structured-data-valid', 'pass')]),

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { publicContent } from '../../src/pages/public-content.mjs'
 
 const routes = [
-  { path: '/', title: 'Prove the work worked. Performance verification for Shopify agencies. — Ottimo', heading: 'Prove the work worked. For your clients, with evidence.' },
+  { path: '/', title: 'Prove the work worked. Performance verification for agencies. — Ottimo', heading: 'Prove the work worked. For your clients, with evidence.' },
   { path: '/services/', title: 'Verification — Ottimo', heading: 'Independent verification for your clients\' sites.' },
   { path: '/methodology/', title: 'Methodology — Ottimo', heading: 'Measure first. Explain clearly. Improve progressively.' },
   { path: '/pricing/', title: 'Pricing — Ottimo', heading: 'Verification for one client site, or across your client list.' },

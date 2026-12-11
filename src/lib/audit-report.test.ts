@@ -208,7 +208,7 @@ describe('audit report export',()=>{
   })
   it('renders an action with no affected resources exactly as before',()=>{
     const html = buildAuditReportHtml(audit, 'Example')
-    expect(html).toContain('<strong>Improve page performance</strong><br><span class="muted">performance</span>')
+    expect(html).toContain('<strong>Improve page performance</strong><br><span class="muted">Performance</span>')
   })
   it('truncates a very long affected resource URL with an ellipsis',()=>{
     const longUrl = `https://example.com/images/${'a'.repeat(100)}.jpg`
@@ -321,6 +321,16 @@ describe('audit report export',()=>{
     // Page 2 was measured for LCP only, so its other per-page cells say so.
     expect(html).toContain('Not measured')
   })
+  it('includes every measured page in the per-page vitals table, even with no observations',()=>{
+    const pages=[...vitalsPages(),{url:'https://example.com/page-3',archetype:'page',observations:[],issueIds:[],actionIds:[]}] as unknown as ReturnType<typeof measuredPages>
+    const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(fullPerformance, pages) }, 'Example')
+    expect(html).toContain('https://example.com/page-3')
+  })
+  it('shows CLS to three decimals, matching the audit page',()=>{
+    const pages=[{url:'https://example.com/page-1',archetype:'page',observations:[vitalsObservation('performance.cls',0.004,'https://example.com/page-1')],issueIds:[],actionIds:[]}] as unknown as ReturnType<typeof measuredPages>
+    const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(fullPerformance, pages) }, 'Example')
+    expect(html).toContain('<td>0.004</td>')
+  })
   it('renders Not measured for INP when it was not measured',()=>{
     const { inpMs: _inp, ...withoutInp } = fullPerformance
     const html = buildAuditReportHtml({ ...audit, healthModel: vitalsHealthModel(withoutInp) }, 'Example')
@@ -345,6 +355,20 @@ describe('audit report export',()=>{
     downloadAuditReport(audit,'Example')
     expect(click).toHaveBeenCalledOnce()
     expect(anchor.download).toBe('example-ottimo-audit.html')
+  })
+  it('renders a category-score comparison change with its score delta, never empty severities',()=>{
+    const html = buildAuditReportHtml({ ...audit, comparison:{previousAuditId:'audit-0',previousCreatedAt:'2026-09-19T07:00:00Z',comparedAt:'2026-09-20T07:00:00Z',changes:[{type:'improved',fingerprint:'accessibility|health-score',title:'accessibility health score',category:'accessibility',previousScore:80,currentScore:86,affectedPages:[]}],resolved:0,newFindings:0,improved:1,regressed:0,unchanged:0} }, 'Example')
+    expect(html).toContain('Score 80 → 86')
+    expect(html).not.toContain('— → —')
+    expect(html).toContain('<td>Accessibility</td>')
+  })
+  it('labels the ai category in findings and actions, never the raw enum',()=>{
+    const html = buildAuditReportHtml({ ...audit,
+      issues:[{...audit.issues[0],category:'ai'}],
+      actions:[{...baseAction,category:'ai'}],
+    }, 'Example')
+    expect(html).toContain('<span class="muted">AI readiness</span>')
+    expect(html).not.toContain('<span class="muted">ai</span>')
   })
   const checkSummarySection = (html: string) => {
     const start = html.indexOf('<h2>Checks passed</h2>')
