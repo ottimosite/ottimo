@@ -30,14 +30,49 @@ const LOW_MEMORY_CHROMIUM_ARGS = [
 ] as const
 
 /**
+ * @sparticuz/chromium's default args include flags that change what
+ * the audited page is allowed to do. They are filtered out: the audit
+ * must measure the page a real visitor gets, and one of them is the
+ * proven cause of every live audit reporting resource sizes of 0.
+ *
+ * - --disable-web-security disables the same-origin policy, and in
+ *   Chromium it also zeroes every PerformanceResourceTiming size
+ *   field (transferSize / encodedBodySize / decodedBodySize) for
+ *   same- and cross-origin subresources alike, while durations stay
+ *   populated — exactly the live "0 B" symptom. Local audits use
+ *   stock Playwright without the flag, which is why local sizes were
+ *   real. Nothing in the collector needs SOP disabled: it reads its
+ *   own page's DOM and timing, axe runs in-page, and SSRF guarding
+ *   lives in route interception.
+ * - --allow-running-insecure-content lets HTTP subresources load on
+ *   HTTPS pages that a visitor's browser blocks as mixed content, so
+ *   the audit measured a page nobody sees and hid mixed-content
+ *   failures. Without it those requests fail and are recorded as
+ *   failed resources, which is the honest result.
+ *
+ * --disable-site-isolation-trials is deliberately kept: it is
+ * innocent for sizes and is a process-model/memory flag, not a
+ * page-visible behaviour change — site isolation can put cross-origin
+ * frames in separate renderer processes, which the 1024 MB
+ * single-process worker cannot afford. SOP still applies either way.
+ */
+const REMOVED_CHROMIUM_ARGS = [
+  '--disable-web-security',
+  '--allow-running-insecure-content',
+] as const
+
+/**
  * Launch flags for the server Chromium: @sparticuz/chromium's defaults
- * with the graphics stack switched off (the audit needs no WebGL, and
- * the software-GL fallback is memory-hungry) plus the low-memory flags
- * above. The local-dev path uses stock Playwright and is unaffected.
+ * minus REMOVED_CHROMIUM_ARGS, with the graphics stack switched off
+ * (the audit needs no WebGL, and the software-GL fallback is
+ * memory-hungry) plus the low-memory flags above. The local-dev path
+ * uses stock Playwright and is unaffected.
  */
 export function serverChromiumLaunchArgs(): string[] {
   chromium.setGraphicsMode = false
-  const args = [...chromium.args]
+  const args = chromium.args.filter(
+    arg => !REMOVED_CHROMIUM_ARGS.some(flag => arg === flag || arg.startsWith(`${flag}=`)),
+  )
   for (const flag of LOW_MEMORY_CHROMIUM_ARGS) {
     if (!args.includes(flag)) args.push(flag)
   }

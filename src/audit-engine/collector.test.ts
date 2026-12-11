@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PlaywrightPageCollector, readPageIntelligence } from './collector'
+import { PlaywrightPageCollector, installPageObservers, readPageIntelligence } from './collector'
 import { discoverAiReadiness } from './discovery'
 import { assertRedirectTarget } from './security'
 import { runInteractionPass } from './interaction-pass'
@@ -864,5 +864,32 @@ describe('readPageIntelligence social profiles', () => {
       'https://example.com/app.js',
     ])
     expect(result.socialScripts).toEqual(['https://connect.facebook.net/en_US/sdk.js'])
+  })
+})
+
+describe('installPageObservers resource-timing buffer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('raises the resource-timing buffer to the collector cap before navigation', () => {
+    // Chromium records only 150 resource-timing entries by default;
+    // the collector reads up to 500, so heavy pages lost every entry
+    // past 150 before this raise.
+    const setResourceTimingBufferSize = vi.fn()
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('performance', { setResourceTimingBufferSize })
+    vi.stubGlobal('PerformanceObserver', class { observe = vi.fn() })
+    installPageObservers()
+    expect(setResourceTimingBufferSize).toHaveBeenCalledWith(500)
+  })
+
+  it('still installs when the buffer cannot be raised', () => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('performance', {
+      setResourceTimingBufferSize: () => { throw new Error('unsupported') },
+    })
+    vi.stubGlobal('PerformanceObserver', class { observe = vi.fn() })
+    expect(() => installPageObservers()).not.toThrow()
   })
 })

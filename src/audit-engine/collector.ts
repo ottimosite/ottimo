@@ -47,6 +47,15 @@ export function installPageObservers(): void {
   }
   const metrics = { lcpMs: undefined as number | undefined }
   win.__ottimoMetrics = metrics
+  // Chromium's resource-timing buffer holds 150 entries by default;
+  // past that, entries are silently never recorded, so on heavy pages
+  // the collector's read (sliced at 500, matching MAX_RESOURCES) saw
+  // only the first 150 resources' timings. Raise the buffer to the
+  // collector's cap before navigation. 500 is hardcoded: this
+  // function is serialised into the page and cannot reference
+  // module-scope constants. Pages beyond 500 resources still
+  // truncate at the collector cap — a coverage limit, not hidden.
+  try { performance.setResourceTimingBufferSize(500) } catch { /* Buffer stays at the browser default. */ }
   try {
     new PerformanceObserver(list => {
       const entries = list.getEntries() as PerformanceEntry[]
