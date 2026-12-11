@@ -151,9 +151,12 @@ describe('audits-list function', () => {
     mockSupabase()
     seedLifecycle('running')
     seedAudit()
+    // Fresh timestamps: a running job with no progress for over an hour is
+    // resolved to failed on read, so a fixed past date would not stay running.
+    const now = new Date().toISOString()
     seedJob({
       id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-      createdAt: '2026-09-25T20:00:00Z', updatedAt: '2026-09-25T20:00:00Z',
+      createdAt: now, updatedAt: now,
       progress: { pagesMeasured: 3, pagesTotal: 10, currentStep: 'measuring' },
     })
 

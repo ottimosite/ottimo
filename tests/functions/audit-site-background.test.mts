@@ -31,7 +31,11 @@ vi.mock('../../src/services/supabase-storage', async () => {
 })
 
 vi.mock('../../src/services/site-audit-runner', () => ({ runSiteAudit: mockRunSiteAudit }))
-vi.mock('../../src/services/server-audit', () => ({ toResult: mockToResult }))
+vi.mock('../../src/services/server-audit', () => ({
+  toResult: mockToResult,
+  // No previous audit in these seeds, so comparison wiring is a pass-through.
+  applyAuditComparison: (audit: unknown) => audit,
+}))
 
 const principal = { userId: 'user-1', tenantId: 'workspace-1' }
 
