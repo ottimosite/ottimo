@@ -230,7 +230,7 @@ export const publicContent = {
     heading: 'Verification for one client site, or across your client list.',
     intro: 'Start with a free audit of a client site to see the evidence for yourself. Paid plans add the done-for-you work: diagnosis and a prioritised action plan, with verification re-audits within your plan\'s audit allowance.',
     section: {
-      eyebrow: 'Progressive adoption',
+      eyebrow: 'How to start',
       heading: 'Start with evidence. Add verification when a client needs proof.',
       body: 'Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds. Improve and Partner include the done-for-you work — diagnosis and a prioritised action plan, with verification re-audits within your plan’s audit allowance — not just the audit.',
     },
@@ -245,7 +245,7 @@ export const publicContent = {
       ],
     },
     status: {
-      eyebrow: 'Current product status',
+      eyebrow: 'Hands-on, for now',
       heading: 'Delivered by a person, on purpose.',
       body: 'Ottimo Performance Verification is a regular service delivered by Ottimo, not a scheduler. Monitoring on Partner is hands-on for now — regular re-audits and checks by a person — because scheduled audits are not built yet.',
     },
