@@ -104,7 +104,8 @@
 
 .lens-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
 }
@@ -471,3 +472,5 @@
 .plans-expectations .eyebrow {
   color: var(--forest);
 }
+
+.lens-planned{margin-top:22px;padding:20px 26px;border:1px dashed var(--line)}.lens-planned p{max-width:900px;margin:8px 0 0;color:var(--ink-soft);line-height:1.6}

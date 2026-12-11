@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 import { PLANS, type PlanId } from '../services/billing-plans'
 import { publicContent } from './public-content.mjs'
@@ -11,42 +11,9 @@ import { usePublicMetadata } from './use-public-metadata'
 // the mounted app and the pre-rendered shell cannot drift (S5). Plan
 // names/prices/inclusions stay canonical in billing-plans.ts; the
 // public-rendering e2e spec asserts the shell carries them.
-const { coverage, home, methodology, pageCta, pricing, services } = publicContent
+const { coverage, home, methodology, pageCta, plannedCoverage, pricing, services } = publicContent
 
 type PublicPath = '/services' | '/methodology' | '/pricing'
-
-function LeadCapture() {
-  const navigate = useNavigate()
-  const [url, setUrl] = useState('')
-  const [error, setError] = useState('')
-  const lead = home.lead
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    try {
-      const normalised = url.startsWith('http') ? url : `https://${url}`
-      const parsed = new URL(normalised)
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Enter a valid website address.')
-      navigate(`/start?url=${encodeURIComponent(normalised)}`)
-    } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : 'Enter a valid website address.')
-    }
-  }
-
-  return <form className="lead-form" id="start" onSubmit={submit}>
-    <div className="lead-form-heading">
-      <span className="eyebrow">{lead.eyebrow}</span>
-      <h2>{lead.heading}</h2>
-      <p>{lead.body}</p>
-    </div>
-    <div className="lead-fields">
-      <label>{lead.label}<input required value={url} onChange={event => { setUrl(event.target.value); setError('') }} placeholder={lead.placeholder} /></label>
-      <button className="btn btn-primary" type="submit">{lead.button} <span aria-hidden="true">↗</span></button>
-    </div>
-    {error && <p className="error" role="alert">{error}</p>}
-    <small>{lead.small}</small>
-  </form>
-}
 
 function TrustRow() {
   return <section className="public-trust-row" aria-label="Ottimo product principles">
@@ -67,7 +34,7 @@ export function Home() {
           <h1>{home.headingLead}<br /><em>{home.headingEmphasis}</em></h1>
           <p className="hero-copy">{home.heroCopy}</p>
           <div className="hero-actions">
-            <a className="btn btn-primary" href="#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></a>
+            <a className="btn btn-primary" href={publicContent.chrome.cta.href}>{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></a>
             <a className="text-link" href={home.secondaryCta.href}>{home.secondaryCta.label}</a>
           </div>
           <div className="ethos">{home.ethos.map(line => <strong key={line}>{line}</strong>)}</div>
@@ -106,6 +73,7 @@ export function Home() {
     <section className="coverage-section" id="coverage">
       <div className="section-intro"><span className="eyebrow">{home.coverageSection.eyebrow}</span><h2>{home.coverageSection.heading}</h2><p>{home.coverageSection.body}</p></div>
       <div className="coverage-grid">{coverage.map(({ title, body, status }, index) => <article className="coverage-item" key={title}><span>0{index + 1}</span><span className="eyebrow">{status}</span><h3>{title}</h3><p>{body}</p></article>)}</div>
+      <div className="coverage-planned"><span className="eyebrow">{plannedCoverage.label}</span><p>{plannedCoverage.body}</p></div>
     </section>
 
     <section className="audit-output-section" aria-labelledby="audit-output-title">
@@ -139,8 +107,6 @@ export function Home() {
         </div>
       </div>
     </section>
-
-    <section className="lead-start"><LeadCapture /></section>
   </div>
 }
 
@@ -160,7 +126,7 @@ function PublicPageCta({ label = publicContent.chrome.cta.label }: { label?: str
       <h2>{pageCta.heading}</h2>
       <p>{pageCta.body}</p>
     </div>
-    <Link className="btn btn-primary" to="/#start">{label} <span aria-hidden="true">↗</span></Link>
+    <Link className="btn btn-primary" to={publicContent.chrome.cta.href}>{label} <span aria-hidden="true">↗</span></Link>
   </section>
 }
 
@@ -170,7 +136,7 @@ function ServicesPage() {
   return <div className="public-focused-page services-page">
     <PublicPageHero eyebrow={services.eyebrow} title={services.heading} intro={services.intro}>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-primary" to="/start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
       </div>
     </PublicPageHero>
 
@@ -188,6 +154,7 @@ function ServicesPage() {
           <p>{body}</p>
         </article>)}
       </div>
+      <div className="lens-planned"><span className="eyebrow">{plannedCoverage.label}</span><p>{plannedCoverage.body}</p></div>
     </section>
 
     <section className="focused-section services-flow">
@@ -221,7 +188,7 @@ function MethodologyPage() {
   return <div className="public-focused-page methodology-page">
     <PublicPageHero eyebrow={methodology.eyebrow} title={methodology.heading} intro={methodology.intro}>
       <div className="hero-actions">
-        <Link className="text-link" to="/#start">{publicContent.chrome.cta.label} →</Link>
+        <Link className="text-link" to="/start">{publicContent.chrome.cta.label} →</Link>
       </div>
     </PublicPageHero>
 
@@ -334,7 +301,7 @@ function PlansPage() {
   return <div className="public-focused-page plans-page">
     <PublicPageHero eyebrow={pricing.eyebrow} title={pricing.heading} intro={pricing.intro}>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-primary" to="/start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
         <Link className="text-link" to="/methodology">How the evidence works →</Link>
       </div>
     </PublicPageHero>
@@ -357,14 +324,14 @@ function PlansPage() {
           {plan.id === 'free'
             ? currentPlan === 'free'
               ? <strong>Current plan</strong>
-              : <Link className="btn btn-secondary" to="/#start">Start free</Link>
+              : <Link className="btn btn-secondary" to="/start">Start free</Link>
             : currentPlan === plan.id
               ? <strong>Current plan</strong>
               : currentPlan !== null && !billingConfigured
                 ? <p className="muted">Billing is being set up — check back soon.</p>
                 : currentPlan !== null
                   ? <button className="btn btn-primary" type="button" disabled={checkoutPlan !== null} onClick={() => void startCheckout(plan.id)}>Choose {plan.name}</button>
-                  : <Link className="btn btn-primary" to="/#start">Choose {plan.name}</Link>}
+                  : <Link className="btn btn-primary" to="/start">Choose {plan.name}</Link>}
         </article>)}
       </div>
     </section>
@@ -385,7 +352,7 @@ function PlansPage() {
       <p>{pricing.status.body}</p>
     </section>
 
-    <PublicPageCta label="Start with an audit" />
+    <PublicPageCta />
   </div>
 }
 

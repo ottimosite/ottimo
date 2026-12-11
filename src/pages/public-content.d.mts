@@ -37,6 +37,7 @@ export interface PublicContent {
     footerLines: string[]
   }
   coverage: { title: string; body: string; status: string }[]
+  plannedCoverage: { title: string; label: string; body: string }
   pageCta: { eyebrow: string; heading: string; body: string }
   home: {
     metaTitle: string
@@ -70,15 +71,6 @@ export interface PublicContent {
     output: { eyebrow: string; heading: string; body: string; items: PublicItem[] }
     principles: { eyebrow: string; heading: string; items: PublicItem[] }
     faq: { eyebrow: string; heading: string; items: { question: string; answer: string }[] }
-    lead: {
-      eyebrow: string
-      heading: string
-      body: string
-      label: string
-      placeholder: string
-      button: string
-      small: string
-    }
   }
   services: {
     eyebrow: string

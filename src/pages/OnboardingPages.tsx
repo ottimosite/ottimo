@@ -5,7 +5,7 @@ import { isValidUrl, normaliseUrl } from '../lib/validation'
 import { usePublicMetadata } from './use-public-metadata'
 
 export function OnboardingPage() {
-  usePublicMetadata('Start with your website', 'Enter your website and email to create your Ottimo workspace. No profile forms or unnecessary setup — we send a verification email, and your audit data stays locked until you confirm it.')
+  usePublicMetadata('Start with your website', 'Enter a client website and your email to create your Ottimo workspace. No profile forms or unnecessary setup — we send a verification email, and your audit data stays locked until you confirm it.')
   const location = useLocation()
   const initialUrl = new URLSearchParams(location.search).get('url') ?? ''
   const [websiteUrl, setWebsiteUrl] = useState(normaliseUrl(initialUrl))
@@ -87,15 +87,15 @@ export function OnboardingPage() {
   return <main className="onboarding-page" aria-labelledby="onboarding-title">
     <div className="onboarding-page-intro">
       <span className="eyebrow">Start with your website</span>
-      <h1 id="onboarding-title">Give Ottimo a website. We’ll take it from there.</h1>
-      <p>No profile forms or unnecessary setup. Enter the website you want to understand and the email address you want to use for your secure workspace.</p>
+      <h1 id="onboarding-title">Give Ottimo a client site. We’ll take it from there.</h1>
+      <p>No profile forms or unnecessary setup. Enter the client website you want to baseline and the email address you want to use for your secure workspace. Only audit sites you have the right to audit.</p>
     </div>
     <Card className="onboarding-card">
       <form onSubmit={submit} noValidate>
         <div className="onboarding-section">
           <label htmlFor="onboarding-url">Website URL</label>
           <input id="onboarding-url" autoFocus inputMode="url" autoComplete="url" value={websiteUrl} onChange={event => { setWebsiteUrl(event.target.value); setError('') }} placeholder="https://example.com" aria-describedby="onboarding-url-help" />
-          <p id="onboarding-url-help" className="muted">Ottimo analyses publicly accessible website evidence. You can review the audit before acting on its findings.</p>
+          <p id="onboarding-url-help" className="muted">Ottimo analyses publicly accessible website evidence. You can review the audit before sharing anything with your client.</p>
         </div>
         <div className="onboarding-section">
           <label htmlFor="onboarding-email">Email address</label>

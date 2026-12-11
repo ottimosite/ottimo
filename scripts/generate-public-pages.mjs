@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
 const shell = await readFile(join(dist, 'index.html'), 'utf8')
 const site = process.env.SITE_URL ?? 'https://ottimo-site.netlify.app'
-const { chrome, coverage, home, legal, methodology, notFound, pageCta, plans, pricing, services } = publicContent
+const { chrome, coverage, home, legal, methodology, notFound, pageCta, plannedCoverage, plans, pricing, services } = publicContent
 
 const escapeHtml = value => String(value)
   .replaceAll('&', '&amp;')
@@ -51,8 +51,9 @@ const stepsHtml = steps => '<ol>' + steps
   .join('') + '</ol>'
 
 const coverageHtml = () => coverage
-  .map(({ title, body, status }) => '<article><p class="eyebrow">' + esc(status) + '</p><h3>' + esc(title) + '</h3><p>' + esc(body) + '</p></article>')
+  .map(({ title, body, status }, index) => '<article><p class="eyebrow">0' + (index + 1) + ' · ' + esc(status) + '</p><h3>' + esc(title) + '</h3><p>' + esc(body) + '</p></article>')
   .join('')
+  + '<div><p class="eyebrow">' + esc(plannedCoverage.label) + '</p><p>' + esc(plannedCoverage.body) + '</p></div>'
 
 const pageCtaHtml = label => sectionHtml({
   ...pageCta,
@@ -83,14 +84,6 @@ function homeBody() {
       ...home.faq,
       inner: home.faq.items.map(({ question, answer }) => '<details><summary>' + esc(question) + '</summary><p>' + esc(answer) + '</p></details>').join(''),
     })
-    // The lead form the header/hero CTA anchors to. Without JS it submits
-    // as a plain GET to /start, which reads and normalises ?url= — the
-    // same destination the app's LeadCapture navigates to.
-    + '<section id="start"><p class="eyebrow">' + esc(home.lead.eyebrow) + '</p><h2>' + esc(home.lead.heading) + '</h2><p>' + esc(home.lead.body) + '</p>'
-    + '<form action="/start" method="get"><p><label for="lead-url">' + esc(home.lead.label) + '</label>'
-    + '<input id="lead-url" name="url" type="text" placeholder="' + esc(home.lead.placeholder) + '" required></p>'
-    + '<p><button type="submit">' + esc(home.lead.button) + '</button></p></form>'
-    + '<p>' + esc(home.lead.small) + '</p></section>'
 }
 
 function servicesBody() {
@@ -127,7 +120,7 @@ function pricingBody() {
       inner: '<ul>' + pricing.expectations.items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>',
     })
     + sectionHtml({ ...pricing.status })
-    + pageCtaHtml('Start with an audit')
+    + pageCtaHtml(chrome.cta.label)
 }
 
 function legalSectionsHtml(sections) {
@@ -242,7 +235,7 @@ function render(path, page) {
   html = html.replace(/<meta name="description" content="[^"]*"\/?>/, '<meta name="description" content="' + escapeHtml(page.description) + '">')
   html = html.replace(/<meta name="robots" content="[^"]*"\/?>/, '<meta name="robots" content="index,follow">')
   const ogImage = site.replace(/\/$/, '') + '/og-image.svg'
-  const og = '<link rel="canonical" href="' + canonical + '"><meta property="og:title" content="' + escapeHtml(title) + '"><meta property="og:description" content="' + escapeHtml(page.description) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + canonical + '"><meta property="og:image" content="' + ogImage + '"><meta property="og:image:type" content="image/svg+xml"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Ottimo — Audit your website. Know what to fix next."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
+  const og = '<link rel="canonical" href="' + canonical + '"><meta property="og:title" content="' + escapeHtml(title) + '"><meta property="og:description" content="' + escapeHtml(page.description) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + canonical + '"><meta property="og:image" content="' + ogImage + '"><meta property="og:image:type" content="image/svg+xml"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Ottimo — Performance verification for Shopify agencies."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
   const structuredData = path === '/' ? '<script type="application/ld+json">' + JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -265,13 +258,13 @@ function renderNotFound() {
   const og = '<meta property="og:title" content="' + escapeHtml(title) + '"><meta property="og:description" content="' + escapeHtml(notFound.description) + '"><meta property="og:type" content="website"><meta property="og:image" content="' + ogImage + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
   html = html.replace('</head>', og + critical + '</head>')
   // Copy and links are shared with the app 404 (NotFoundPage); the shell
-  // adds one extra Services link for no-JS visitors (Batch G).
+  // adds one extra Verification link for no-JS visitors (Batch G).
   const links = notFound.links
     .map((link, index) => index === 0
       ? '<a class="cta" href="' + esc(link.href) + '">' + esc(link.label) + '</a>'
       : '<a href="' + esc(link.href) + '">' + esc(link.label) + '</a>')
     .join(' · ')
-  html = html.replace('<div id="root"></div>', '<div id="root"><div class="static-shell">' + nav + '<main id="main" tabindex="-1"><article><p class="eyebrow">' + esc(notFound.eyebrow) + '</p><h1>' + esc(notFound.heading) + '</h1><p>' + esc(notFound.description) + '</p><section><p class="eyebrow">' + esc(notFound.cardEyebrow) + '</p><h2>' + esc(notFound.cardHeading) + '</h2><p>' + esc(notFound.cardBody) + '</p><p>' + links + ' · <a href="/services">Services</a></p></section></article></main>' + footer + '</div></div>')
+  html = html.replace('<div id="root"></div>', '<div id="root"><div class="static-shell">' + nav + '<main id="main" tabindex="-1"><article><p class="eyebrow">' + esc(notFound.eyebrow) + '</p><h1>' + esc(notFound.heading) + '</h1><p>' + esc(notFound.description) + '</p><section><p class="eyebrow">' + esc(notFound.cardEyebrow) + '</p><h2>' + esc(notFound.cardHeading) + '</h2><p>' + esc(notFound.cardBody) + '</p><p>' + links + ' · <a href="/services">Verification</a></p></section></article></main>' + footer + '</div></div>')
   return html
 }
 

@@ -11,11 +11,11 @@ describe('app', () => {
 
   it('renders the product landing page around a clear improvement proposition', () => {
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: /make your website work better\. know what to fix next\./i })).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /analyse your website/i }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: /five live audit lenses\. one planned domain/i })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /turn website evidence into verified improvement/i })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /a report you can understand/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /prove the work worked\. for your clients, with evidence\./i })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /start with your website/i }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: /five lenses, measured on every audit/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /a verification loop, not another audit score/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /a report you can hand to your client/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /useful answers before you start/i })).toBeInTheDocument()
     expect(screen.getByText(/unavailable evidence is a valid result/i)).toBeInTheDocument()
     expect(screen.getByText('Evidence-led')).toBeInTheDocument()
@@ -23,17 +23,18 @@ describe('app', () => {
     expect(screen.getByRole('banner')).toBeInTheDocument()
   })
 
-  it('shows a useful error when the audit form has an invalid URL', () => {
+  it('sends frontpage CTAs straight to signup with no lead form', () => {
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
-    fireEvent.change(screen.getByPlaceholderText('yourbusiness.co.uk'), { target: { value: '%%%' } })
-    fireEvent.click(screen.getAllByRole('button', { name: /analyse your website/i })[0])
-    expect(screen.getByRole('alert')).toHaveTextContent(/invalid url/i)
+    expect(screen.queryByPlaceholderText('yourbusiness.co.uk')).not.toBeInTheDocument()
+    for (const link of screen.getAllByRole('link', { name: /start with your website/i })) {
+      expect(link).toHaveAttribute('href', '/start')
+    }
   })
 
   it.each([
-    ['/services', /one website\. one improvement system/i, /five live audit lenses\. one planned domain/i],
+    ['/services', /independent verification for your clients' sites/i, /five lenses, measured on every audit/i],
     ['/methodology', /measure first\. explain clearly\. improve progressively/i, /evidence has a state/i],
-    ['/pricing', /start with evidence\. scale when the work demands it/i, /explore/i],
+    ['/pricing', /verification for one client site, or across your client list/i, /explore/i],
     ['/terms', /the terms for using ottimo/i, /an audit is a measurement, not a guarantee/i],
     ['/privacy', /what we collect, and why/i, /no analytics, no tracking cookies/i],
     ['/contact', /get help/i, /send us a message/i],
@@ -61,7 +62,7 @@ describe('app', () => {
     const main = screen.getByRole('main')
     expect(within(main).getByRole('link', { name: /back to the homepage/i })).toHaveAttribute('href', '/')
     expect(within(main).getByRole('link', { name: /contact us/i })).toHaveAttribute('href', '/contact')
-    expect(within(main).getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/pricing')
+    expect(within(main).getByRole('link', { name: /see pricing/i })).toHaveAttribute('href', '/pricing')
     expect(screen.queryByRole('link', { name: /go to your workspace/i })).not.toBeInTheDocument()
   })
 
