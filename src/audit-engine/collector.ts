@@ -262,10 +262,19 @@ export class PlaywrightPageCollector implements PageCollector {
   async collect(request: AuditRequest): Promise<PageSnapshot> {
     const target = await assertPublicTarget(request.url)
     const browser: Browser = await this.browserFactory()
-    const page = await browser.newPage({
+    // Route at CONTEXT level, not page level, and block service
+    // workers (Paladin F4b): page.route covers only that page, so a
+    // popup (window.open) or a service-worker fetch could reach
+    // loopback/internal targets the SSRF guard exists to block.
+    // context.route covers every page in the context including
+    // popups; serviceWorkers: 'block' stops SW registration outright,
+    // so no SW fetch can bypass routing.
+    const context = await browser.newContext({
       viewport: request.viewport ?? { width: 1365, height: 900 },
       userAgent: USER_AGENT,
+      serviceWorkers: 'block',
     })
+    const page = await context.newPage()
     const resources = new Map<string, ResourceSnapshot>()
     const failures: Array<{ url: string; errorText: string }> = []
     const redirects = [target.href]
@@ -291,7 +300,7 @@ export class PlaywrightPageCollector implements PageCollector {
     // of followed. Subresource validation below is unaffected.
     let interactionPassActive = false
 
-    await page.route('**/*', async route => {
+    await context.route('**/*', async route => {
       const requestEvent = route.request()
       if (requestEvent.isNavigationRequest() && requestEvent.resourceType() === 'document') {
         if (interactionPassActive) {
@@ -325,7 +334,7 @@ export class PlaywrightPageCollector implements PageCollector {
       await route.continue()
     })
 
-    // WebSocket connections bypass page.route entirely — Playwright only
+    // WebSocket connections bypass HTTP routing entirely — Playwright only
     // routes HTTP(S) requests there — so a page could otherwise open a
     // WebSocket to an internal URL (the cloud metadata endpoint,
     // loopback) that the HTTP subresource validation above would have
@@ -337,7 +346,7 @@ export class PlaywrightPageCollector implements PageCollector {
     // side, so no socketerror fires for it: record the block explicitly,
     // mirroring the requestfailed entry the HTTP abort produces, so the
     // failed-resource check surfaces it.
-    await page.routeWebSocket('**/*', async webSocketRoute => {
+    await context.routeWebSocket('**/*', async webSocketRoute => {
       const rawUrl = webSocketRoute.url()
       const httpUrl = rawUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:')
       try {

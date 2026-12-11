@@ -1,6 +1,9 @@
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { validateAIAnalysis, type AIAnalysis, type AIContext } from '../../src/services/ai'
+import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
+import { TenantRepository } from '../../src/services/persistence'
+import { DurableRateLimiter } from '../../src/services/durable-rate-limit'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,
@@ -98,6 +101,13 @@ function parseAnalysis(reply: string, context: AIContext): AIAnalysis | undefine
  * falls back to its previous canned guidance — no error, no breakage.
  * Adding the key lights the panel up with no code change. The model is
  * swappable via OPENROUTER_MODEL.
+ *
+ * Paladin F7 gate (fixed before the key is ever added): auth alone made
+ * this a free LLM proxy billed to Adrian — any signed-in user, fabricated
+ * context, no quota. Now the audit and finding must belong to the
+ * caller's workspace (verified against the stored audit, and the stored
+ * finding text replaces whatever the client sent), and a durable
+ * per-tenant daily cap bounds the spend.
  */
 export default async (request: Request) => {
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' })
@@ -122,6 +132,31 @@ export default async (request: Request) => {
     const input = await request.json().catch(() => undefined) as { context?: unknown } | undefined
     const context = sanitiseContext(input?.context)
     if (!context) return json(400, { error: { code: 'INVALID_AI_CONTEXT', message: 'A finding with its evidence is required.' } })
+
+    // Ownership: the audit must be in the caller's workspace and the
+    // finding must exist on it. The stored finding replaces the
+    // client-supplied text so fabricated context cannot reach the model.
+    const storage = createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })
+    const audit = await new TenantRepository(storage).getAudit(session, context.auditId)
+    const storedFinding = audit?.issues?.find(issue => issue.id === context.findings[0]?.id)
+    if (!audit || !storedFinding) {
+      return json(404, { error: { code: 'AUDIT_NOT_FOUND', message: 'The audit finding was not found.' } })
+    }
+    context.findings[0] = {
+      ...context.findings[0],
+      title: text(storedFinding.title, 300),
+      summary: text(storedFinding.summary, 1000),
+      severity: text(storedFinding.severity, 20),
+      category: text(storedFinding.category, 40),
+    }
+
+    const withinQuota = await new DurableRateLimiter({ url: supabaseUrl, secretKey }).allowAll([
+      { bucket: 'ai-explain-tenant', key: session.tenantId, maxRequests: 50, windowSeconds: 86_400 },
+      { bucket: 'ai-explain-user', key: session.userId, maxRequests: 50, windowSeconds: 86_400 },
+    ])
+    if (!withinQuota) {
+      return json(429, { error: { code: 'AI_QUOTA_REACHED', message: 'AI guidance limit reached for today.' } })
+    }
 
     const model = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini'
     const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {

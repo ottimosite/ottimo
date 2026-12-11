@@ -1,6 +1,23 @@
 import { clientIp } from '../../src/services/supabase-email-auth'
-import { startOnboarding } from '../../src/services/supabase-onboarding'
+import { cleanupExpiredUnconfirmedUsers, startOnboarding } from '../../src/services/supabase-onboarding'
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
+
+// Opportunistic unconfirmed-user TTL cleanup (F3): no scheduler exists
+// in this stack, so /start runs it at most once an hour per instance,
+// best-effort, never blocking or failing the onboarding request.
+let lastCleanupAt = 0
+async function maybeCleanup(config: { url: string; publishableKey: string; secretKey: string }): Promise<void> {
+  const now = Date.now()
+  if (now - lastCleanupAt < 60 * 60 * 1000) return
+  lastCleanupAt = now
+  try {
+    const deleted = await cleanupExpiredUnconfirmedUsers(config)
+    if (deleted > 0) console.log(`[onboarding-start] deleted ${deleted} expired unconfirmed user(s)`)
+  } catch (error) {
+    console.error('[onboarding-start] unconfirmed-user cleanup failed',
+      error instanceof Error ? error.message : 'unknown error')
+  }
+}
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -32,6 +49,8 @@ export default async (request: Request) => {
   const email = typeof input.email === 'string' ? input.email : ''
   const websiteUrl = typeof input.websiteUrl === 'string' ? input.websiteUrl : ''
   const websiteName = typeof input.websiteName === 'string' ? input.websiteName : undefined
+
+  void maybeCleanup({ url: supabaseUrl, publishableKey: supabasePublishableKey, secretKey: supabaseSecretKey })
 
   try {
     await startOnboarding(

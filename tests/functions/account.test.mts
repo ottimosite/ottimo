@@ -35,6 +35,7 @@ function mockSupabase(overrides: RouteHandler = () => null): ReturnType<typeof v
     const override = overrides(url, init)
     if (override) return override
 
+    if (url.includes('/rest/v1/rpc/consume_rate_limit')) return jsonResponse(true)
     // Session verification: the cookie token belongs to a confirmed user.
     if (url.includes('/auth/v1/user')) return jsonResponse({ id: userId, email_confirmed_at: '2026-09-23T19:00:00Z' })
     // Tenant resolution + workspace listing.
@@ -51,7 +52,7 @@ function mockSupabase(overrides: RouteHandler = () => null): ReturnType<typeof v
         email: 'owner@example.com',
         email_confirmed_at: '2026-09-23T19:00:00Z',
         created_at: '2026-09-23T18:00:00Z',
-        last_sign_in_at: '2026-12-08T20:00:00Z',
+        last_sign_in_at: new Date().toISOString(),
       })
     }
     if (url.includes('/rest/v1/account_roles?select=role')) return jsonResponse([{ role: 'client' }])
@@ -148,9 +149,9 @@ describe('account functions', () => {
     it('stages the change when the address is new', async () => {
       stubEnv()
       mockSupabase((url, init) => {
-        if (url.includes(`/auth/v1/admin/users/${userId}`) && init?.method === 'PUT') {
+        if (url.endsWith('/auth/v1/user') && init?.method === 'PUT') {
           expect(JSON.parse(String(init.body))).toEqual({ email: 'new@example.com' })
-          return jsonResponse({ id: userId, email: 'new@example.com' })
+          return jsonResponse({ id: userId, email: 'owner@example.com' })
         }
         return null
       })
@@ -166,7 +167,7 @@ describe('account functions', () => {
     it('reports an already-registered address with 409', async () => {
       stubEnv()
       mockSupabase((url, init) => {
-        if (url.includes(`/auth/v1/admin/users/${userId}`) && init?.method === 'PUT') {
+        if (url.endsWith('/auth/v1/user') && init?.method === 'PUT') {
           return new Response('{"msg":"A user with this email address has already been registered"}', { status: 422 })
         }
         return null

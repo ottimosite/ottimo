@@ -177,19 +177,19 @@ export function subscriptionIsActive(status: string): boolean {
 }
 
 /**
- * Which plan a Stripe subscription is for. The subscription metadata
- * written at checkout is the reliable link (it names the plan directly);
- * the price id is the fallback for subscriptions created outside checkout.
+ * Which plan a Stripe subscription is for — from the PRICE ID ONLY
+ * (Paladin F8). Metadata is stale by design: a portal downgrade changes
+ * the price but not the checkout metadata, so trusting metadata kept
+ * the higher plan after downgrading. The price is what is actually
+ * being paid for.
  */
 export function planFromSubscription(
   subscription: StripeSubscription,
   prices: { priceImprove: string; pricePartner: string },
 ): PlanId | undefined {
-  const metadataPlan = subscription.metadata?.plan
-  if (metadataPlan === 'improve' || metadataPlan === 'partner') return metadataPlan
   const priceId = subscription.items?.data?.[0]?.price?.id
-  if (priceId === prices.priceImprove) return 'improve'
-  if (priceId === prices.pricePartner) return 'partner'
+  if (priceId && priceId === prices.priceImprove) return 'improve'
+  if (priceId && priceId === prices.pricePartner) return 'partner'
   return undefined
 }
 

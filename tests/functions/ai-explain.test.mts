@@ -55,6 +55,27 @@ function mockUpstream(openRouterReply?: string) {
         id: 'workspace-1', name: 'My Ottimo workspace', created_by: 'user-1', created_at: '2026-09-20T00:00:00Z',
       }]), { status: 200 })
     }
+    if (url.includes('/rest/v1/rpc/consume_rate_limit')) {
+      return new Response('true', { status: 200 })
+    }
+    if (url.includes('/rest/v1/tenant_state')) {
+      const key = decodeURIComponent(url)
+      if (key.includes('/lifecycle')) {
+        return new Response(JSON.stringify([{ value: {
+          schemaVersion: 1, tenantId: 'workspace-1', updatedAt: '2026-09-24T00:00:00Z',
+          data: { account: 'verified' },
+        } }]), { status: 200 })
+      }
+      if (key.includes('/audits')) {
+        return new Response(JSON.stringify([{ value: {
+          schemaVersion: 1, tenantId: 'workspace-1', updatedAt: '2026-09-24T00:00:00Z',
+          data: [{
+            id: 'audit-1', websiteId: 'site-1',
+            issues: [{ id: 'issue-1', title: 'Slow LCP', summary: 'Observed LCP is above the target.', severity: 'high', category: 'performance' }],
+          }],
+        } }]), { status: 200 })
+      }
+    }
     if (url.includes('openrouter.ai')) {
       return new Response(JSON.stringify({
         choices: [{ message: { content: openRouterReply ?? '' } }],
@@ -106,6 +127,19 @@ describe('ai-explain function', () => {
     const body = await response.json()
     expect(body.analysis.explanation.text).toMatch(/2800 ms/)
     expect(body.analysis.nextStep.kind).toBe('proposal')
+  })
+
+  it('rejects a finding that does not belong to the caller workspace (F7)', async () => {
+    stubEnv(true)
+    const fetchMock = mockUpstream()
+    const forged = new Request('https://ottimo.test/.netlify/functions/ai-explain', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: signedRequest().headers.get('cookie') ?? '' },
+      body: JSON.stringify({ context: { ...context, auditId: 'someone-elses-audit' } }),
+    })
+    const response = await handler(forged)
+    expect(response.status).toBe(404)
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('openrouter.ai'))).toBe(false)
   })
 
   it('rejects model output that breaks the evidence safeguards', async () => {

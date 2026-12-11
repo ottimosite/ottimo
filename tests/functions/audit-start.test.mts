@@ -151,8 +151,15 @@ function websiteRecord() {
  * lookup/insert, then the background worker invocation.
  */
 function mockSupabase(dedupe: unknown[] = [], byId: unknown[] = [websiteRecord()], list: unknown[] = []) {
+  const rateCounts = new Map<string, number>()
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
+    if (url.includes('/rest/v1/rpc/consume_rate_limit')) {
+      const body = JSON.parse(String((init as RequestInit)?.body)) as { p_bucket_key: string; p_max_requests: number }
+      const next = (rateCounts.get(body.p_bucket_key) ?? 0) + 1
+      rateCounts.set(body.p_bucket_key, next)
+      return new Response(String(next <= body.p_max_requests), { status: 200 })
+    }
     const method = (init as RequestInit | undefined)?.method ?? 'GET'
     if (url.includes('/auth/v1/user')) {
       return new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: '2026-09-24T22:00:00Z' }), { status: 200 })
@@ -274,6 +281,7 @@ describe('audit-start function', () => {
   it('rejects an invalid URL without queueing', async () => {
     stubEnv()
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/rpc/consume_rate_limit')) return new Response('true', { status: 200 })
       if (String(input).includes('/auth/v1/user')) {
         return new Response(JSON.stringify({ id: 'user-1', email_confirmed_at: '2026-09-24T22:00:00Z' }), { status: 200 })
       }

@@ -66,8 +66,20 @@ function fakePage(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function fakeBrowser(page: ReturnType<typeof fakePage>) {
+function fakeContext(page: ReturnType<typeof fakePage>) {
   return {
+    route: vi.fn(),
+    routeWebSocket: vi.fn(),
+    newPage: vi.fn(async () => page),
+    close: vi.fn(async () => undefined),
+  }
+}
+
+function fakeBrowser(page: ReturnType<typeof fakePage>) {
+  const context = fakeContext(page)
+  return {
+    context,
+    newContext: vi.fn(async () => context),
     newPage: vi.fn(async () => page),
     isConnected: vi.fn(() => true),
     close: vi.fn(async () => undefined),
@@ -233,8 +245,8 @@ describe('PlaywrightPageCollector browser lifecycle', () => {
   it('aborts document navigations while the interaction pass runs', async () => {
     const page = fakePage()
     let navRoute: { abort: ReturnType<typeof vi.fn>; continue: ReturnType<typeof vi.fn> } | undefined
-    mockedRunInteractionPass.mockImplementationOnce(async (passedPage) => {
-      const handler = (passedPage as unknown as { route: { mock: { calls: Array<[string, (route: never) => Promise<void>]> } } }).route.mock.calls[0][1]
+    mockedRunInteractionPass.mockImplementationOnce(async () => {
+      const handler = browser.context.route.mock.calls[0][1] as (route: never) => Promise<void>
       navRoute = {
         request: () => ({ url: () => 'https://example.com/other', isNavigationRequest: () => true, resourceType: () => 'document' }),
         continue: vi.fn(async () => undefined),
@@ -288,7 +300,8 @@ describe('PlaywrightPageCollector subresource validation', () => {
   })
 
   // The route handler is a closure inside collect(), so capture it from
-  // the fake page's route() call. collect() itself rejects against this
+  // the fake context's route() call (F4b: routing is context-level so
+  // popups are covered). collect() itself rejects against this
   // fake (its evaluate stub returns {}), but the handler is registered
   // before any of that, so capturing it is enough to drive it directly.
   async function captureRouteHandler() {
@@ -296,9 +309,24 @@ describe('PlaywrightPageCollector subresource validation', () => {
     const browser = fakeBrowser(page)
     const collector = new PlaywrightPageCollector(async () => browser as never)
     await collector.collect({ url: 'https://example.com/' }).catch(() => undefined)
-    expect(page.route).toHaveBeenCalledWith('**/*', expect.any(Function))
-    return page.route.mock.calls[0][1] as (route: never) => Promise<void>
+    expect(browser.context.route).toHaveBeenCalledWith('**/*', expect.any(Function))
+    expect(page.route).not.toHaveBeenCalled()
+    return browser.context.route.mock.calls[0][1] as (route: never) => Promise<void>
   }
+
+  it('blocks service workers and routes at context level so popups cannot bypass the guard (F4b)', async () => {
+    const page = fakePage()
+    const browser = fakeBrowser(page)
+    const collector = new PlaywrightPageCollector(async () => browser as never)
+    await collector.collect({ url: 'https://example.com/' }).catch(() => undefined)
+    expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: 'block' }))
+    // A popup navigation to loopback hits the same context handler and
+    // fails closed, exactly like a main-frame navigation.
+    const handler = browser.context.route.mock.calls[0][1] as (route: never) => Promise<void>
+    const popup = fakeRoute('http://127.0.0.1:9000/admin', 'document', true)
+    await expect(handler(popup as never)).rejects.toThrow('blocked target')
+    expect(popup.continue).not.toHaveBeenCalled()
+  })
 
   it('aborts a script subresource pointing at the cloud metadata endpoint', async () => {
     const handler = await captureRouteHandler()
@@ -366,8 +394,8 @@ describe('PlaywrightPageCollector subresource validation', () => {
     const browser = fakeBrowser(page)
     const collector = new PlaywrightPageCollector(async () => browser as never)
     await collector.collect({ url: 'https://example.com/' }).catch(() => undefined)
-    expect(page.routeWebSocket).toHaveBeenCalledWith('**/*', expect.any(Function))
-    return page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+    expect(browser.context.routeWebSocket).toHaveBeenCalledWith('**/*', expect.any(Function))
+    return browser.context.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
   }
 
   it('does not connect a WebSocket pointing at the cloud metadata endpoint', async () => {
@@ -424,7 +452,7 @@ describe('PlaywrightPageCollector subresource validation', () => {
     // handlers are registered and before the snapshot is assembled.
     // Fire it from goto, which runs in exactly that window.
     page.goto = vi.fn(async () => {
-      const handler = page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+      const handler = browser.context.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
       await handler(fakeWebSocketRoute(blockedUrl) as never)
       return fakeResponse()
     })
@@ -472,7 +500,7 @@ describe('PlaywrightPageCollector subresource validation', () => {
     const wsUrl = 'wss://example.com/live'
     let route: ReturnType<typeof fakeWebSocketRoute> | undefined
     page.goto = vi.fn(async () => {
-      const handler = page.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
+      const handler = browser.context.routeWebSocket.mock.calls[0][1] as (route: never) => Promise<void>
       route = fakeWebSocketRoute(wsUrl)
       await handler(route as never)
       // The handshake succeeds: socketerror never fires.

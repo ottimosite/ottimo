@@ -93,6 +93,9 @@ export interface BillingRecord {
   currentPeriodEnd?: string
   /** True once the subscription is set to end at the current period end. */
   cancelAtPeriodEnd?: boolean
+  /** Last Stripe event applied, for ordering/idempotency (Paladin F8). */
+  lastStripeEventId?: string
+  lastStripeEventCreated?: number
   updatedAt: string
 }
 

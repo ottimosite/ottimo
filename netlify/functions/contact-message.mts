@@ -1,4 +1,5 @@
-import { SlidingWindowRateLimiter, rateLimitKey } from '../../src/services/audit-safety'
+import { rateLimitKey } from '../../src/services/audit-safety'
+import { DurableRateLimiter } from '../../src/services/durable-rate-limit'
 import {
   ContactMessageError,
   saveContactMessage,
@@ -14,8 +15,10 @@ import {
  * prerendered shell. JSON callers get a JSON answer; plain-form callers
  * are redirected back to /contact?sent=1 on success.
  *
- * Spam protection is rate limiting (5 submissions an hour per IP, the same
- * in-memory sliding-window pattern the auth endpoints use) plus a honeypot
+ * Spam protection is durable rate limiting (5 submissions an hour per IP
+ * and per email address, shared across function instances — Paladin F3;
+ * the IP key is Netlify's verified header, not spoofable
+ * x-forwarded-for) plus a honeypot
  * field (`company`): a filled honeypot is answered as if it succeeded and
  * nothing is stored, so a bot gets no signal. No CAPTCHA, no new secrets.
  *
@@ -27,7 +30,6 @@ import {
  * copy, and the sender's address and message are never written to logs.
  */
 
-const rateLimiter = new SlidingWindowRateLimiter(5, 60 * 60 * 1000)
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -86,11 +88,6 @@ export default async (request: Request) => {
 
   if (!supabaseUrl || !secretKey) return fail(503, 'Contact is not configured.')
 
-  const limit = rateLimiter.check(rateLimitKey(request))
-  if (!limit.allowed) {
-    return fail(429, 'Too many messages. Please try again later.', limit.retryAfterSeconds)
-  }
-
   const input = await readInput(request)
   if (!input) return fail(400, 'That message could not be read. Please try again.')
 
@@ -105,6 +102,12 @@ export default async (request: Request) => {
 
   const validated = validateContactMessage(input)
   if (!validated.ok) return fail(400, validated.error)
+
+  const allowed = await new DurableRateLimiter({ url: supabaseUrl, secretKey }).allowAll([
+    { bucket: 'contact-ip', key: rateLimitKey(request), maxRequests: 5, windowSeconds: 3600 },
+    { bucket: 'contact-email', key: validated.value.email.toLowerCase(), maxRequests: 5, windowSeconds: 3600 },
+  ])
+  if (!allowed) return fail(429, 'Too many messages. Please try again later.', 3600)
 
   try {
     await saveContactMessage({ url: supabaseUrl, secretKey }, validated.value)

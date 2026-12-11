@@ -59,6 +59,7 @@ export default async (request: Request) => {
   } catch (error) {
     if (error instanceof AccountSelfError) {
       if (error.code === 'ACCOUNT_NOT_FOUND') return json(404, { error: 'The account could not be found.' })
+      if (error.code === 'REAUTH_REQUIRED') return json(403, { error: 'For security, sign in again with a fresh magic link, then retry deleting your account.' })
       if (error.code === 'LAST_ADMIN') {
         return json(409, { error: 'You are the only administrator. Promote another account to administrator first.' })
       }

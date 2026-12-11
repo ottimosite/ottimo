@@ -23,7 +23,7 @@ describe('auth-start function', () => {
     const response = await handler(new Request('https://ottimo.test', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-nf-client-connection-ip': '203.0.113.1' },
-      body: JSON.stringify({ email: 'user@example.com' }),
+      body: JSON.stringify({ email: 'first@example.com' }),
     }))
 
     expect(response.status).toBe(202)
@@ -38,7 +38,7 @@ describe('auth-start function', () => {
     const response = await handler(new Request('https://ottimo.test', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'user@example.com' }),
+      body: JSON.stringify({ email: 'case0@example.com' }),
     }))
 
     expect(response.status).toBe(202)
@@ -53,7 +53,7 @@ describe('auth-start function', () => {
     const response = await handler(new Request('https://ottimo.test', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'user@example.com' }),
+      body: JSON.stringify({ email: 'case1@example.com' }),
     }))
 
     expect(response.status).toBe(503)
@@ -68,7 +68,7 @@ describe('auth-start function', () => {
     const request = () => handler(new Request('https://ottimo.test', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-nf-client-connection-ip': '198.51.100.77' },
-      body: JSON.stringify({ email: 'user@example.com' }),
+      body: JSON.stringify({ email: 'case2@example.com' }),
     }))
 
     for (let index = 0; index < 5; index += 1) {
