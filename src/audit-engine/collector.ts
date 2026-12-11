@@ -465,9 +465,9 @@ export class PlaywrightPageCollector implements PageCollector {
       const accessibility = {
         violations: axeResults?.violations ?? [],
         ran: axeResults !== null,
-        passes: axeResults?.passes.map(rule => rule.id) ?? [],
-        inapplicable: axeResults?.inapplicable.map(rule => rule.id) ?? [],
-        incomplete: axeResults?.incomplete.map(rule => rule.id) ?? [],
+        passes: axeResults?.passes?.map(rule => rule.id) ?? [],
+        inapplicable: axeResults?.inapplicable?.map(rule => rule.id) ?? [],
+        incomplete: axeResults?.incomplete?.map(rule => rule.id) ?? [],
       }
 
       // Synthetic interaction pass: drive a bounded set of safe, scripted
