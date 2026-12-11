@@ -446,3 +446,66 @@ describe('AuditOverview merged findings and removals (Batch E)', () => {
     expect(document.body.innerHTML).not.toContain('image.thum.io')
   })
 })
+
+const searchSummaryBase = {
+  pagesMeasured: 4,
+  titleCoverage: 100,
+  metaDescriptionCoverage: 75,
+  canonicalCoverage: 50,
+  openGraphCoverage: 10,
+  twitterCardCoverage: 0,
+  structuredDataPages: 2,
+  pagesWithMultipleH1: 1,
+  indexabilityObserved: 'indexable',
+}
+
+const sitemapCoverageAudit = {
+  ...partialAudit,
+  id: 'audit-sitemap-coverage',
+  stats: {
+    source: 'live',
+    discovery: {
+      discoveredPageCount: 4,
+      measuredPageCount: 4,
+      searchSummary: { ...searchSummaryBase, sitemapCoverage: 25 },
+    },
+  },
+}
+
+const legacySearchSummaryAudit = {
+  ...partialAudit,
+  id: 'audit-legacy-search-summary',
+  stats: {
+    source: 'live',
+    discovery: {
+      discoveredPageCount: 4,
+      measuredPageCount: 4,
+      searchSummary: { ...searchSummaryBase },
+    },
+  },
+}
+
+describe('AuditOverview sitemap coverage (Batch K)', () => {
+  it('renders sitemap coverage when the summary carries it', async () => {
+    repository.audits = () => [sitemapCoverageAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => sitemapCoverageAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-sitemap-coverage')
+
+    expect(await screen.findByText('pages linking a sitemap')).toBeInTheDocument()
+    expect(screen.getByText('25%')).toBeInTheDocument()
+    expect(screen.getByText('pages with titles')).toBeInTheDocument()
+  })
+
+  it('renders nothing extra for an old audit without the field', async () => {
+    repository.audits = () => [legacySearchSummaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => legacySearchSummaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-legacy-search-summary')
+
+    expect(await screen.findByText('pages with titles')).toBeInTheDocument()
+    expect(screen.queryByText(/pages linking a sitemap/)).not.toBeInTheDocument()
+  })
+})
