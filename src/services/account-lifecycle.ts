@@ -70,11 +70,6 @@ export function assertAccountCanStartAudit(state: LifecycleState): void {
   if (state.account !== 'verified') throw new Error('LIFECYCLE_ACCOUNT_NOT_VERIFIED')
 }
 
-export function assertAuditReleased(state: LifecycleState): void {
-  if (state.account !== 'verified') throw new Error('LIFECYCLE_ACCOUNT_NOT_VERIFIED')
-  if (state.audit !== 'audit_ready') throw new Error('AUDIT_NOT_RELEASED')
-}
-
 export function assertAuditOwnership(tenantId: string, resourceTenantId: string): void {
   if (!tenantId || !resourceTenantId || tenantId !== resourceTenantId) {
     throw new Error('TENANT_ACCESS_DENIED')

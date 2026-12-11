@@ -153,7 +153,7 @@ describe('tenant-safe persistence boundary', () => {
     expect(audits.map(audit => audit.id)).toEqual(['audit-1'])
   })
 
-  it('blocks audit release until the persisted lifecycle reaches ready', async () => {
+  it('returns saved audits for a verified account regardless of the current audit state', async () => {
     const storage = adapter()
     const repository = new TenantRepository(storage)
     let lifecycle = initialLifecycle()
@@ -166,14 +166,44 @@ describe('tenant-safe persistence boundary', () => {
       id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
       durationMs: 100, scores: [], issues: [], actions: [],
     })
-    await expect(repository.listAudits(principal)).rejects.toThrow('AUDIT_NOT_RELEASED')
+    // A verified account with no audit state yet still reads its saved audits.
+    const before = await repository.listAudits(principal)
+    expect(before.map(audit => audit.id)).toEqual(['audit-1'])
+    // And a later audit running must not hide them either.
     lifecycle = transitionLifecycle(lifecycle, 'queue_audit')
     lifecycle = transitionLifecycle(lifecycle, 'start_audit')
-    lifecycle = transitionLifecycle(lifecycle, 'complete_audit')
     await repository.saveLifecycle(principal, lifecycle)
     const audits = await repository.listAudits(principal)
     expect(audits[0].id).toBe('audit-1')
     expect(audits[0].websiteId).toBe('site-1')
+  })
+
+  it('returns a saved audit after a later audit fails (regression: a failed run must not gate reads)', async () => {
+    const storage = adapter()
+    const repository = new TenantRepository(storage)
+    let lifecycle = initialLifecycle()
+    lifecycle = transitionLifecycle(lifecycle, 'start_onboarding')
+    lifecycle = transitionLifecycle(lifecycle, 'request_verification')
+    lifecycle = transitionLifecycle(lifecycle, 'complete_verification')
+    lifecycle = transitionLifecycle(lifecycle, 'queue_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'start_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'complete_audit')
+    await repository.saveLifecycle(principal, lifecycle)
+    seedWebsites(storage, principal, [{ id: 'site-1', name: 'Example', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z' }])
+    await repository.saveAudit(principal, {
+      id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
+      durationMs: 100, scores: [], issues: [], actions: [],
+    })
+    // A second audit starts and fails; the lifecycle is now at
+    // audit_failed_retryable — the saved audit must still read.
+    lifecycle = transitionLifecycle(lifecycle, 'queue_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'start_audit')
+    lifecycle = transitionLifecycle(lifecycle, 'fail_audit_retryable')
+    await repository.saveLifecycle(principal, lifecycle)
+    const audit = await repository.getAudit(principal, 'audit-1')
+    expect(audit?.id).toBe('audit-1')
+    expect(audit?.websiteId).toBe('site-1')
+    expect((await repository.listAudits(principal)).map(item => item.id)).toEqual(['audit-1'])
   })
 
   it('allows a verified account with no audit to list its workspace for onboarding', async () => {
@@ -188,7 +218,7 @@ describe('tenant-safe persistence boundary', () => {
 
     await expect(repository.listAuditsForListing(principal)).resolves.toEqual([])
     expect(await repository.listWebsites(principal)).toHaveLength(1)
-    await expect(repository.listAudits(principal)).rejects.toThrow('AUDIT_NOT_RELEASED')
+    await expect(repository.listAudits(principal)).resolves.toEqual([])
   })
 
   it('rejects audits linked to a website outside the authenticated tenant', async () => {

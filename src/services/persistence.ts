@@ -1,6 +1,6 @@
 import type { Audit, Website } from '../types/domain'
 import type { AuditProgress } from '../audit-engine/types'
-import { assertAuditReleased, type LifecycleState } from './account-lifecycle'
+import { type LifecycleState } from './account-lifecycle'
 
 export const STORAGE_SCHEMA_VERSION = 1 as const
 
@@ -90,25 +90,34 @@ export class TenantRepository implements PersistentRepository {
     return envelope?.tenantId === principal.tenantId ? envelope.data : []
   }
 
+  /**
+   * Saved-audit reads are ungated (Adrian, 2026-12-10): the gate is the
+   * verified account only, not the current audit state. A saved audit is
+   * released data; gating on `audit_ready` hid every completed audit the
+   * moment a new audit was queued — and, after a later audit failed, a
+   * failed run gated reads of audits that had already completed. The
+   * ungating itself is the recovery path: no audit state can gate a read
+   * again. The verified-account check stays as it was for direct reads:
+   * an unverified account is still denied, rather than handed an empty
+   * list that would mask the denial as "not found". Tenant ownership
+   * still applies — reads go through the tenant-keyed adapter, so
+   * another tenant's audits can never leak in.
+   */
   async listAudits(principal: TenantPrincipal): Promise<Audit[]> {
     requirePrincipal(principal)
     const lifecycle = await this.getLifecycle(principal)
     if (!lifecycle) return []
-    assertAuditReleased(lifecycle)
+    if (lifecycle.account !== 'verified') throw new Error('LIFECYCLE_ACCOUNT_NOT_VERIFIED')
     return this.readAudits(principal)
   }
 
   /**
    * Listing endpoints need the workspace as soon as a verified account exists,
    * even before the first audit is released. Returning an empty list is safer
-   * than throwing AUDIT_NOT_RELEASED here because the caller still needs the
-   * website list to start that first audit. Direct reads remain gated in
-   * getAudit/listAudits.
-   *
-   * The gate is the verified account only — not the current audit state.
-   * A saved audit is released data; gating on `audit_ready` hid every
-   * completed audit from the list the moment a new audit was queued, so
-   * the list went empty exactly while a job was in flight (issue #344).
+   * than throwing here because the caller still needs the website list to
+   * start that first audit. Direct reads are ungated the same way (see
+   * listAudits): the gate is the verified account only, not the current
+   * audit state.
    */
   async listAuditsForListing(principal: TenantPrincipal): Promise<Audit[]> {
     requirePrincipal(principal)

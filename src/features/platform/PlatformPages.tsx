@@ -4,7 +4,7 @@ import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
 import type { Category } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
-import { formatDate, titleCase } from '../../lib/format'
+import { formatDate, formatDuration, titleCase } from '../../lib/format'
 
 const categoryCopy: Record<Category, { title: string; body: string; next: string }> = {
   performance: { title: 'Performance you can feel', body: 'Find the rendering, asset and main-thread costs that slow down useful work.', next: 'Start with the largest contentful paint and the work that blocks interaction.' },
@@ -162,7 +162,7 @@ export function WebsiteDetail() {
 
       <Card>
         <div className="section-head"><div><span className="eyebrow">History</span><h2>Audit timeline</h2></div><Link to="/app/history">Compare all history →</Link></div>
-        <div className="audit-list">{audits.slice().reverse().map(audit => <Link className="audit-item" to={`/app/audits/${audit.id}`} key={audit.id}><span className="audit-score">{audit.score ?? '—'}</span><span><strong>{formatDate(audit.createdAt)}</strong><small>{audit.issues.filter(issue => issue.status !== 'resolved').length} open findings · {audit.durationMs}ms</small></span><span>{audit.id === latestAudit.id ? 'Latest →' : 'Open →'}</span></Link>)}</div>
+        <div className="audit-list">{audits.slice().reverse().map(audit => <Link className="audit-item" to={`/app/audits/${audit.id}`} key={audit.id}><span className="audit-score">{audit.score ?? '—'}</span><span><strong>{formatDate(audit.createdAt)}</strong><small>{audit.issues.filter(issue => issue.status !== 'resolved').length} open findings · {formatDuration(audit.durationMs)}</small></span><span>{audit.id === latestAudit.id ? 'Latest →' : 'Open →'}</span></Link>)}</div>
       </Card>
     </>}
   </div>
@@ -218,7 +218,7 @@ export function InsightsPage() {
     </Card>
 
     <Card>
-      <div className="section-head"><div><span className="eyebrow">Website insights</span><h2>Where attention is concentrated</h2></div><Link to={`/app/audits/${audit.id}#audit-evidence`}>Inspect evidence →</Link></div>
+      <div className="section-head"><div><span className="eyebrow">Website insights</span><h2>Where attention is concentrated</h2></div><Link to={`/app/audits/${audit.id}#evidence-explorer`}>Inspect evidence →</Link></div>
       <div className="insight-grid">
         {categories.map(({ category, score, coverage, issue }) => <article className="insight-card" key={category}>
           <div className="insight-card__top"><span className="eyebrow">{categoryLabels[category]}</span><span className={`evidence-status evidence-status--${coverage}`}>{evidenceLabel(coverage)}</span></div>

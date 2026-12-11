@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   assertAccountCanStartAudit,
   assertAuditOwnership,
-  assertAuditReleased,
   initialLifecycle,
   transitionLifecycle,
   type LifecycleState,
@@ -55,7 +54,6 @@ describe('account and audit lifecycle', () => {
     state = transitionLifecycle(state, 'complete_audit')
 
     expect(state.audit).toBe('audit_ready')
-    expect(() => assertAuditReleased(state)).not.toThrow()
   })
 
   it('represents retryable failures without corrupting account state', () => {
@@ -71,13 +69,6 @@ describe('account and audit lifecycle', () => {
 
     state = transitionLifecycle(state, 'retry_audit')
     expect(state.audit).toBe('audit_queued')
-  })
-
-  it('does not release pending or incomplete audits', () => {
-    expect(() => assertAuditReleased(at('account_pending_verification', 'audit_ready')))
-      .toThrow('LIFECYCLE_ACCOUNT_NOT_VERIFIED')
-    expect(() => assertAuditReleased(at('verified', 'audit_running')))
-      .toThrow('AUDIT_NOT_RELEASED')
   })
 
   it('protects audit resources with an explicit tenant ownership check', () => {

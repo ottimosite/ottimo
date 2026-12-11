@@ -20,6 +20,17 @@ export const testAudit: Audit = {
   url: testWebsite.url,
   createdAt: '2026-12-09T10:00:00.000Z',
   durationMs: 45000,
+  comparison: {
+    previousAuditId: 'audit-test-0',
+    previousCreatedAt: '2026-12-08T10:00:00.000Z',
+    comparedAt: '2026-12-09T10:00:00.000Z',
+    changes: [],
+    resolved: 0,
+    newFindings: 0,
+    improved: 0,
+    regressed: 0,
+    unchanged: 0,
+  },
   scores: [
     { category: 'performance', measurement: 'unavailable' },
     { category: 'accessibility', measurement: 'unavailable' },

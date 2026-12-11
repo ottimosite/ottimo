@@ -52,7 +52,7 @@ describe('ActiveAuditJobs', () => {
         <ActiveAuditJobs
           jobs={[{
             id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-            createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+            createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date().toISOString(),
             progress: { pagesMeasured: 3, pagesTotal: 10, currentStep: 'measuring' },
           }]}
           websites={websites}
@@ -63,6 +63,26 @@ describe('ActiveAuditJobs', () => {
     expect(screen.getByText(/Running · started 7 Dec 2026/)).toBeInTheDocument()
     expect(screen.getByText(/Measuring pages — 3 of 10 pages measured/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /View run/ })).toHaveAttribute('href', '/app/audits/new?website=website-1')
+  })
+
+  it('marks a running job with no progress for over an hour as looking stuck', () => {
+    render(
+      <MemoryRouter>
+        <ActiveAuditJobs
+          jobs={[{
+            id: 'job-1', websiteId: 'website-1', state: 'audit_running',
+            createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+            progress: { pagesMeasured: 8, pagesTotal: 10, currentStep: 'measuring' },
+          }]}
+          websites={websites}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Example')).toBeInTheDocument()
+    expect(screen.getByText(/Looks stuck · started 7 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/Measuring pages — 8 of 10 pages measured/)).toBeInTheDocument()
+    expect(screen.getByText(/No progress for over an hour/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Run the audit again/ })).toHaveAttribute('href', '/app/audits/new?website=website-1')
   })
 
   it('shows a failed job with its error and a retry link', () => {
@@ -118,7 +138,7 @@ describe('AuditList', () => {
       websites: [website],
       activeJobs: [{
         id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date().toISOString(),
         progress: { pagesMeasured: 1, currentStep: 'discovering' },
       }],
     })
@@ -159,7 +179,7 @@ describe('AuditList', () => {
         websites: [website],
         activeJobs: [{
           id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-          createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+          createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date().toISOString(),
           progress: { pagesMeasured: 1, pagesTotal: 10, currentStep: 'measuring' },
         }],
       })
@@ -168,7 +188,7 @@ describe('AuditList', () => {
         websites: [website],
         activeJobs: [{
           id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-          createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+          createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date().toISOString(),
           progress: { pagesMeasured: 5, pagesTotal: 10, currentStep: 'measuring' },
         }],
       })
@@ -204,7 +224,7 @@ describe('AuditList', () => {
       websites: [website],
       activeJobs: [{
         id: 'job-1', websiteId: 'website-1', state: 'audit_running',
-        createdAt: '2026-12-07T21:00:00Z', updatedAt: '2026-12-07T21:00:00Z',
+        createdAt: '2026-12-07T21:00:00Z', updatedAt: new Date().toISOString(),
       }],
     })
     renderList()
