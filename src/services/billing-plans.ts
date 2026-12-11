@@ -100,7 +100,7 @@ export const PLANS: PlanDetails[] = [
       '10 audits a month, shared across your websites',
       'Up to 10 pages per audit',
       'Hands-on expert action plans for each website',
-      'Monitoring — regular re-audits and checks across your websites',
+      'Monitoring, hands-on — regular re-audits and checks by a person across your websites, not by a scheduler',
     ],
   },
 ]

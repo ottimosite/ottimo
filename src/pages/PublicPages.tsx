@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 import { PLANS, type PlanId } from '../services/billing-plans'
+import { usePublicMetadata } from './use-public-metadata'
 
 const coverage = [
   { title: 'Performance', body: 'Find the weight, rendering work and delay that keep people from the useful part of the page.', status: 'Live audit' },
@@ -42,45 +43,11 @@ const pageContent = {
     // (scripts/generate-public-pages.mjs, public-rendering test), so
     // the mounted app must set the same title.
     metaTitle: 'Plans',
-    intro: 'Ottimo is designed for progressive adoption: understand the current state first, then add the workflow and monitoring capabilities your team actually needs.',
+    intro: 'Ottimo is designed for progressive adoption: understand the current state first, then add hands-on expert help when you need it.',
   },
 } as const
 
 type PublicPath = keyof typeof pageContent
-
-function usePublicMetadata(title: string, description: string) {
-  useEffect(() => {
-    document.title = `${title} — Ottimo`
-
-    const upsertMeta = (attribute: 'name' | 'property', key: string, content: string) => {
-      let meta = document.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)
-      if (!meta) {
-        meta = document.createElement('meta')
-        meta.setAttribute(attribute, key)
-        document.head.appendChild(meta)
-      }
-      meta.content = content
-    }
-
-    upsertMeta('name', 'description', description)
-    upsertMeta('property', 'og:title', `${title} — Ottimo`)
-    upsertMeta('property', 'og:description', description)
-    upsertMeta('property', 'og:type', 'website')
-    upsertMeta('name', 'twitter:card', 'summary')
-    upsertMeta('name', 'twitter:title', `${title} — Ottimo`)
-    upsertMeta('name', 'twitter:description', description)
-
-    const canonicalUrl = new URL(window.location.pathname || '/', window.location.origin).toString()
-    upsertMeta('property', 'og:url', canonicalUrl)
-    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
-    if (!canonical) {
-      canonical = document.createElement('link')
-      canonical.rel = 'canonical'
-      document.head.appendChild(canonical)
-    }
-    canonical.href = canonicalUrl
-  }, [title, description])
-}
 
 function LeadCapture() {
   const navigate = useNavigate()
@@ -118,7 +85,7 @@ function TrustRow() {
   return <section className="public-trust-row" aria-label="Ottimo product principles">
     <div><strong>Evidence-led</strong><span>Observed, inferred and unavailable stay distinct.</span></div>
     <div><strong>Decision-first</strong><span>Findings become prioritised work, not dashboard noise.</span></div>
-    <div><strong>Built for teams</strong><span>Business context and technical detail share the same evidence.</span></div>
+    <div><strong>Shared evidence</strong><span>Business context and technical detail share the same evidence.</span></div>
     <div><strong>Progressive</strong><span>Re-audit, compare and verify what actually changed.</span></div>
   </section>
 }
@@ -158,7 +125,7 @@ export function Home() {
     <TrustRow />
 
     <section className="education-strip">
-      <div><span className="eyebrow">The problem with isolated signals</span><h2>Your website is one system, even when the signals are not.</h2><p>Performance, search, accessibility and usability overlap. Ottimo connects those signals so your team can see what is happening, understand why it matters and work on the right thing next.</p></div>
+      <div><span className="eyebrow">The problem with isolated signals</span><h2>Your website is one system, even when the signals are not.</h2><p>Performance, search, accessibility and usability overlap. Ottimo connects those signals so you can see what is happening, understand why it matters and work on the right thing next.</p></div>
       <div className="education-steps">
         <article><b>01</b><h3>Discover</h3><p>Map the website and record what can actually be observed.</p></article>
         <article><b>02</b><h3>Decide</h3><p>Connect evidence to impact, effort and the next useful action.</p></article>
@@ -441,7 +408,7 @@ function PlansPage() {
     <section className="focused-section">
       <div className="focused-section-heading">
         <span className="eyebrow">Progressive adoption</span>
-        <h2>Start with understanding. Add workflow when you need it.</h2>
+        <h2>Start with understanding. Add expert help when you need it.</h2>
         <p>Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds. Improve and Partner include hands-on expert work — diagnosis, testing and a prioritised action plan — not just the audit.</p>
       </div>
       {checkoutError && <p className="error" role="alert">{checkoutError}</p>}
