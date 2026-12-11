@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Audit } from '../types/domain'
-import { MockAIProvider, UnsupportedAIOutputError, analyseWithSafeguards, buildAIContext, validateAIAnalysis } from './ai'
+import { MockAIProvider, RemoteAIProvider, UnsupportedAIOutputError, analyseWithSafeguards, buildAIContext, validateAIAnalysis } from './ai'
 
 const audit: Audit = {
   id: 'audit-1', websiteId: 'site-1', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',
@@ -67,5 +67,33 @@ describe('evidence-grounded AI', () => {
     expect(output?.explanation.kind).toBe('evidence-backed')
     expect(output?.explanation.evidenceIds).toEqual(['finding:audit-1:issue-1'])
     expect(output?.nextStep.kind).toBe('proposal')
+  })
+})
+
+describe('remote AI provider (ai-explain function)', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('includes the finding itself in the context sent for explanation', () => {
+    const context = buildAIContext(audit)
+    expect(context.findings[0]).toMatchObject({ id: 'issue-1', title: 'Slow LCP', severity: 'high' })
+  })
+
+  it('returns the function analysis when the key is configured', async () => {
+    const analysis = {
+      explanation: { kind: 'evidence-backed', text: 'Observed LCP is 2800 ms.', evidenceIds: ['finding:audit-1:issue-1'] },
+      nextStep: { kind: 'proposal', text: 'Investigate the rendering path.', evidenceIds: [] },
+    }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ analysis }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const output = await analyseWithSafeguards(new RemoteAIProvider(), buildAIContext(audit))
+    expect(output?.explanation.text).toBe('Observed LCP is 2800 ms.')
+    expect(fetchMock).toHaveBeenCalledWith('/.netlify/functions/ai-explain', expect.objectContaining({ method: 'POST', credentials: 'include' }))
+  })
+
+  it('fails closed to undefined when no key is configured yet (503), so the panel keeps its canned guidance', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'AI_NOT_CONFIGURED' } }), { status: 503 })))
+    await expect(analyseWithSafeguards(new RemoteAIProvider(), buildAIContext(audit))).resolves.toBeUndefined()
+    const fallback = await analyseWithSafeguards(new MockAIProvider(), buildAIContext(audit))
+    expect(fallback?.explanation.text).toMatch(/based on evidence supplied/i)
   })
 })
