@@ -80,7 +80,7 @@ const { repository } = vi.hoisted(() => ({
 vi.mock('../../services/local-repository', () => ({ localRepository: repository }))
 vi.mock('./AuditCommandCentre2', () => ({ AuditCommandCentre2: () => null }))
 vi.mock('./AIDecisionPanel', () => ({ AIDecisionPanel: () => null }))
-vi.mock('./EvidenceExplorer', () => ({ EvidenceExplorer: () => null }))
+vi.mock('./EvidenceExplorer', () => ({ EvidenceExplorer: ({ audit }: { audit: { issues: unknown[] } }) => <div>Evidence explorer for {audit.issues.length} findings</div> }))
 vi.mock('./ResourcePerformancePanel', () => ({ ResourcePerformancePanel: () => null }))
 
 function renderOverview(id = 'audit-partial') {
@@ -407,5 +407,42 @@ describe('AuditOverview summary, reorder and checks (Batch C)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Checks passed' })).toBeInTheDocument()
     expect(screen.getByText('Check results were not recorded for this audit.')).toBeInTheDocument()
+  })
+})
+
+
+describe('AuditOverview merged findings and removals (Batch E)', () => {
+  it('shows findings once with an evidence/full-list toggle', async () => {
+    repository.audits = () => [summaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => summaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-summary')
+
+    expect(await screen.findByRole('heading', { name: 'Evidence, meaning and recommendations' })).toBeInTheDocument()
+    expect(screen.getByText(/The same findings, shown once/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Full list' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Search issues')).toBeInTheDocument()
+    expect(screen.queryByText('Evidence explorer for 2 findings')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Evidence view' }))
+    expect(screen.getByRole('button', { name: 'Evidence view' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Evidence explorer for 2 findings')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search issues')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { name: 'Evidence, meaning and recommendations' })).toHaveLength(1)
+  })
+
+  it('drops the mode switch and third-party screenshot card', async () => {
+    repository.audits = () => [summaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => summaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-summary')
+
+    await screen.findByRole('heading', { name: 'What should you take away?' })
+    expect(screen.queryByRole('button', { name: 'Customer view' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Engineer view' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Page snapshot' })).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('image.thum.io')
   })
 })

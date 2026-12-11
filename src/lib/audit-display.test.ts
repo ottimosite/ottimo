@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { checkCountsLine, checkCriterionLabel, resourceDetail, truncateEvidenceDetails } from './audit-display'
+import {
+  buildCheckSummaryGroups,
+  buildExecutiveSummaryModel,
+  checkCountsLine,
+  checkCriterionLabel,
+  joinLabels,
+  plainWordsSummary,
+  resourceDetail,
+  sortIssuesByPriority,
+  truncateDisplayUrl,
+  truncateEvidenceDetails,
+} from './audit-display'
 
 describe('audit display helpers', () => {
   it('leaves short evidence details unchanged and caps long details at a word boundary', () => {
@@ -36,5 +47,46 @@ describe('audit display helpers', () => {
     expect(checkCountsLine({
       criterion: 'inp', category: 'performance', pagesPassed: 0, pagesFailed: 0, pagesUnavailable: 3, status: 'unavailable',
     })).toBe('not measured on 3 of 3 pages')
+  })
+})
+
+
+describe('shared audit summary/check builders', () => {
+  it('builds the same summary model for page and export', () => {
+    const audit = {
+      health: { score: 96, checks: 173, passed: 159 },
+      scores: [
+        { category: 'performance', measurement: 'measured' },
+        { category: 'accessibility', measurement: 'measured' },
+        { category: 'seo', measurement: 'measured' },
+        { category: 'technical', measurement: 'measured' },
+        { category: 'ai', measurement: 'measured' },
+      ],
+    } as never
+    const issues = [
+      { id: 'low', category: 'ai', severity: 'low', priority: 20, title: 'Low', summary: 'Low summary' },
+      { id: 'high', category: 'accessibility', severity: 'high', priority: 90, title: 'High', summary: 'High summary' },
+    ] as never[]
+    const model = buildExecutiveSummaryModel(audit, issues)
+    expect(model.score).toBe(96)
+    expect(model.topIssues.map(issue => issue.id)).toEqual(['high', 'low'])
+    expect(model.fineCategories).toEqual(['performance', 'seo', 'technical'])
+    expect(model.unmeasuredCategories).toEqual([])
+    expect(model.usabilityMeasured).toBe(false)
+    expect(sortIssuesByPriority(issues).map(issue => issue.id)).toEqual(['high', 'low'])
+  })
+
+  it('groups checks by lens and preserves label joining variants', () => {
+    const groups = buildCheckSummaryGroups([
+      { criterion: 'title', category: 'seo', pagesPassed: 1, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+      { criterion: 'lcp', category: 'performance', pagesPassed: 0, pagesFailed: 1, pagesUnavailable: 0, status: 'failed' },
+      { criterion: 'custom', category: 'usability', pagesPassed: 0, pagesFailed: 0, pagesUnavailable: 1, status: 'unavailable' },
+    ] as never)
+    expect(groups.map(group => group.category)).toEqual(['performance', 'seo', 'usability'])
+    expect(joinLabels(['Performance', 'SEO', 'Technical'])).toBe('Performance, SEO and Technical')
+    expect(joinLabels(['Performance', 'Search', 'Technical'], true)).toBe('Performance, Search, and Technical')
+    expect(plainWordsSummary({ title: 'Title', summary: 'A plain summary' } as never)).toBe('A plain summary.')
+    expect(truncateDisplayUrl('https://example.com/images/a-very-long-product-image-name-that-keeps-going-and-going.png'))
+      .toBe('https://example.com/images/a-very-long-product-image-name-that-keeps-going-and-…')
   })
 })

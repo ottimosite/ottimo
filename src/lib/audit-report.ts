@@ -1,6 +1,18 @@
-import type { Audit, AuditCheckSummary, AuditIssue, Category, OptimizationAction } from '../types/domain'
+import type { Audit, AuditIssue } from '../types/domain'
 import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
+import {
+  AUDIT_CATEGORY_LABELS,
+  buildCheckSummaryGroups,
+  buildExecutiveSummaryModel,
+  checkCountsLine,
+  checkCriterionLabel,
+  joinLabels,
+  resourceDetail,
+  sortIssuesByPriority,
+  truncateDisplayUrl,
+  truncateEvidenceDetails,
+} from './audit-display'
 
 const escapeHtml = (value: string | number | undefined) =>
   String(value ?? '—')
@@ -10,29 +22,7 @@ const escapeHtml = (value: string | number | undefined) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;')
 
-const severityRank: Record<AuditIssue['severity'], number> = { critical: 4, high: 3, medium: 2, low: 1 }
-
 const pluralSuffix = (count: number) => (count === 1 ? '' : 's')
-
-/**
- * The five audit lenses, in the order the app presents them. Usability is a
- * stored category but not one of the five lenses, so it never appears here.
- */
-const SUMMARY_LENSES: Category[] = ['performance', 'accessibility', 'seo', 'technical', 'ai']
-
-const CATEGORY_LABELS: Record<Category, string> = {
-  performance: 'Performance',
-  accessibility: 'Accessibility',
-  seo: 'SEO',
-  usability: 'Usability',
-  technical: 'Technical',
-  ai: 'AI readiness',
-}
-
-const joinLabels = (labels: string[]): string => {
-  if (labels.length === 1) return labels[0]
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
-}
 
 /**
  * Executive summary, generated deterministically from the stored audit —
@@ -43,22 +33,20 @@ const joinLabels = (labels: string[]): string => {
  * lens qualifies, the fine sentence is omitted rather than invented.
  */
 function executiveSummary(audit: Audit, issues: AuditIssue[]): string {
-  const scoreLine = audit.health?.score === undefined
+  const model = buildExecutiveSummaryModel(audit, issues)
+  const scoreLine = model.score === undefined
     ? 'The health score was Not measured.'
-    : `This audit scored ${audit.health.score}/100.`
-  const checksLine = audit.health && typeof audit.health.checks === 'number' && typeof audit.health.passed === 'number'
-    ? ` ${audit.health.passed} of ${audit.health.checks} checks passed.`
+    : `This audit scored ${model.score}/100.`
+  const checksLine = typeof model.checks === 'number' && typeof model.passed === 'number'
+    ? ` ${model.passed} of ${model.checks} checks passed.`
     : ''
   const intro = issues.length
     ? `${scoreLine}${checksLine} The top findings are:`
     : `${scoreLine}${checksLine} No findings were recorded.`
   const topList = issues.length
-    ? `<ul>${issues.slice(0, 3).map(issue => `<li><strong>${escapeHtml(issue.title)}</strong> — ${escapeHtml(issue.severity)} severity, ${escapeHtml(CATEGORY_LABELS[issue.category])}</li>`).join('')}</ul>`
+    ? `<ul>${model.topIssues.map(issue => `<li><strong>${escapeHtml(issue.title)}</strong> — ${escapeHtml(issue.severity)} severity, ${escapeHtml(AUDIT_CATEGORY_LABELS[issue.category])}</li>`).join('')}</ul>`
     : ''
-  const issueCategories = new Set(issues.map(issue => issue.category))
-  const fineLabels = SUMMARY_LENSES
-    .filter(category => audit.scores.some(score => score.category === category && score.measurement === 'measured') && !issueCategories.has(category))
-    .map(category => CATEGORY_LABELS[category])
+  const fineLabels = model.fineCategories.map(category => AUDIT_CATEGORY_LABELS[category])
   const fineLine = fineLabels.length ? `<p>No findings were recorded in ${escapeHtml(joinLabels(fineLabels))}.</p>` : ''
   return `<p>${intro}</p>${topList}${fineLine}`
 }
@@ -106,38 +94,6 @@ function technologySection(audit: Audit): string {
   return `<h2>Technology fingerprint</h2><ul>${signalRows}</ul><p class="muted">${uniqueCount} unique signals across the audited pages.</p>`
 }
 
-const MAX_RESOURCE_DETAIL_LENGTH = 80
-
-const MAX_VITALS_URL_LENGTH = 80
-
-const MAX_EVIDENCE_DETAILS_LENGTH = 600
-
-/**
- * Defensive cap for evidence details in the export. New audits already
- * store truncated selectors (server-audit's toResult), but audits saved
- * before that fix can carry a long selector dump in details; the export
- * cuts those at a word boundary with "…" rather than printing the wall.
- * Short details pass through unchanged.
- */
-function truncateEvidenceDetails(details: string): string {
-  if (details.length <= MAX_EVIDENCE_DETAILS_LENGTH) return details
-  const cut = details.slice(0, MAX_EVIDENCE_DETAILS_LENGTH)
-  const boundary = cut.lastIndexOf(' ')
-  return `${boundary > MAX_EVIDENCE_DETAILS_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
-}
-
-/**
- * Shortens a page URL for display the same way actionResourceDetail does:
- * cut at a path boundary where possible, with "…" when it exceeds ~80
- * characters. Worst-page and per-page URLs in the vitals section stay
- * readable without inventing a shorter URL.
- */
-function truncateVitalsUrl(value: string): string {
-  if (value.length <= MAX_VITALS_URL_LENGTH) return value
-  const cut = value.slice(0, MAX_VITALS_URL_LENGTH - 1)
-  const boundary = cut.lastIndexOf('/')
-  return `${boundary > MAX_VITALS_URL_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
-}
 
 const formatVitalsMs = (value: number) => `${Math.round(value)} ms`
 
@@ -184,7 +140,7 @@ function webVitalsSection(audit: Audit): string {
     const summary = performance?.[key]
     if (!summary) return `<tr><td><strong>${label}</strong></td><td>Not measured</td><td>Not measured</td></tr>`
     const worst = summary.worstPage
-      ? `${format(summary.worst)} · ${escapeHtml(truncateVitalsUrl(summary.worstPage))}`
+      ? `${format(summary.worst)} · ${escapeHtml(truncateDisplayUrl(summary.worstPage))}`
       : format(summary.worst)
     return `<tr><td><strong>${label}</strong></td><td>${format(summary.median)}</td><td>${worst}</td></tr>`
   }).join('')
@@ -201,7 +157,7 @@ function webVitalsSection(audit: Audit): string {
   const perPageRows = [...perPage.entries()].map(([url, values]) => {
     const cells = VITALS_METRICS.map(({ key, format }) =>
       `<td>${values[key] === undefined ? 'Not measured' : format(values[key])}</td>`).join('')
-    return `<tr><td>${escapeHtml(truncateVitalsUrl(url))}</td>${cells}</tr>`
+    return `<tr><td>${escapeHtml(truncateDisplayUrl(url))}</td>${cells}</tr>`
   }).join('')
   return `<h2>Web vitals</h2><p class="muted">Lab measurements from the audit’s browser pass. Interaction to Next Paint (INP) is measured from the synthetic lab interaction pass, not from real users.</p><table><thead><tr><th>Metric</th><th>Median across measured pages</th><th>Worst page</th></tr></thead><tbody>${metricRows}</tbody></table>${perPageRows ? `<table><thead><tr><th>Page</th><th>LCP</th><th>CLS</th><th>INP</th><th>TTFB</th><th>FCP</th></tr></thead><tbody>${perPageRows}</tbody></table>` : ''}`
 }
@@ -214,98 +170,19 @@ function webVitalsSection(audit: Audit): string {
  * before that field existed renders one honest line instead of an
  * invented list, and never crashes.
  */
-const CHECK_CRITERION_LABELS: Record<string, string> = {
-  ttfb: 'Time to first byte (TTFB)',
-  fcp: 'First contentful paint (FCP)',
-  lcp: 'Largest contentful paint (LCP)',
-  cls: 'Cumulative layout shift (CLS)',
-  inp: 'Interaction to next paint (INP)',
-  title: 'Page title',
-  'meta-description': 'Meta description',
-  viewport: 'Viewport meta tag',
-  'canonical-url': 'Canonical URL',
-  'document-language': 'Document language',
-  'image-alt': 'Image alternative text',
-  'document-http-status': 'Document HTTP status',
-  'resource-http-status': 'Resource HTTP status',
-  'network-failed-resources': 'Failed network resources',
-  'structured-data-present': 'Structured data present',
-  'structured-data-valid': 'Structured data valid',
-  'llms-txt-present': 'llms.txt present',
-  'llms-txt-content': 'llms.txt content',
-  'robots-ai-crawlers': 'AI crawler access in robots.txt',
-  'sitemap-declared': 'Sitemap declared',
-}
-
-const humanizeCriterion = (criterion: string): string => {
-  if (criterion.startsWith('axe-')) {
-    const rule = criterion.slice('axe-'.length).replaceAll('-', ' ')
-    return `Axe rule: ${rule.charAt(0).toUpperCase()}${rule.slice(1)}`
-  }
-  const words = criterion.replaceAll('-', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-const checkCriterionLabel = (criterion: string): string => CHECK_CRITERION_LABELS[criterion] ?? humanizeCriterion(criterion)
-
-const checkCountsLine = (entry: AuditCheckSummary): string => {
-  const total = entry.pagesPassed + entry.pagesFailed + entry.pagesUnavailable
-  const pageWord = `page${pluralSuffix(total)}`
-  if (entry.pagesPassed === 0 && entry.pagesFailed === 0) return `not measured on ${entry.pagesUnavailable} of ${total} ${pageWord}`
-  const parts: string[] = []
-  if (entry.pagesPassed > 0) parts.push(`passed on ${entry.pagesPassed} of ${total} ${pageWord}`)
-  if (entry.pagesFailed > 0) parts.push(entry.pagesPassed > 0 ? `${entry.pagesFailed} failed` : `failed on ${entry.pagesFailed} of ${total} ${pageWord}`)
-  if (entry.pagesUnavailable > 0) parts.push(`${entry.pagesUnavailable} not measured`)
-  return parts.join(', ')
-}
-
 function checkSummarySection(audit: Audit): string {
   const summary = audit.checkSummary
   if (summary === undefined) return '<h2>Checks passed</h2><p class="muted">Check results were not recorded for this audit.</p>'
   if (summary.length === 0) return '<h2>Checks passed</h2><p class="muted">No checks were recorded for this audit.</p>'
-  // The five lenses first, in the order the app presents them; any other
-  // category the engine ever emits follows under its own label rather
-  // than being silently dropped.
-  const groups: Category[] = [...SUMMARY_LENSES]
-  for (const entry of summary) {
-    if (!groups.includes(entry.category)) groups.push(entry.category)
-  }
-  const groupSections = groups.map(category => {
-    const entries = summary.filter(entry => entry.category === category)
-    if (!entries.length) return ''
+  const groupSections = buildCheckSummaryGroups(summary).map(({ category, entries }) => {
     const rows = entries.map(entry => `<li><strong>${escapeHtml(checkCriterionLabel(entry.criterion))}</strong> — ${escapeHtml(checkCountsLine(entry))}</li>`).join('')
-    return `<h3>${escapeHtml(CATEGORY_LABELS[category])}</h3><ul>${rows}</ul>`
+    return `<h3>${escapeHtml(AUDIT_CATEGORY_LABELS[category])}</h3><ul>${rows}</ul>`
   }).join('')
   return `<h2>Checks passed</h2><p class="muted">Every check the audit ran, grouped by lens — including checks that failed or passed on only some pages.</p>${groupSections}`
 }
 
-/**
- * Distinguishing detail for a priority-action row. Several actions can
- * share a title (e.g. one "Images are missing alternative text" action
- * per offending image), and the table shows only the title, so identical
- * rows are indistinguishable. The originating issue's affectedResources
- * — the image or resource URL, carried through aggregation and
- * buildOptimizationActions — tells them apart. Shows the first resource,
- * cut at a sensible point with "…" when it exceeds ~80 characters, plus
- * " +N more" when there is more than one. Actions with no affected
- * resources have no detail line and render exactly as before.
- */
-function actionResourceDetail(action: OptimizationAction): string {
-  const resources = action.affectedResources ?? []
-  if (!resources.length) return ''
-  const first = resources[0]
-  let shown = first
-  if (first.length > MAX_RESOURCE_DETAIL_LENGTH) {
-    const cut = first.slice(0, MAX_RESOURCE_DETAIL_LENGTH - 1)
-    // Prefer a path boundary so the cut does not land mid-segment.
-    const boundary = cut.lastIndexOf('/')
-    shown = `${boundary > MAX_RESOURCE_DETAIL_LENGTH / 2 ? cut.slice(0, boundary) : cut}…`
-  }
-  return resources.length > 1 ? `${shown} +${resources.length - 1} more` : shown
-}
-
 export function buildAuditReportHtml(audit: Audit, websiteName?: string): string {
-  const issues = [...audit.issues].sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity])
+  const issues = sortIssuesByPriority(audit.issues)
   const actions = [...(audit.actions ?? [])].sort((a, b) => b.priorityScore - a.priorityScore)
   const comparison = audit.comparison
   const title = websiteName ?? audit.url
@@ -320,7 +197,7 @@ export function buildAuditReportHtml(audit: Audit, websiteName?: string): string
       <p class="evidence"><strong>Evidence:</strong> ${escapeHtml(issue.evidence?.status ?? 'unavailable')}${issue.evidence?.details ? ` · ${escapeHtml(truncateEvidenceDetails(issue.evidence.details))}` : ''}</p>
     </article>`).join('')
   const actionRows = actions.map(action => {
-    const detail = actionResourceDetail(action)
+    const detail = resourceDetail(action.affectedResources)
     return `
     <tr><td><strong>${escapeHtml(action.title)}</strong>${detail ? `<br><span class="muted">${escapeHtml(detail)}</span>` : ''}<br><span class="muted">${escapeHtml(action.category)}</span></td><td>${escapeHtml(action.priorityScore)}</td><td>${escapeHtml(action.impact)}</td><td>${escapeHtml(action.effort)}</td><td>${escapeHtml(action.lifecycleStatus)}</td></tr>`
   }).join('')

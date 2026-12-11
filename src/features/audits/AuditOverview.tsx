@@ -10,8 +10,17 @@ import { formatDate, formatDuration, pluralise } from '../../lib/format'
 import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
-import type { Audit, AuditIssue, Category, OptimizationAction } from '../../types/domain'
-import { checkCountsLine, checkCriterionLabel, resourceDetail } from '../../lib/audit-display'
+import type { Audit, AuditIssue, OptimizationAction } from '../../types/domain'
+import {
+  AUDIT_SUMMARY_LENSES,
+  buildCheckSummaryGroups,
+  buildExecutiveSummaryModel,
+  checkCountsLine,
+  checkCriterionLabel,
+  joinLabels,
+  plainWordsSummary,
+  resourceDetail,
+} from '../../lib/audit-display'
 import { buildOptimizationActions } from '../../audit-engine/actions'
 import { blockingDependencies } from '../../audit-engine/action-dependencies'
 import { AuditCommandCentre2 } from './AuditCommandCentre2'
@@ -35,7 +44,6 @@ interface MetricDefinition {
 const stateLabel: Record<MetricState, string> = { good: 'Good', 'needs-improvement': 'Needs improvement', poor: 'Needs attention', unavailable: 'Not measured' }
 const stateClass: Record<MetricState, string> = { good: 'metric-good', 'needs-improvement': 'metric-needs-improvement', poor: 'metric-poor', unavailable: 'metric-unavailable' }
 const formatStat = (value: number | undefined, suffix = '') => value === undefined ? '—' : `${value.toLocaleString()}${suffix}`
-const screenshotFor = (url: string) => `https://image.thum.io/get/width/1200/fullpage/${url}`
 
 function classifyThreshold(value: number | undefined, good: number, improvement: number): MetricState {
   if (value === undefined) return 'unavailable'
@@ -72,13 +80,6 @@ export function PerformancePanel({ metrics, entryPageUrl }: { metrics: NonNullab
     <div className="metric-legend" aria-label="Performance status legend"><span className="metric-state metric-good">Good</span><span className="metric-state metric-needs-improvement">Needs improvement</span><span className="metric-state metric-poor">Needs attention</span></div>
     <div className="performance-explained-grid">{definitions.map(metric => <MetricCard key={metric.label} metric={metric} />)}</div>
   </Card>
-}
-
-function AuditModeSwitch({ mode, setMode }: { mode: 'customer' | 'engineer'; setMode: (mode: 'customer' | 'engineer') => void }) {
-  return <div className="audit-mode-switch" role="group" aria-label="Audit output mode">
-    <button className={mode === 'customer' ? 'active' : ''} onClick={() => setMode('customer')}>Customer view</button>
-    <button className={mode === 'engineer' ? 'active' : ''} onClick={() => setMode('engineer')}>Engineer view</button>
-  </div>
 }
 
 export function IntelligencePanel({ stats }: { stats: Audit['stats'] }) {
@@ -143,85 +144,45 @@ function ActionPreview({ audit, actions }: { audit: Audit; actions: Optimization
   </Card>
 }
 
-const severityRank: Record<AuditIssue['severity'], number> = { critical: 4, high: 3, medium: 2, low: 1 }
-
-const summaryLenses: Array<{ key: Category; label: string }> = [
-  { key: 'performance', label: 'Performance' },
-  { key: 'accessibility', label: 'Accessibility' },
-  { key: 'seo', label: 'Search' },
-  { key: 'technical', label: 'Technical' },
-  { key: 'ai', label: 'AI readiness' },
-]
-
-const joinLabels = (labels: string[]): string => {
-  if (labels.length <= 1) return labels[0] ?? ''
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`
-  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`
-}
-
-/**
- * One plain-words sentence for a top finding, taken only from the
- * finding's own summary and shortened at a word boundary. Nothing is
- * generated or invented; a missing or title-identical summary adds no
- * sentence rather than repeating the title.
- */
-function plainWords(issue: AuditIssue): string {
-  const summary = issue.summary.trim()
-  if (!summary || summary === issue.title.trim()) return ''
-  if (summary.length <= 160) return /[.!?]$/.test(summary) ? summary : `${summary}.`
-  const cut = summary.slice(0, 160)
-  const boundary = cut.lastIndexOf(' ')
-  return `${boundary > 80 ? cut.slice(0, boundary) : cut}…`
-}
-
 /**
  * Longer executive summary (M5), using the Bard's decided template.
- * It mirrors executiveSummary in src/lib/audit-report.ts — same top-3
- * sort (priority desc, severity rank desc), measured-lens rule and
- * check counts — while adding the page-only sentence per finding and
- * the honest "What was not measured" line. The export module is out
- * of scope for this batch, so keep the shared rules in sync by hand.
+ * The shared builder in src/lib/audit-display.ts supplies the same
+ * top-three sort, measured-lens rule and check counts as the export;
+ * this render adds the page-only sentence per finding and the honest
+ * "What was not measured" line.
  */
-function ExecutiveSummary({ audit, websiteName, openIssues, topIssues }: {
+function ExecutiveSummary({ audit, websiteName, openIssues }: {
   audit: Audit
   websiteName: string
   openIssues: AuditIssue[]
-  topIssues: AuditIssue[]
 }) {
   const { measuredPageCount, failedPageCount, coverageTotal } = auditCoverage(audit)
-  const scoreLine = audit.health?.score === undefined
+  const model = buildExecutiveSummaryModel(audit, openIssues)
+  const scoreLine = model.score === undefined
     ? 'The health score was Not measured.'
     : measuredPageCount === 0
-      ? `${websiteName} scored ${audit.health.score} out of 100. No pages were measured.`
+      ? `${websiteName} scored ${model.score} out of 100. No pages were measured.`
       : coverageTotal > measuredPageCount
-        ? `${websiteName} scored ${audit.health.score} out of 100, based on ${measuredPageCount} of ${coverageTotal} pages measured.`
-        : `${websiteName} scored ${audit.health.score} out of 100, based on ${measuredPageCount} ${pluralise(measuredPageCount, 'page')} measured.`
+        ? `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} of ${coverageTotal} pages measured.`
+        : `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} ${pluralise(measuredPageCount, 'page')} measured.`
 
-  const measuredLens = (key: Category) =>
-    (audit.scores ?? []).some(score => score.category === key && score.measurement === 'measured')
-  const openCategories = new Set(openIssues.map(issue => issue.category))
-  const fineLabels = summaryLenses
-    .filter(lens => measuredLens(lens.key) && !openCategories.has(lens.key))
-    .map(lens => lens.label)
-  const everyLensHasOpenFinding = summaryLenses.every(lens => openCategories.has(lens.key))
-  const checksLine = audit.health && audit.health.checks > 0
-    ? `${audit.health.passed} checks passed out of ${audit.health.checks} measured.`
+  const pageLabel = (category: string) => AUDIT_SUMMARY_LENSES.find(lens => lens.key === category)?.pageLabel ?? category
+  const fineLabels = model.fineCategories.map(pageLabel)
+  const checksLine = model.checks !== undefined && model.checks > 0
+    ? `${model.passed} checks passed out of ${model.checks} measured.`
     : ''
   const fineLine = fineLabels.length
-    ? `${joinLabels(fineLabels)} had no open findings.`
-    : everyLensHasOpenFinding
+    ? `${joinLabels(fineLabels, true)} had no open findings.`
+    : model.everyLensHasOpenFinding
       ? 'Every lens has at least one open finding.'
       : ''
 
-  const unmeasuredLabels = summaryLenses
-    .filter(lens => !measuredLens(lens.key))
-    .map(lens => lens.label)
-  const usabilityMeasured = measuredLens('usability')
+  const unmeasuredLabels = model.unmeasuredCategories.map(pageLabel)
   const unmeasuredParts: string[] = []
   if (unmeasuredLabels.length) {
-    unmeasuredParts.push(`${joinLabels(unmeasuredLabels)} ${unmeasuredLabels.length === 1 ? 'was' : 'were'} not measured in this audit.`)
+    unmeasuredParts.push(`${joinLabels(unmeasuredLabels, true)} ${unmeasuredLabels.length === 1 ? 'was' : 'were'} not measured in this audit.`)
   }
-  if (!usabilityMeasured) unmeasuredParts.push('Usability is not measured by the engine yet.')
+  if (!model.usabilityMeasured) unmeasuredParts.push('Usability is not measured by the engine yet.')
   if (failedPageCount > 0) {
     unmeasuredParts.push(`${failedPageCount} ${pluralise(failedPageCount, 'page')} could not be loaded${audit.partial ? ' — see the list above' : ''}.`)
   }
@@ -233,10 +194,10 @@ function ExecutiveSummary({ audit, websiteName, openIssues, topIssues }: {
     </div>
     <p><strong>{scoreLine}</strong></p>
     <h3>Fix first</h3>
-    {topIssues.length ? <ol>
-      {topIssues.map(issue => {
+    {model.topIssues.length ? <ol>
+      {model.topIssues.map(issue => {
         const pageCount = issue.affectedPages?.length ?? 0
-        const description = plainWords(issue)
+        const description = plainWordsSummary(issue)
         return <li key={issue.id}>
           <strong>{issue.title} — {issue.severity} severity.{pageCount ? ` Found on ${pageCount} ${pluralise(pageCount, 'page')}.` : ''}</strong>
           {description ? <> {description}</> : null}
@@ -249,17 +210,13 @@ function ExecutiveSummary({ audit, websiteName, openIssues, topIssues }: {
 }
 
 /**
- * Passed-checks inventory page half (M13 / queue item 8). This mirrors
- * checkSummarySection in src/lib/audit-report.ts exactly: the five
- * lenses first, any other stored category after them, the same labels,
- * count wording and old-audit fallbacks.
+ * Passed-checks inventory page half (M13 / queue item 8). Grouping,
+ * labels and count wording come from the shared builder in
+ * src/lib/audit-display.ts, so this page and the export cannot drift.
  */
 function ChecksPassedSection({ audit }: { audit: Audit }) {
   const summary = audit.checkSummary
-  const groups: Category[] = summaryLenses.map(lens => lens.key)
-  for (const entry of summary ?? []) {
-    if (!groups.includes(entry.category)) groups.push(entry.category)
-  }
+  const groups = buildCheckSummaryGroups(summary)
 
   return <section id="audit-checks" className="audit-detail-section" aria-labelledby="audit-checks-heading">
     <Card>
@@ -270,15 +227,39 @@ function ChecksPassedSection({ audit }: { audit: Audit }) {
           ? <p className="muted">No checks were recorded for this audit.</p>
           : <>
             <p className="muted">Every check the audit ran, grouped by lens — including checks that failed or passed on only some pages.</p>
-            {groups.map(category => {
-              const entries = summary.filter(entry => entry.category === category)
-              if (!entries.length) return null
-              return <div key={category}>
-                <h3>{categoryLabels[category]}</h3>
-                <ul>{entries.map(entry => <li key={`${entry.category}-${entry.criterion}`}><strong>{checkCriterionLabel(entry.criterion)}</strong> — {checkCountsLine(entry)}</li>)}</ul>
-              </div>
-            })}
+            {groups.map(({ category, entries }) => <div key={category}>
+              <h3>{categoryLabels[category]}</h3>
+              <ul>{entries.map(entry => <li key={`${entry.category}-${entry.criterion}`}><strong>{checkCriterionLabel(entry.criterion)}</strong> — {checkCountsLine(entry)}</li>)}</ul>
+            </div>)}
           </>}
+    </Card>
+  </section>
+}
+
+/**
+ * M10: one findings section, shown once. Evidence view preserves the
+ * explorer's per-finding evidence facts; Full list preserves the
+ * searchable/filterable complete list. The toggle changes the view,
+ * not the findings, so the same issue is never rendered twice.
+ */
+function FindingsSection({ audit }: { audit: Audit }) {
+  const [view, setView] = useState<'evidence' | 'full'>('full')
+  return <section id="findings" className="audit-detail-section" aria-labelledby="findings-heading">
+    {view === 'full' && <span id="evidence-explorer" />}
+    <Card>
+      <div className="section-head">
+        <div>
+          <span className="eyebrow">Findings</span>
+          <h2 id="findings-heading">Evidence, meaning and recommendations</h2>
+          <p className="section-subtitle">The same findings, shown once. Use Evidence view to trace a finding to its recorded evidence, affected pages and resources; use Full list to search, filter and sort every finding.</p>
+        </div>
+        <span className="muted">{audit.issues.length} {pluralise(audit.issues.length, 'finding')}</span>
+      </div>
+      <div className="evidence-explorer__toolbar" role="group" aria-label="Findings view">
+        <button className={view === 'evidence' ? 'active' : ''} aria-pressed={view === 'evidence'} onClick={() => setView('evidence')}>Evidence view</button>
+        <button className={view === 'full' ? 'active' : ''} aria-pressed={view === 'full'} onClick={() => setView('full')}>Full list</button>
+      </div>
+      {view === 'evidence' ? <EvidenceExplorer audit={audit} /> : <IssueTable issues={audit.issues} />}
     </Card>
   </section>
 }
@@ -449,7 +430,6 @@ export function AuditOverview() {
   const [audit, setAudit] = useState<Audit | undefined>()
   const [websites, setWebsites] = useState<Array<{ id: string; name: string; url: string }>>([])
   const [loadError, setLoadError] = useState('')
-  const [mode, setMode] = useState<'customer' | 'engineer'>('customer')
   const [shareOpen, setShareOpen] = useState(false)
   const demoMode = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
 
@@ -499,9 +479,7 @@ export function AuditOverview() {
 
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
-  const topIssues = openIssues.slice().sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity]).slice(0, 3)
   const actions = audit.actions?.length ? audit.actions : buildOptimizationActions(audit.issues)
-  const screenshotUrl = stats?.screenshotUrl ?? screenshotFor(audit.url)
   return <div className="stack audit-overview">
     <header className="audit-hero">
       <div className="audit-breadcrumb"><Link to="/app/audits">Audits</Link><span aria-hidden="true">/</span><span>Result</span></div>
@@ -513,7 +491,6 @@ export function AuditOverview() {
           <div className="audit-meta" aria-label="Audit details"><span>{formatDate(audit.createdAt)}</span><span>{formatDuration(audit.durationMs)} analysis</span><span>{audit.issues.length} finding{audit.issues.length === 1 ? '' : 's'}</span></div>
         </div>
         <div className="audit-actions">
-          <AuditModeSwitch mode={mode} setMode={setMode} />
           <Button onClick={() => navigate(`/app/audits/new/run?audit=${encodeURIComponent(audit.id)}`)}>Run again</Button>
           <Button variant="secondary" onClick={() => downloadAuditReport(audit, website?.name)}>Export report</Button>
           <Button variant="ghost" onClick={() => window.print()}>Print</Button>
@@ -543,7 +520,7 @@ export function AuditOverview() {
       {audit.comparison && <a href="#audit-changes">Changes</a>}
       <a href="#findings">Findings</a>
     </nav>
-    <ExecutiveSummary audit={audit} websiteName={website.name} openIssues={openIssues} topIssues={topIssues} />
+    <ExecutiveSummary audit={audit} websiteName={website.name} openIssues={openIssues} />
     <div className="audit-summary-grid audit-health-row">
       <Card className="audit-health">
         <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} <small className="muted">{coverageLine(audit)}</small> {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
@@ -558,9 +535,8 @@ export function AuditOverview() {
       <PerformancePanel metrics={stats?.performance} entryPageUrl={audit.healthModel?.pages[0]?.url ?? audit.url} />
       <ResourcePerformancePanel audit={audit} />
     </section>
-    <EvidenceExplorer audit={audit} />
     <AIDecisionPanel audit={audit} />
-    <section id="findings"><Card><div className="section-head"><div><span className="eyebrow">Full findings</span><h2>Evidence, meaning and recommendations</h2></div><span className="muted">Search, filter and sort the audit</span></div><IssueTable issues={audit.issues} /></Card></section>
+    <FindingsSection audit={audit} />
     <ChecksPassedSection audit={audit} />
     <section id="audit-intelligence" className="audit-detail-section" aria-labelledby="audit-intelligence-heading">
       <div className="section-head"><div><span className="eyebrow">Website intelligence</span><h2 id="audit-intelligence-heading">What Ottimo learned about the site</h2><p className="section-subtitle">Search, technology, social discovery and page-model signals are grouped here instead of competing with the primary decision flow.</p></div></div>
@@ -571,12 +547,12 @@ export function AuditOverview() {
       <div className="section-head"><div><span className="eyebrow">Verification & comparison</span><h2 id="audit-changes-heading">Did anything change?</h2><p className="section-subtitle">Use later audit evidence to distinguish improvement, regression and unresolved work.</p></div></div>
       <ChangePanel audit={audit} />
     </section>}
-    {mode === 'engineer' && <EngineerDiagnostics audit={audit} />}
+    {audit.diagnostics && <EngineerDiagnostics audit={audit} />}
     <StandardsCard audit={audit} />
     <details className="audit-secondary-details">
       <summary>Technical page evidence and raw website statistics</summary>
       <div className="audit-secondary-details__content">
-    <div className="audit-evidence-grid"><Card className="screenshot-card"><div className="section-head"><div><span className="eyebrow">Visual evidence</span><h2>Page snapshot</h2></div><a href={screenshotUrl} target="_blank" rel="noreferrer">Open full image ↗</a></div><div className="screenshot-frame"><img src={screenshotUrl} alt={`Screenshot preview of ${audit.url}`} loading="lazy" /></div><small>Generated through the optional screenshot adapter. It may take a moment to appear.</small></Card><Card><span className="eyebrow">Page profile</span><h2>What we found</h2><div className="profile-list"><span><strong>{stats?.language || '—'}</strong> document language</span><span><strong>{formatStat(stats?.wordCount)}</strong> visible words</span><span><strong>{stats?.title ? 'Present' : '—'}</strong> page title</span><span><strong>{stats?.source === 'live' ? 'Fetched' : 'Fixture'}</strong> evidence source</span></div></Card></div>
+    <div className="audit-evidence-grid"><Card><span className="eyebrow">Page profile</span><h2>What we found</h2><div className="profile-list"><span><strong>{stats?.language || '—'}</strong> document language</span><span><strong>{formatStat(stats?.wordCount)}</strong> visible words</span><span><strong>{stats?.title ? 'Present' : '—'}</strong> page title</span><span><strong>{stats?.source === 'live' ? 'Fetched' : 'Fixture'}</strong> evidence source</span></div></Card></div>
     <section className="audit-stat-grid" aria-label="Website statistics"><Card><span className="stat-icon">Aa</span><strong>{formatStat(stats?.htmlBytes, ' bytes')}</strong><small>Fetched HTML size</small></Card><Card><span className="stat-icon">◈</span><strong>{formatStat(stats?.imageCount)}</strong><small>Images detected</small></Card><Card><span className="stat-icon">↗</span><strong>{formatStat(stats?.linkCount)}</strong><small>Links detected</small></Card><Card><span className="stat-icon">↗</span><strong>{formatStat(stats?.externalLinkCount)}</strong><small>External links</small></Card><Card><span className="stat-icon">H</span><strong>{formatStat(stats?.headingCount)}</strong><small>Headings detected</small></Card><Card><span className="stat-icon">JS</span><strong>{formatStat(stats?.scriptCount)}</strong><small>Scripts detected</small></Card><Card><span className="stat-icon">▣</span><strong>{formatStat(stats?.formCount)}</strong><small>Forms detected</small></Card><Card><span className="stat-icon">✓</span><strong>{formatStat(stats?.buttonCount)}</strong><small>Buttons detected</small></Card></section>
     </div>
     </details>
