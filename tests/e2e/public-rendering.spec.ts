@@ -3,10 +3,10 @@ import { readFile } from 'node:fs/promises'
 import { publicContent } from '../../src/pages/public-content.mjs'
 
 const routes = [
-  { path: '/', title: 'Make your website work better. Know what to fix next. — Ottimo', heading: 'Make your website work better. Know what to fix next.' },
-  { path: '/services/', title: 'Services — Ottimo', heading: 'One website. One improvement system.' },
+  { path: '/', title: 'Prove the work worked. Performance verification for Shopify agencies. — Ottimo', heading: 'Prove the work worked. For your clients, with evidence.' },
+  { path: '/services/', title: 'Verification — Ottimo', heading: 'Independent verification for your clients\' sites.' },
   { path: '/methodology/', title: 'Methodology — Ottimo', heading: 'Measure first. Explain clearly. Improve progressively.' },
-  { path: '/pricing/', title: 'Plans — Ottimo', heading: 'Start with evidence. Scale when the work demands it.' },
+  { path: '/pricing/', title: 'Pricing — Ottimo', heading: 'Verification for one client site, or across your client list.' },
   { path: '/contact/', title: 'Contact — Ottimo', heading: 'Get help.' },
 ]
 
@@ -21,9 +21,9 @@ test.describe('generated public rendering', () => {
       expect(html).toContain('<title>' + route.title + '</title>')
       expect(html).toContain('<link rel="canonical"')
       expect(html).toMatch(/<meta name="robots" content="index,follow"\/?>/)
-      expect(html).toContain('Analyse your website')
+      expect(html).toContain('Start with your website')
       expect(html).toContain('Methodology')
-      expect(html).toContain('Plans')
+      expect(html).toContain('Pricing')
       expect(html).not.toContain('Concept lab')
       expect(html).not.toContain('href="/performance"')
       // /contact is a real generated page since M7 (#342): the footer links it.
@@ -42,7 +42,7 @@ test.describe('generated public rendering', () => {
       // not the shell's old paraphrases.
       expect(html).toContain(publicContent.home.coverageSection.heading)
       expect(html).toContain('Experience')
-      expect(html).toContain('Planned for live audit')
+      expect(html).toContain('Planned — not measured yet')
       expect(html).not.toContain('Live audits today. Product direction next.')
       expect(html).not.toContain('Five live audit areas.')
     }
@@ -54,11 +54,11 @@ test.describe('generated public rendering', () => {
     for (const route of routes) {
       await page.goto(route.path)
       await expect(page.locator('h1')).toHaveText(route.heading)
-      await expect(page.getByRole('link', { name: 'Analyse your website' }).first()).toHaveAttribute('href', '/#start')
+      await expect(page.getByRole('link', { name: 'Start with your website' }).first()).toHaveAttribute('href', '/start')
       const primaryNav = page.getByRole('navigation', { name: 'Primary' })
-      await expect(primaryNav.getByRole('link', { name: 'Services' })).toHaveAttribute('href', '/services')
+      await expect(primaryNav.getByRole('link', { name: 'Verification' })).toHaveAttribute('href', '/services')
       await expect(primaryNav.getByRole('link', { name: 'Methodology' })).toHaveAttribute('href', '/methodology')
-      await expect(primaryNav.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/pricing')
+      await expect(primaryNav.getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing')
       await expect(primaryNav.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
       await expect(primaryNav.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin')
     }
@@ -92,7 +92,7 @@ test.describe('generated public rendering', () => {
     expect(html).toContain('href="/contact"')
     expect(html).toContain('href="/pricing"')
     expect(html).not.toContain('Go to your workspace')
-    expect(html).not.toContain('Make your website work better. Know what to fix next.</h1>')
+    expect(html).not.toContain('Prove the work worked. For your clients, with evidence.</h1>')
   })
 
   test('netlify redirects scope the SPA fallback and send /support to /contact', async () => {
@@ -154,13 +154,12 @@ test.describe('generated public rendering', () => {
     }
   })
 
-  test('generated home shell carries the lead form the CTA anchors to', async ({ request }) => {
+  test('generated home shell has no lead form and CTAs go to signup', async ({ request }) => {
     const response = await request.get('/')
     const html = await response.text()
-    expect(html).toContain('id="start"')
-    expect(html).toContain('<form action="/start" method="get">')
-    expect(html).toContain('name="url"')
+    expect(html).not.toContain('id="start"')
+    expect(html).not.toContain('<form action="/start" method="get">')
+    expect(html).toContain('href="/start">Start with your website</a>')
     expect(html).toContain(publicContent.home.education.eyebrow)
-    expect(html).not.toContain('One website. One improvement system.</p>')
   })
 })

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 
-describe('Plans page billing (M5)', () => {
+describe('Pricing page billing (M5)', () => {
   let redirectedTo = ''
   // jsdom's Location defines href as non-configurable, so the redirect
   // cannot be captured by redefining window.location.href — that throws
@@ -53,17 +53,17 @@ describe('Plans page billing (M5)', () => {
     expect(screen.getByText('$199 per month')).toBeInTheDocument()
     expect(screen.getByText('$299 per month')).toBeInTheDocument()
     expect(screen.getByText(/Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds./)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /choose improve/i })).toHaveAttribute('href', '/#start')
-    expect(screen.getByRole('link', { name: /choose partner/i })).toHaveAttribute('href', '/#start')
+    expect(screen.getByRole('link', { name: /choose improve/i })).toHaveAttribute('href', '/start')
+    expect(screen.getByRole('link', { name: /choose partner/i })).toHaveAttribute('href', '/start')
     // No cached session: no billing-status request at all.
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('sets the browser tab title to Plans — Ottimo while keeping the heading', () => {
+  it('sets the browser tab title to Pricing — Ottimo while keeping the heading', () => {
     render(<MemoryRouter initialEntries={['/pricing']}><App /></MemoryRouter>)
 
-    expect(document.title).toBe('Plans — Ottimo')
-    expect(screen.getByRole('heading', { name: 'Start with evidence. Scale when the work demands it.' })).toBeInTheDocument()
+    expect(document.title).toBe('Pricing — Ottimo')
+    expect(screen.getByRole('heading', { name: 'Verification for one client site, or across your client list.' })).toBeInTheDocument()
   })
 
   it('marks the signed-in workspace’s current plan and starts checkout for another', async () => {
@@ -111,11 +111,11 @@ describe('Public page document titles', () => {
     localStorage.clear()
   })
 
-  it('sets the browser tab title to Services — Ottimo while keeping the heading', () => {
+  it('sets the browser tab title to Verification — Ottimo while keeping the heading', () => {
     render(<MemoryRouter initialEntries={['/services']}><App /></MemoryRouter>)
 
-    expect(document.title).toBe('Services — Ottimo')
-    expect(screen.getByRole('heading', { name: 'One website. One improvement system.' })).toBeInTheDocument()
+    expect(document.title).toBe('Verification — Ottimo')
+    expect(screen.getByRole('heading', { name: "Independent verification for your clients' sites." })).toBeInTheDocument()
   })
 
   it('sets the browser tab title to Methodology — Ottimo while keeping the heading', () => {
