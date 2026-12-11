@@ -120,6 +120,32 @@ const partialTruncatedAudit = {
   stats: { source: 'live', discovery: { discoveredPageCount: 250, measuredPageCount: 5 } },
 }
 
+const siteStructureAudit = {
+  ...partialAudit,
+  id: 'audit-site-structure',
+  healthModel: {
+    ...partialAudit.healthModel,
+    journeys: [
+      { id: 'discovery-to-contact', name: 'Discovery → enquiry', pageUrls: ['https://example.com/', 'https://example.com/contact/'], issueIds: [], actionIds: [], confidence: 'medium', rationale: 'Inferred from observed URL structure and page archetypes; no conversion analytics are assumed.' },
+    ],
+  },
+}
+
+const priorityAudit = {
+  ...partialAudit,
+  id: 'audit-priority',
+  actions: [
+    {
+      id: 'action-1', issueId: 'issue-1', title: 'Fix the missing titles', category: 'seo', severity: 'high',
+      impact: 'high', confidence: 'high', effort: 'low', priorityScore: 85, status: 'open',
+      lifecycleStatus: 'planned', fingerprint: 'x', affectedPages: ['https://example.com/'],
+      affectedResources: [], evidenceCount: 1,
+      priority: { impact: 0, confidence: 0, effort: 0, severity: 0, scope: 0, evidence: 0, dependency: 0, verification: 0, regressionRisk: 0, score: 85 },
+      dependencies: [], implementationSteps: [], verification: [], expectedOutcome: 'Titles present.',
+    },
+  ],
+}
+
 describe('AuditOverview partial audit', () => {
   it('shows plain language for failed pages, never raw engine jargon', async () => {
     repository.audits = () => [partialAudit] as never[]
@@ -193,5 +219,43 @@ describe('AuditOverview truncated crawl (issue #365)', () => {
     await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
     expect(screen.getByText(/Based on 5 of 250 pages — 5 pages couldn’t be measured, and the crawl stopped at the page limit\./)).toBeInTheDocument()
     expect(screen.getByText(/This report covers 5 of 250 pages\. The 5 pages that couldn’t be loaded were skipped and not scored\. The crawl also stopped at the page limit, so pages beyond that weren’t measured\./)).toBeInTheDocument()
+  })
+})
+
+describe('AuditOverview site structure and one scale (Batch B)', () => {
+  it('labels inferred journeys as site structure, not visitor journeys', async () => {
+    repository.audits = () => [siteStructureAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => siteStructureAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-site-structure')
+
+    await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
+    expect(screen.getByText('Site structure')).toBeInTheDocument()
+    expect(screen.getByText(/how the pages in this audit link together, as the audit inferred them/i)).toBeInTheDocument()
+    expect(screen.getByText(/Discovery → enquiry/i)).toBeInTheDocument()
+    expect(screen.queryByText('Journeys')).not.toBeInTheDocument()
+  })
+
+  it('names the page whose vitals the performance panel shows', async () => {
+    repository.audits = () => [siteStructureAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => siteStructureAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-site-structure')
+
+    await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
+    expect(screen.getByText(/Entry page \(first measured page\): https:\/\/example\.com\//)).toBeInTheDocument()
+  })
+
+  it('shows the action queue priority on the same scale as the findings', async () => {
+    repository.audits = () => [priorityAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => priorityAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-priority')
+
+    expect(await screen.findByText(/Priority 85\/100/i)).toBeInTheDocument()
+    expect(screen.getByText(/Fix the missing titles/i)).toBeInTheDocument()
   })
 })

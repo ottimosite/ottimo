@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
 import type { ServerSiteAuditReport } from './site-audit-runner'
-import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot } from '../audit-engine/types'
+import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot, ResourceSnapshot } from '../audit-engine/types'
 
 const check = (id: string, category: AuditCategory): AuditCheck => ({
   id,
@@ -45,6 +45,13 @@ const report = (url: string, checks: AuditCheck[], status: 'completed' | 'failed
   evidence: [],
   error,
 })
+
+const resource = (url: string, type: string, overrides: Partial<ResourceSnapshot> = {}): ResourceSnapshot => ({ url, type, ...overrides })
+
+const reportWithResources = (url: string, checks: AuditCheck[], resources: ResourceSnapshot[]): AuditReport => {
+  const base = report(url, checks)
+  return { ...base, page: base.page ? { ...base.page, resources } : undefined }
+}
 
 const evidence = (
   id: string,
@@ -443,5 +450,122 @@ describe('toResult evidence selector truncation', () => {
 
     expect(result.issues).toHaveLength(1)
     expect(result.issues[0].evidence?.details).toBe('Text has low contrast. Affected pages: 1 Affected element: img.hero, img.banner, img.logo')
+  })
+})
+
+describe('toResult resource performance (M4, Batch B)', () => {
+  it('groups a shared resource by URL instead of listing it once per page', () => {
+    const shared = 'https://example.com/app.js'
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: reportWithResources('https://example.com', [check('perf-1', 'performance')], [
+          resource(shared, 'script', { transferSize: 1000, durationMs: 100 }),
+          resource('https://example.com/hero.jpg', 'image', { transferSize: 500, durationMs: 300 }),
+        ]),
+      },
+      {
+        url: 'https://example.com/about',
+        report: reportWithResources('https://example.com/about', [check('perf-1', 'performance')], [
+          resource(shared, 'script', { transferSize: 2000, durationMs: 300 }),
+        ]),
+      },
+    ]))
+
+    const summary = result.stats?.resourcePerformance
+    expect(summary?.resourceCount).toBe(3) // occurrences, not distinct URLs
+    expect(summary?.hasTransferSizes).toBe(true)
+    expect(summary?.totalTransferBytes).toBe(3500)
+    expect(summary?.largest).toEqual([
+      { url: shared, type: 'script', transferBytes: 3000, durationMs: 300, pageCount: 2 },
+      { url: 'https://example.com/hero.jpg', type: 'image', transferBytes: 500, durationMs: 300, pageCount: 1 },
+    ])
+    expect(summary?.slowest.map(item => item.url)).toEqual([shared, 'https://example.com/hero.jpg'])
+    expect(summary?.contributors).toHaveLength(2)
+    expect(summary?.contributors[0].url).toBe(shared)
+    expect(summary?.contributors[0].pageCount).toBe(2)
+    expect(summary?.contributors[0].transferShare).toBe(0.8571)
+  })
+
+  it('reports sizes as unknown, never zero, when the worker captured no sizes', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: reportWithResources('https://example.com', [check('perf-1', 'performance')], [
+          resource('https://example.com/app.js', 'script', { durationMs: 1200 }),
+          resource('https://example.com/style.css', 'stylesheet', { durationMs: 400 }),
+        ]),
+      },
+    ]))
+
+    const summary = result.stats?.resourcePerformance
+    expect(summary?.hasTransferSizes).toBe(false)
+    expect(summary?.totalTransferBytes).toBe(0)
+    expect(summary?.largest).toEqual([])
+    expect(summary?.slowest).toHaveLength(2)
+    expect(summary?.byType).toEqual([
+      { type: 'script', count: 1, transferBytes: undefined },
+      { type: 'stylesheet', count: 1, transferBytes: undefined },
+    ])
+    expect(summary?.contributors[0].transferShare).toBeUndefined()
+  })
+})
+
+describe('toResult one scale (Batch B)', () => {
+  it('gives a finding the same priority number as its action', () => {
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('home', [check('seo-1', 'seo'), check('perf-1', 'performance')]),
+          findings: [
+            finding({ id: 'finding-alt', category: 'accessibility', title: 'Images are missing alternative text', evidenceIds: ['ev-alt'] }),
+            finding({ id: 'finding-lcp', category: 'performance', title: 'Largest Contentful Paint is slow', evidenceIds: ['ev-lcp'] }),
+          ],
+          evidence: [
+            evidence('ev-alt', 'dom', 'playwright', 'img.hero'),
+            evidence('ev-lcp', 'timing', 'browser-performance'),
+          ],
+        },
+      },
+    ]))
+
+    const actions = result.actions ?? []
+    expect(actions).toHaveLength(2)
+    for (const issue of result.issues) {
+      const action = actions.find(item => item.issueId === issue.id)
+      expect(action).toBeDefined()
+      expect(issue.priority).toBe(action?.priorityScore)
+    }
+    // The old severity map no longer leaks through: a high-severity
+    // finding is not automatically 85.
+    expect(result.issues.find(issue => issue.title.includes('alternative text'))?.priority).not.toBe(85)
+  })
+})
+
+describe('toResult entry-page score weighting (Batch B)', () => {
+  it('counts the entry page checks double in the score', () => {
+    const failingMeta: AuditCheck = { id: 'seo-2', category: 'seo', criterion: 'meta', status: 'fail', message: 'Failed', evidenceIds: ['ev-meta'] }
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: {
+          ...report('https://example.com', [check('seo-1', 'seo'), failingMeta]),
+          findings: [finding({ id: 'finding-meta', severity: 'high', title: 'Missing meta description', evidenceIds: ['ev-meta'] })],
+          evidence: [evidence('ev-meta', 'dom', 'playwright')],
+        },
+      },
+      {
+        url: 'https://example.com/about',
+        report: report('https://example.com/about', [check('seo-1', 'seo'), check('seo-2', 'seo')]),
+      },
+    ]))
+
+    // Entry page: pass (100) + fail (25); other page: pass + pass (200).
+    // Flat average would be 81; doubled entry page gives (125*2 + 200) / 6 = 75.
+    expect(result.health?.score).toBe(75)
+    expect(result.health?.methodology).toContain("The entry page's checks count double.")
+    expect(result.health?.passed).toBe(3)
+    expect(result.health?.failed).toBe(1)
   })
 })

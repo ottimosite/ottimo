@@ -128,47 +128,81 @@ const statsForPage = (report: AuditReport): AuditStats | undefined => {
   }
 }
 
+/**
+ * Resource attribution, grouped by URL (Batch B, M4): one row per
+ * resource across the pages it appears on, with its transfer summed, its
+ * longest duration kept and its page count recorded — so one shared
+ * chunk can no longer fill the largest/slowest lists five times over.
+ * Sizes are honest: a row has a transfer only when at least one
+ * occurrence carried a measured size; `transferShare` is undefined
+ * (not 0) when a row has no size, and `hasTransferSizes` is false when
+ * the live worker captured no sizes at all — the panel then says
+ * "size unavailable" instead of "0 B". `resourceCount` stays the
+ * occurrence count: it is how many resource loads were observed.
+ */
 const resourcePerformanceFor = (reports: Array<{ report: AuditReport }>): NonNullable<AuditStats['resourcePerformance']> => {
-  const resources = reports.flatMap(({ report }) => report.page?.resources.map(resource => ({ resource, pageUrl: report.page!.finalUrl })) ?? []).filter(({ resource }) => !resource.failed)
-  const byTypeMap = new Map<string, { count: number; transferBytes: number }>()
-  const sizeOf = (resource: (typeof resources)[number]['resource']) => resource.transferSize ?? resource.encodedBodySize ?? 0
-  for (const { resource } of resources) {
-    const type = resource.type || 'other'
-    const current = byTypeMap.get(type) ?? { count: 0, transferBytes: 0 }
-    current.count += 1
-    current.transferBytes += sizeOf(resource)
-    byTypeMap.set(type, current)
-  }
-  const withSize = resources.filter(({ resource }) => resource.transferSize !== undefined || resource.encodedBodySize !== undefined)
-  const withDuration = resources.filter(({ resource }) => resource.durationMs !== undefined)
-  const totalTransferBytes = resources.reduce((sum, item) => sum + sizeOf(item.resource), 0)
-  const totalDurationMs = resources.reduce((sum, item) => sum + (item.resource.durationMs ?? 0), 0)
-  const contributors = [...resources]
-    .filter(({ resource }) => sizeOf(resource) > 0 || (resource.durationMs ?? 0) > 0)
-    .sort((a, b) => (sizeOf(b.resource) + (b.resource.durationMs ?? 0) * 10) - (sizeOf(a.resource) + (a.resource.durationMs ?? 0) * 10))
-    .slice(0, 12)
-    .map(({ resource, pageUrl }) => {
-      let host = 'unknown'
-      try { host = new URL(resource.url).host } catch { /* Keep an explicit unknown host. */ }
-      return {
-        pageUrl,
+  const occurrences = reports.flatMap(({ report }) => report.page?.resources.map(resource => ({ resource, pageUrl: report.page!.finalUrl })) ?? []).filter(({ resource }) => !resource.failed)
+  const sizeOf = (resource: (typeof occurrences)[number]['resource']) => resource.transferSize ?? resource.encodedBodySize ?? 0
+  const hasSize = (resource: (typeof occurrences)[number]['resource']) => resource.transferSize !== undefined || resource.encodedBodySize !== undefined
+  interface GroupedResource { url: string; type: string; transferBytes?: number; durationMs?: number; pageCount: number; pageUrl: string }
+  const grouped = new Map<string, GroupedResource>()
+  for (const { resource, pageUrl } of occurrences) {
+    const current = grouped.get(resource.url)
+    if (!current) {
+      grouped.set(resource.url, {
         url: resource.url,
         type: resource.type || 'other',
-        host,
-        transferBytes: resource.transferSize ?? resource.encodedBodySize,
+        transferBytes: hasSize(resource) ? sizeOf(resource) : undefined,
         durationMs: resource.durationMs,
-        transferShare: totalTransferBytes > 0 ? Number((sizeOf(resource) / totalTransferBytes).toFixed(4)) : undefined,
-        durationShare: totalDurationMs > 0 && resource.durationMs !== undefined ? Number((resource.durationMs / totalDurationMs).toFixed(4)) : undefined,
+        pageCount: 1,
+        pageUrl,
+      })
+    } else {
+      if (hasSize(resource)) current.transferBytes = (current.transferBytes ?? 0) + sizeOf(resource)
+      if (resource.durationMs !== undefined) current.durationMs = Math.max(current.durationMs ?? 0, resource.durationMs)
+      current.pageCount += 1
+    }
+  }
+  const rows = [...grouped.values()]
+  const hasTransferSizes = occurrences.some(({ resource }) => hasSize(resource))
+  const byTypeMap = new Map<string, { count: number; transferBytes?: number }>()
+  for (const { resource } of occurrences) {
+    const type = resource.type || 'other'
+    const current = byTypeMap.get(type) ?? { count: 0, transferBytes: undefined }
+    current.count += 1
+    if (hasSize(resource)) current.transferBytes = (current.transferBytes ?? 0) + sizeOf(resource)
+    byTypeMap.set(type, current)
+  }
+  const totalTransferBytes = occurrences.reduce((sum, item) => sum + sizeOf(item.resource), 0)
+  const totalDurationMs = occurrences.reduce((sum, item) => sum + (item.resource.durationMs ?? 0), 0)
+  const contributors = [...rows]
+    .filter(row => (row.transferBytes ?? 0) > 0 || (row.durationMs ?? 0) > 0)
+    .sort((a, b) => ((b.transferBytes ?? 0) + (b.durationMs ?? 0) * 10) - ((a.transferBytes ?? 0) + (a.durationMs ?? 0) * 10))
+    .slice(0, 12)
+    .map(row => {
+      let host = 'unknown'
+      try { host = new URL(row.url).host } catch { /* Keep an explicit unknown host. */ }
+      return {
+        pageUrl: row.pageUrl,
+        url: row.url,
+        type: row.type,
+        host,
+        transferBytes: row.transferBytes,
+        durationMs: row.durationMs,
+        pageCount: row.pageCount,
+        transferShare: row.transferBytes !== undefined && totalTransferBytes > 0 ? Number((row.transferBytes / totalTransferBytes).toFixed(4)) : undefined,
+        durationShare: row.durationMs !== undefined && totalDurationMs > 0 ? Number((row.durationMs / totalDurationMs).toFixed(4)) : undefined,
         evidence: 'measured' as const,
       }
     })
 
   return {
-    resourceCount: resources.length,
+    resourceCount: occurrences.length,
     totalTransferBytes,
-    byType: [...byTypeMap.entries()].map(([type, value]) => ({ type, ...value })).sort((a, b) => b.transferBytes - a.transferBytes),
-    largest: withSize.sort((a, b) => sizeOf(b.resource) - sizeOf(a.resource)).slice(0, 8).map(({ resource }) => ({ url: resource.url, type: resource.type || 'other', transferBytes: resource.transferSize ?? resource.encodedBodySize, durationMs: resource.durationMs })),
-    slowest: withDuration.sort((a, b) => (b.resource.durationMs ?? 0) - (a.resource.durationMs ?? 0)).slice(0, 8).map(({ resource }) => ({ url: resource.url, type: resource.type || 'other', transferBytes: resource.transferSize ?? resource.encodedBodySize, durationMs: resource.durationMs })),
+    hasTransferSizes,
+    byType: [...byTypeMap.entries()].map(([type, value]) => ({ type, ...value })).sort((a, b) => (b.transferBytes ?? 0) - (a.transferBytes ?? 0)),
+    largest: rows.filter(row => row.transferBytes !== undefined).sort((a, b) => (b.transferBytes ?? 0) - (a.transferBytes ?? 0)).slice(0, 8).map(row => ({ url: row.url, type: row.type, transferBytes: row.transferBytes, durationMs: row.durationMs, pageCount: row.pageCount })),
+    slowest: rows.filter(row => row.durationMs !== undefined).sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0)).slice(0, 8).map(row => ({ url: row.url, type: row.type, transferBytes: row.transferBytes, durationMs: row.durationMs, pageCount: row.pageCount })),
     contributors,
   }
 }
@@ -265,7 +299,13 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
       impact: finding.impact,
       solution: finding.recommendation,
       effort: effortFor(finding, affectedPages.length),
-      priority: finding.severity === 'critical' ? 100 : finding.severity === 'high' ? 85 : finding.severity === 'medium' ? 65 : 40,
+      // Placeholder until the action queue is built below: one scale
+      // (Batch B) means a finding's priority IS its action's
+      // priorityScore, so the findings table and the action queue report
+      // the same number. The severity map survives only as a fallback if
+      // an action is ever missing — buildOptimizationActions maps every
+      // issue 1:1, so that should not happen.
+      priority: 0,
       status: 'open',
       criterion: finding.title,
       evidence: {
@@ -288,8 +328,17 @@ export const toResult = (site: ServerSiteAuditReport): AuditResult => {
   })
 
   const actions = buildOptimizationActions(issues)
+  // One scale (Batch B): a finding's priority is its action's
+  // priorityScore, matched by issueId — the numbers then match by
+  // construction, and the export (which sorts issues by priority) picks
+  // the new value up automatically.
+  const actionByIssueId = new Map(actions.map(action => [action.issueId, action]))
+  for (const issue of issues) {
+    const action = actionByIssueId.get(issue.id)
+    if (action) issue.priority = action.priorityScore
+  }
   const checkSummary = aggregateCheckSummary(successfulPages.map(page => page.report))
-  const health = calculateHealth(successfulPages.map(page => page.report))
+  const health = calculateHealth(successfulPages.map(page => page.report), site.finalUrl)
   const first = successfulPages[0].report
   const firstPage = first.page
   const scores = categories.map(category => {

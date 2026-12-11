@@ -81,6 +81,42 @@ describe('website health model', () => {
     expect(model.journeys[0].rationale).toContain('no conversion analytics')
   })
 
+  it('does not infer a purchase journey for a site with no product or category page', () => {
+    const model = buildWebsiteHealthModel({
+      websiteUrl: 'https://example.com',
+      pages: [
+        { url: 'https://example.com/', title: 'Example' },
+        { url: 'https://example.com/work/project', title: 'Project' },
+        { url: 'https://example.com/contact', title: 'Contact us' },
+      ],
+      issues: [],
+      actions: [],
+      generatedAt: '2026-09-19T20:00:00.000Z',
+    })
+
+    // A portfolio has a contact page, so discovery-to-enquiry is fair —
+    // but nothing here can be bought, so there is no purchase journey.
+    expect(model.journeys.map(journey => journey.id)).toEqual(['discovery-to-contact'])
+    expect(model.journeys[0].pageUrls).toContain('https://example.com/contact')
+  })
+
+  it('still infers a purchase journey when the site has a product page', () => {
+    const model = buildWebsiteHealthModel({
+      websiteUrl: 'https://example.com',
+      pages: [
+        { url: 'https://example.com/', title: 'Example' },
+        { url: 'https://example.com/product/shoes', title: 'Shoes' },
+        { url: 'https://example.com/contact', title: 'Contact us' },
+      ],
+      issues: [],
+      actions: [],
+      generatedAt: '2026-09-19T20:00:00.000Z',
+    })
+
+    expect(model.journeys.map(journey => journey.id)).toContain('commerce')
+    expect(model.journeys.map(journey => journey.id)).toContain('discovery-to-contact')
+  })
+
   it('records the other already-measured web vitals as observations, in the same pattern as LCP', () => {
     const model = buildWebsiteHealthModel({
       websiteUrl: 'https://example.com',

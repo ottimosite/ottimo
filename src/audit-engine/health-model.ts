@@ -95,29 +95,34 @@ function categoryCoverage(
 }
 
 function journeyForPages(pages: PageHealth[], issues: AuditIssue[], actions: OptimizationAction[]): Journey[] {
+  // A journey is only inferred when the site actually has the pages the
+  // journey needs (Batch B): a portfolio with no product or category
+  // page must never be given a "Browse → purchase" journey. `types` is
+  // the set of page archetypes that can appear on the path; `requires`
+  // is the set at least one of which must be observed for the journey
+  // to be claimed at all.
   const candidates = [
-    { id: 'discovery-to-contact', name: 'Discovery → enquiry', types: new Set<PageArchetype>(['homepage', 'landing', 'service', 'contact']) },
-    { id: 'content-discovery', name: 'Search/content discovery', types: new Set<PageArchetype>(['homepage', 'category', 'article', 'service']) },
-    { id: 'commerce', name: 'Browse → purchase', types: new Set<PageArchetype>(['homepage', 'category', 'product', 'contact']) },
+    { id: 'discovery-to-contact', name: 'Discovery → enquiry', types: new Set<PageArchetype>(['homepage', 'landing', 'service', 'contact']), requires: new Set<PageArchetype>(['contact']) },
+    { id: 'content-discovery', name: 'Search/content discovery', types: new Set<PageArchetype>(['homepage', 'category', 'article', 'service']), requires: new Set<PageArchetype>(['category', 'article', 'service']) },
+    { id: 'commerce', name: 'Browse → purchase', types: new Set<PageArchetype>(['homepage', 'category', 'product', 'contact']), requires: new Set<PageArchetype>(['product', 'category']) },
   ]
 
-  return candidates.map(candidate => {
+  return candidates.flatMap(candidate => {
     const selected = pages.filter(page => candidate.types.has(page.archetype))
+    if (!selected.some(page => candidate.requires.has(page.archetype))) return []
     const urls = new Set(selected.map(page => page.url))
     const issueIds = issues.filter(issue => (issue.affectedPages ?? []).some(url => urls.has(url))).map(issue => issue.id)
     const actionIds = actions.filter(action => action.affectedPages.some(url => urls.has(url))).map(action => action.id)
-    return {
+    return [{
       id: candidate.id,
       name: candidate.name,
       pageUrls: selected.map(page => page.url),
       issueIds: [...new Set(issueIds)],
       actionIds: [...new Set(actionIds)],
       confidence: (selected.length >= 2 ? 'medium' : 'low') as 'high' | 'medium' | 'low',
-      rationale: selected.length
-        ? 'Inferred from observed URL structure and page archetypes; no conversion analytics are assumed.'
-        : 'No matching page archetypes were observed.',
-    }
-  }).filter(journey => journey.pageUrls.length)
+      rationale: 'Inferred from observed URL structure and page archetypes; no conversion analytics are assumed.',
+    }]
+  })
 }
 
 export function buildWebsiteHealthModel(input: {

@@ -55,7 +55,7 @@ function MetricCard({ metric }: { metric: MetricDefinition }) {
 // Exported for the shared public report (SharedAuditView, S12): the
 // presentational panels are the same report in both places, so the shared
 // view reuses them instead of re-rendering the audit a second way.
-export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<Audit['stats']>['performance']> | undefined }) {
+export function PerformancePanel({ metrics, entryPageUrl }: { metrics: NonNullable<NonNullable<Audit['stats']>['performance']> | undefined; entryPageUrl?: string }) {
   const definitions: MetricDefinition[] = [
     { label: 'Time to first byte', unit: 'ms', value: metrics?.ttfbMs, state: classifyThreshold(metrics?.ttfbMs, 800, 1800), meaning: 'How long the browser waited before the server started responding.', impact: 'A slow response delays everything that follows, especially on slower networks.', action: 'Check server processing time, caching, CDN coverage and backend requests.', benchmark: 'Good ≤ 800 ms · Needs improvement 801–1,800 ms · Needs attention > 1,800 ms' },
     { label: 'First contentful paint', unit: 'ms', value: metrics?.fcpMs, state: classifyThreshold(metrics?.fcpMs, 1800, 3000), meaning: 'How quickly the first piece of page content becomes visible.', impact: 'Earlier visible content makes a page feel faster and gives visitors immediate feedback.', action: 'Reduce render-blocking work, improve server response and prioritise above-the-fold assets.', benchmark: 'Good ≤ 1.8 s · Needs improvement 1.8–3 s · Needs attention > 3 s' },
@@ -66,6 +66,7 @@ export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable
   ]
   return <Card className="performance-panel">
     <div className="section-head"><div><span className="eyebrow">Performance translated</span><h2>What these numbers actually mean</h2></div><span className="standard-tag">Core Web Vitals</span></div>
+    <p className="performance-intro">Entry page (first measured page){entryPageUrl ? `: ${entryPageUrl}` : ''}. These numbers describe that page only — other pages have their own measurements in the evidence explorer.</p>
     <p className="performance-intro">Ottimo does not expect you to know what a millisecond or a layout-shift score means. Each measurement is translated into a plain-language status, its user impact and the practical next step.</p>
     <div className="metric-legend" aria-label="Performance status legend"><span className="metric-state metric-good">Good</span><span className="metric-state metric-needs-improvement">Needs improvement</span><span className="metric-state metric-poor">Needs attention</span></div>
     <div className="performance-explained-grid">{definitions.map(metric => <MetricCard key={metric.label} metric={metric} />)}</div>
@@ -129,7 +130,7 @@ function ActionPreview({ audit, actions }: { audit: Audit; actions: Optimization
       <div><strong>{verified}</strong><span>Verified</span></div>
     </div>
     <div className="audit-action-list">{visible.length ? visible.map(action => <Link className="audit-action-item" to="/app/recommendations" key={action.id}>
-      <span><Badge tone={action.severity}>{action.severity}</Badge><strong>{action.title}</strong><small>{action.priorityScore}/100 · {action.effort} effort · {blocked(action) ? 'Blocked by prerequisite' : action.lifecycleStatus.replace('_', ' ')}</small></span><span aria-hidden="true">→</span>
+      <span><Badge tone={action.severity}>{action.severity}</Badge><strong>{action.title}</strong><small>Priority {action.priorityScore}/100 · {action.effort} effort · {blocked(action) ? 'Blocked by prerequisite' : action.lifecycleStatus.replace('_', ' ')}</small></span><span aria-hidden="true">→</span>
     </Link>) : <p className="muted">No optimisation actions were generated for this audit.</p>}</div>
   </Card>
 }
@@ -154,10 +155,10 @@ export function HealthModelPanel({ audit }: { audit: Audit }) {
   }
   return <Card className="health-model-panel">
     <div className="section-head"><div><span className="eyebrow">Website intelligence</span><h2>How Ottimo understands this site</h2></div><span className="standard-tag">{model.pages.length} pages modelled</span></div>
-    <p className="performance-intro">This is the persistent interpretation layer behind the audit: page types, evidence and inferred journeys. Journey data describes structure only; traffic and conversion data require an external integration.</p>
+    <p className="performance-intro">How the pages in this audit link together, as the audit inferred them. These are page patterns, not real visitor journeys — Ottimo does not observe real visitors.</p>
     <div className="audit-summary-grid">
       <div><span className="muted">Page types</span><div className="profile-list">{Object.entries(archetypes).map(([type, count]: [string, number]) => <span key={type}><strong>{count}</strong> {archetypeLabel(type, count)}</span>)}</div>{archetypes.unknown ? <p className="muted">Ottimo does not assign a type to these pages. They were still measured — only the label is missing.</p> : null}</div>
-      <div><span className="muted">Journeys</span><div className="profile-list">{model.journeys.map((journey: Audit['healthModel'] extends infer M ? M extends { journeys: (infer J)[] } ? J : never : never) => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} {pluralise(journey.pageUrls.length, 'page')} · {journey.issueIds.length} {pluralise(journey.issueIds.length, 'finding')}</span>)}</div></div>
+      <div><span className="muted">Site structure</span><div className="profile-list">{model.journeys.map((journey: Audit['healthModel'] extends infer M ? M extends { journeys: (infer J)[] } ? J : never : never) => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} {pluralise(journey.pageUrls.length, 'page')} · {journey.issueIds.length} {pluralise(journey.issueIds.length, 'finding')}</span>)}</div></div>
     </div>
   </Card>
 }
@@ -424,7 +425,7 @@ export function AuditOverview() {
     <div className="audit-insight-grid"><EvidenceCoveragePanel audit={audit} /><ActionPreview audit={audit} actions={actions} /></div>
     <section id="audit-performance" className="audit-detail-section" aria-labelledby="audit-performance-heading">
       <div className="section-head"><div><span className="eyebrow">Performance evidence</span><h2 id="audit-performance-heading">How the page performed</h2><p className="section-subtitle">Start with the measured experience, then inspect resource-level attribution when useful.</p></div></div>
-      <PerformancePanel metrics={stats?.performance} />
+      <PerformancePanel metrics={stats?.performance} entryPageUrl={audit.healthModel?.pages[0]?.url ?? audit.url} />
       <ResourcePerformancePanel audit={audit} />
     </section>
     <section id="audit-intelligence" className="audit-detail-section" aria-labelledby="audit-intelligence-heading">
