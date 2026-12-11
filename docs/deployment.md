@@ -1,72 +1,75 @@
-# Ottimo deployment
+# Deploying Ottimo
 
-## Production
+Ottimo deploys as a Vite single-page application plus serverless functions
+(`netlify/functions/`), backed by Supabase Auth and PostgreSQL. The reference
+hosting setup is Netlify, configured by `netlify.toml` in the repo root; the
+same build can be hosted anywhere that can run the functions and serve the
+static output.
 
-Ottimo is deployed as a Vite single-page application.
+## Build
 
-- Production branch: `master`
-- Live site: <https://ottimo-site.netlify.app>
+- Node.js 24
+- Install: `npm install`
 - Build command: `npm run build`
 - Publish directory: `dist`
-- Node.js: 24
-- Hosting: Netlify
+- Production deploys are created from the `master` branch.
 
-`https://ottimo.site` is not attached to the deployment and does not resolve; the live site is the Netlify URL above.
+## Routing
 
-The repository remains the source of truth. Production deployments are created from `master`; feature branches and pull requests should use Netlify Deploy Previews.
+Ottimo uses client-side routing. `netlify.toml` configures rewrites to
+`/index.html` scoped to the authenticated application (`/app/*`) plus the
+explicit client routes `/start`, `/signin`, `/auth/error` and `/auth/confirm`,
+so direct navigation and refreshes work on application routes. Public pages
+are generated as real HTML files and are not covered by the SPA fallback, so
+they stay directly crawlable. Unknown routes return a real 404.
 
-## Current React Router fallback
-
-Ottimo uses client-side routing. `netlify.toml` configures rewrites to `/index.html` scoped to the authenticated application (`/app/*`) plus the explicit client routes `/start`, `/signin`, `/auth/error` and `/auth/confirm`, allowing direct navigation and refreshes on routes such as `/services`, `/app/dashboard`, `/app/audits/new`, and `/app/audits/:id`. Public pages are generated as real HTML files and are not covered by the SPA fallback, so they stay directly crawlable.
-
-The rewrite is not a redirect: the browser URL remains unchanged and React Router resolves the route in the application.
+The rewrite is not a redirect: the browser URL remains unchanged and React
+Router resolves the route in the application.
 
 ## Environment variables
 
-The production functions require eight server variables, set in Netlify → Site settings → Environment variables (Production, Deploy Previews and Branch deploys). Changing one requires a redeploy to take effect. Document non-secret variable names in `.env.example` and configure real values only in Netlify's environment settings. Never commit secrets.
+Set these in your hosting environment (on Netlify: Site settings →
+Environment variables). Changing one requires a redeploy to take effect.
+Document non-secret variable names in `.env.example` and configure real
+values only in the hosting environment. Never commit secrets.
 
 | Variable | Purpose |
 |---|---|
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key used for Auth API calls |
-| `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key — PostgREST rejects the anon key with `Invalid API key`). The service role also needs the table grants in `supabase/migrations/20261207195000_grant_service_role_data_access.sql` |
+| `SUPABASE_SECRET_KEY` | **Service-role key** (not the anon key — PostgREST rejects the anon key). Server-only; never expose it to the browser |
 | `OTTIMO_AUDIT_WORKER_SECRET` | Shared secret between `audit-start` and `audit-site-background`; audits return 503 without it |
-| `STRIPE_SECRET_KEY` | **Secret key** for Stripe billing (M5). Until it is set, checkout and the billing portal answer 503 and the free plan keeps working |
-| `STRIPE_WEBHOOK_SECRET` | Webhook signing secret (`whsec_...`) for `/.netlify/functions/billing-webhook`; without it the webhook cannot verify signatures |
-| `STRIPE_PRICE_IMPROVE` | Price id for the Improve plan — $199/month, 1 website |
-| `STRIPE_PRICE_PARTNER` | Price id for the Partner plan — $299/month, up to 3 websites |
+| `OPENROUTER_API_KEY` | Optional. Enables the AI explanation panel; without it the panel falls back honestly and `ai-explain` answers 503 |
+| `STRIPE_SECRET_KEY` | Optional. Stripe secret key for billing; until it is set, checkout and the billing portal answer 503 and the free plan keeps working |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret for `/.netlify/functions/billing-webhook`; without it the webhook cannot verify signatures |
+| `STRIPE_PRICE_IMPROVE` | Stripe price id for the Improve plan |
+| `STRIPE_PRICE_PARTNER` | Stripe price id for the Partner plan |
 
-Supabase Auth itself is configured in the Supabase dashboard: Site URL `https://ottimo-site.netlify.app`, custom SMTP for verification emails, and the Confirm-signup / Magic-link templates sending `TokenHash` to `/.netlify/functions/auth-verify` (see the README's authentication boundary).
+## Supabase setup
 
-## Production verification
+1. Create a Supabase project and apply the schema: `npx supabase link` then
+   `npx supabase db push` (preview first with `--dry-run`). Never run
+   `db reset --linked` against a hosted project.
+2. In the Supabase dashboard, set the Auth Site URL to your deployed site URL
+   and add the redirect URLs for `/.netlify/functions/auth-verify`, `/app/**`
+   and `/**`.
+3. Configure custom SMTP for sign-in mail, and set the Confirm-signup and
+   Magic-link templates to send their `TokenHash` to
+   `/.netlify/functions/auth-verify` (see the README's authentication
+   boundary).
 
-After a production deployment, verify at minimum:
+## After deploying, verify
 
-1. The home page loads over HTTPS.
-2. A public nested route loads directly.
-3. An application route loads directly.
-4. Refreshing a nested route does not return a host-level 404.
-5. Static assets load successfully.
-6. The URL onboarding flow opens from the public site.
-7. The audit demo can be opened without external credentials.
-8. Browser console errors are investigated rather than ignored.
-9. Mobile navigation remains keyboard and touch usable.
-10. The production build still passes the repository quality gate.
-11. Sign-in via a magic link lands on `/app/dashboard`.
-12. An audit can be started for a website in the signed-in workspace.
+1. The home page loads over HTTPS, and a public nested route loads directly.
+2. An application route loads directly; refreshing it does not 404.
+3. Sign-in via a magic link lands on `/app/dashboard`.
+4. An audit can be started for a website in the signed-in workspace.
+5. Static assets load, and browser console errors are investigated rather
+   than ignored.
 
 ## Pull requests
 
-Use a feature branch for product work. Netlify should create a Deploy Preview for the pull request. Review the preview before merging to `master`.
-
-Recommended flow:
-
-```text
-feature branch
-    -> pull request
-    -> GitHub quality gate
-    -> Netlify Deploy Preview
-    -> functional / responsive review
-    -> merge to master
-    -> Netlify production
-```
+Use a feature branch for product work. CI (the Quality Gate) is the merge
+gate: a PR is not done until all checks are green. There is no deploy
+preview in the reference setup — local verification plus CI are the
+pre-merge gates, and the production deploy after merge is the live check.

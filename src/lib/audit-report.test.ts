@@ -126,20 +126,32 @@ describe('audit report export',()=>{
   }
   it('summarises the score, top issue and fine lenses from the audit itself',()=>{
     const summary = executiveSummarySection(buildAuditReportHtml(audit,'Example'))
-    expect(summary).toContain('72/100')
-    expect(summary).toContain('Slow page')
-    expect(summary).toContain('high severity, Performance')
-    expect(summary).toContain('0 of 1 checks passed.')
+    // The export carries the audit page's longer summary, word for word
+    // (shared builder in audit-display.ts); only the lens label differs.
+    expect(summary).toContain('Example scored 72 out of 100. No pages were measured.')
+    expect(summary).toContain('Fix first')
+    expect(summary).toContain('Slow page — high severity.')
+    expect(summary).toContain('The page is slow.')
+    expect(summary).toContain('What is fine:')
+    expect(summary).toContain('0 checks passed out of 1 measured.')
     // Performance has the one issue; the other four measured lenses are fine.
-    expect(summary).toContain('No findings were recorded in Accessibility, SEO, Technical and AI readiness.')
+    expect(summary).toContain('Accessibility, SEO, Technical, and AI readiness had no open findings.')
+    expect(summary).toContain('What was not measured:')
+    expect(summary).toContain('Usability is not measured by the engine yet.')
     // The old boilerplate says nothing about the audit and must be gone.
     expect(summary).not.toContain('Ottimo interprets the evidence collected during this audit')
     expect(summary).not.toContain('This report reflects the saved audit state at the time it was generated.')
   })
+  it('labels the priority table column Overall severity and defines it in place',()=>{
+    const html = buildAuditReportHtml(audit, 'Example')
+    expect(html).toContain('<th>Overall severity</th>')
+    expect(html).not.toContain('<th>Impact</th>')
+    expect(html).toContain('Overall severity combines how serious an issue is with how widely it occurs. A high-severity issue found on two or more pages counts as critical overall, and a medium-severity issue on five or more pages counts as high. Severity in the findings below describes a single occurrence; overall severity describes the site as a whole.')
+  })
   it('says no findings were recorded, without throwing, for an audit with no issues',()=>{
     const html = buildAuditReportHtml({ ...audit, issues: [], actions: [] }, 'Example')
     expect(() => buildAuditReportHtml({ ...audit, issues: [], actions: [] }, 'Example')).not.toThrow()
-    expect(executiveSummarySection(html)).toContain('No findings were recorded.')
+    expect(executiveSummarySection(html)).toContain('No open findings were recorded.')
     expect(executiveSummarySection(html)).not.toContain('<li>')
   })
   it('says Not measured, without throwing, when the health score is undefined',()=>{
@@ -172,7 +184,7 @@ describe('audit report export',()=>{
   })
   it('omits the fine-lenses sentence when no lens was measured without issues',()=>{
     const html = buildAuditReportHtml({ ...audit, scores: [] }, 'Example')
-    expect(executiveSummarySection(html)).not.toContain('No findings were recorded in')
+    expect(executiveSummarySection(html)).not.toContain('had no open findings')
     expect(executiveSummarySection(html)).toContain('Slow page')
   })
   it('formats the Analysis metric as a human duration, not raw milliseconds',()=>{

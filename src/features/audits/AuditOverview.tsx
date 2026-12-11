@@ -12,13 +12,10 @@ import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
 import type { Audit, AuditIssue, OptimizationAction } from '../../types/domain'
 import {
-  AUDIT_SUMMARY_LENSES,
   buildCheckSummaryGroups,
-  buildExecutiveSummaryModel,
+  buildExecutiveSummaryText,
   checkCountsLine,
   checkCriterionLabel,
-  joinLabels,
-  plainWordsSummary,
   resourceDetail,
 } from '../../lib/audit-display'
 import { buildOptimizationActions } from '../../audit-engine/actions'
@@ -146,10 +143,8 @@ function ActionPreview({ audit, actions }: { audit: Audit; actions: Optimization
 
 /**
  * Longer executive summary (M5), using the Bard's decided template.
- * The shared builder in src/lib/audit-display.ts supplies the same
- * top-three sort, measured-lens rule and check counts as the export;
- * this render adds the page-only sentence per finding and the honest
- * "What was not measured" line.
+ * Wording comes from the shared builder in src/lib/audit-display.ts —
+ * the export renders the same text, so page and export cannot drift.
  */
 function ExecutiveSummary({ audit, websiteName, openIssues }: {
   audit: Audit
@@ -157,55 +152,29 @@ function ExecutiveSummary({ audit, websiteName, openIssues }: {
   openIssues: AuditIssue[]
 }) {
   const { measuredPageCount, failedPageCount, coverageTotal } = auditCoverage(audit)
-  const model = buildExecutiveSummaryModel(audit, openIssues)
-  const scoreLine = model.score === undefined
-    ? 'The health score was Not measured.'
-    : measuredPageCount === 0
-      ? `${websiteName} scored ${model.score} out of 100. No pages were measured.`
-      : coverageTotal > measuredPageCount
-        ? `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} of ${coverageTotal} pages measured.`
-        : `${websiteName} scored ${model.score} out of 100, based on ${measuredPageCount} ${pluralise(measuredPageCount, 'page')} measured.`
-
-  const pageLabel = (category: string) => AUDIT_SUMMARY_LENSES.find(lens => lens.key === category)?.pageLabel ?? category
-  const fineLabels = model.fineCategories.map(pageLabel)
-  const checksLine = model.checks !== undefined && model.checks > 0
-    ? `${model.passed} checks passed out of ${model.checks} measured.`
-    : ''
-  const fineLine = fineLabels.length
-    ? `${joinLabels(fineLabels, true)} had no open findings.`
-    : model.everyLensHasOpenFinding
-      ? 'Every lens has at least one open finding.'
-      : ''
-
-  const unmeasuredLabels = model.unmeasuredCategories.map(pageLabel)
-  const unmeasuredParts: string[] = []
-  if (unmeasuredLabels.length) {
-    unmeasuredParts.push(`${joinLabels(unmeasuredLabels, true)} ${unmeasuredLabels.length === 1 ? 'was' : 'were'} not measured in this audit.`)
-  }
-  if (!model.usabilityMeasured) unmeasuredParts.push('Usability is not measured by the engine yet.')
-  if (failedPageCount > 0) {
-    unmeasuredParts.push(`${failedPageCount} ${pluralise(failedPageCount, 'page')} could not be loaded${audit.partial ? ' — see the list above' : ''}.`)
-  }
+  const text = buildExecutiveSummaryText(audit, openIssues, {
+    websiteName,
+    labelStyle: 'page',
+    measuredPageCount,
+    failedPageCount,
+    coverageTotal,
+  })
 
   return <section id="audit-summary" className="audit-interpretation" aria-labelledby="takeaway-heading">
     <div className="section-head">
       <div><span className="eyebrow">Start with the meaning</span><h2 id="takeaway-heading">What should you take away?</h2><p className="section-subtitle">A quick reading of this audit before you dive into the technical detail.</p></div>
       <span className="audit-open-count">{openIssues.length} open {pluralise(openIssues.length, 'issue')}</span>
     </div>
-    <p><strong>{scoreLine}</strong></p>
+    <p><strong>{text.scoreLine}</strong></p>
     <h3>Fix first</h3>
-    {model.topIssues.length ? <ol>
-      {model.topIssues.map(issue => {
-        const pageCount = issue.affectedPages?.length ?? 0
-        const description = plainWordsSummary(issue)
-        return <li key={issue.id}>
-          <strong>{issue.title} — {issue.severity} severity.{pageCount ? ` Found on ${pageCount} ${pluralise(pageCount, 'page')}.` : ''}</strong>
-          {description ? <> {description}</> : null}
-        </li>
-      })}
+    {text.topItems.length ? <ol>
+      {text.topItems.map((item, index) => <li key={`${item.title}-${index}`}>
+        <strong>{item.title} — {item.severity} severity.{item.pageCount ? ` Found on ${item.pageCount} ${pluralise(item.pageCount, 'page')}.` : ''}</strong>
+        {item.description ? <> {item.description}</> : null}
+      </li>)}
     </ol> : <p>No open findings were recorded.</p>}
-    {(fineLine || checksLine) && <p><strong>What is fine:</strong> {[fineLine, checksLine].filter(Boolean).join(' ')}</p>}
-    {unmeasuredParts.length > 0 && <p><strong>What was not measured:</strong> {unmeasuredParts.join(' ')}</p>}
+    {(text.fineLine || text.checksLine) && <p><strong>What is fine:</strong> {[text.fineLine, text.checksLine].filter(Boolean).join(' ')}</p>}
+    {text.unmeasuredParts.length > 0 && <p><strong>What was not measured:</strong> {text.unmeasuredParts.join(' ')}</p>}
   </section>
 }
 

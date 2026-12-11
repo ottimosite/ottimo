@@ -15,9 +15,9 @@ Include:
 
 ## Repository safety
 
-Ottimo is currently a local/demo application and should not contain production credentials, private customer data, API keys, access tokens, or other secrets.
+Ottimo runs as a hosted service as well as locally. The repository must never contain production credentials, private customer data, API keys, access tokens, or other secrets — environment variable names and placeholders only.
 
-Demo organisations, URLs, contact details, audit results and screenshots must be fictional or explicitly public.
+Example organisations, URLs, contact details, audit results and screenshots in the repo must be fictional or explicitly public.
 
 Before publishing a deployment or repository:
 1. review the current working tree;

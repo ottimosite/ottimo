@@ -38,7 +38,7 @@ Use `npx supabase status` to inspect local service URLs and keys.
 
 Local Supabase is disposable and isolated from the hosted project. Use `npx supabase db reset` to reconstruct the database from the migrations in Git.
 
-Authentication and durable tenant state are Supabase-backed in production. The dashboard and websites pages still render local demo data; server-backed website listing is in progress. Do not assume every current UI operation is already using local Supabase.
+Authentication and durable tenant state are Supabase-backed; the local stack mirrors the hosted schema through the same migrations.
 
 ## Schema changes
 
@@ -72,17 +72,9 @@ Never use `db reset --linked` against the hosted project.
 
 ## Security
 
-- The hosted project reference is not a credential.
 - Never commit database passwords or access tokens.
 - Never expose Supabase secret/service-role credentials to browser code.
 - Browser-facing configuration must use a public/publishable credential appropriate to the current client integration.
 - Server-only credentials remain server-side.
 - RLS is part of the schema contract and is tested with database changes.
 
-## Current hosted project
-
-- Project: `ottimo`
-- Ref: `syeipxngeyvyynezsvxc`
-- Region: `eu-west-1`
-
-The project reference may be committed; credentials may not.

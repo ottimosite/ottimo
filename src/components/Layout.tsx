@@ -43,11 +43,16 @@ function useMenuFocus(open: boolean, closeMenu: () => void, toggleRef: React.Ref
 
 function WebsiteContextNav({ closeMenu }: { closeMenu: () => void }) {
   const location = useLocation()
-  const { id: auditId } = useParams()
   const websiteRouteMatch = location.pathname.match(/^\/app\/websites\/([^/]+)$/)
   const websiteIdFromQuery = new URLSearchParams(location.search).get('website')
-  const audit = auditId ? localRepository.findAudit(auditId) : undefined
-  const id = websiteRouteMatch?.[1] ?? websiteIdFromQuery ?? audit?.websiteId
+  // No audit-id lookup here: audits live on the server, so resolving an
+  // audit to its website from the local repository never worked in
+  // production — AuditContextNav covers audit pages instead.
+  const id = websiteRouteMatch?.[1] ?? websiteIdFromQuery
+  // Heading is the website's name when known locally (demo/e2e); in
+  // production the name is not available to the shell, so show the
+  // label alone rather than the raw website id.
+  const websiteName = id ? localRepository.findWebsite(id)?.name : undefined
 
   if (!id || location.pathname.endsWith('/new') || location.pathname.endsWith('/run')) return null
 
@@ -68,7 +73,7 @@ function WebsiteContextNav({ closeMenu }: { closeMenu: () => void }) {
   return <div className="website-context">
     <div className="website-context-heading">
       <span className="audit-context-label">Website</span>
-      <strong className="audit-context-title">{id}</strong>
+      {websiteName ? <strong className="audit-context-title">{websiteName}</strong> : null}
     </div>
     <nav aria-label="Website navigation">
       {links.map(([to, label]) => <NavLink key={to} to={to} end={label === 'Health'} onClick={closeMenu}>{label}</NavLink>)}

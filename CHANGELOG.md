@@ -28,7 +28,7 @@
 - Account management, legal pages and a support contact: change-email, delete-account and data export, Terms and Privacy pages (PR #370, M7, #342).
 - Shareable audit reports: a signed, expiring link to a read-only report view — one active link per audit, 30-day expiry, revocable (PR #380, S12, #372).
 - Local development from a fresh clone: `npm run setup:local` writes `.env` from the running local Supabase stack, and the local sign-up click-through now completes via a local magic-link template (PR #381).
-- Stripe billing with monthly subscriptions: Explore (free, 1 website, 10 audits a month), Improve ($199/month, 1 website) and Partner ($299/month, up to 3 websites), all in US dollars with UK customers paying the GBP equivalent; plan entitlements are enforced server-side in `audit-start` and `websites-add`, with Stripe Checkout, a billing portal, cancellation at period end, and a webhook that sets the workspace plan (PR #388, M5). No Stripe account exists yet, so checkout answers 503 until the keys are set.
+- Stripe billing with monthly subscriptions: Explore, Improve and Partner tiers; plan entitlements are enforced server-side in `audit-start` and `websites-add`, with Stripe Checkout, a billing portal, cancellation at period end, and a webhook that sets the workspace plan (PR #388, M5). Checkout answers 503 until the Stripe keys are configured.
 
 ### Changed
 
@@ -59,7 +59,7 @@
 
 ### Fixed
 
-- Audit worker runs on the Netlify free plan's 1024 MB default: `netlify.toml` sets only `timeout = 300` for `audit-site-background` — there is no memory setting, because configuring function memory needs a Pro plan. The worker was instead made lighter (`--disable-dev-shm-usage`, graphics off, server concurrency 2→1) so Chromium no longer crashes with `ERR_INSUFFICIENT_RESOURCES` (PR #334). An earlier draft set `memory = 2048` and failed the deploy; that setting was removed, not applied.
+- Audit worker runs within a 1024 MB function memory ceiling: `netlify.toml` sets only `timeout = 300` for `audit-site-background`, with no memory setting. The worker was instead made lighter (`--disable-dev-shm-usage`, graphics off, server concurrency 2→1) so Chromium no longer crashes with `ERR_INSUFFICIENT_RESOURCES` (PR #334). An earlier draft set `memory = 2048` and failed the deploy; that setting was removed, not applied.
 - Session revalidation no longer unmounts the workspace every 60 seconds: the background refresh no longer flips the loading flag, so the "Checking your session…" screen appears only on first load, and a failed background refresh keeps the current session (PR #334).
 - Audit run page no longer cancels its own status poll: the categories filter was rebuilt on every render, changing the effect dependency and cancelling the run as soon as the status update re-rendered, leaving the page on "Queued" forever with no polling and no error. The run page now also surfaces a stalled job after 10 minutes instead of polling forever (PR #334).
 - Storage-key validation rejected the two-segment `audit-jobs/latest/<websiteId>` key, so the new idempotency lookup threw `INVALID_STORAGE_KEY` before any audit could be queued; the key pattern now allows `audit-jobs/(latest/<id>|<id>)` (PR #335).
