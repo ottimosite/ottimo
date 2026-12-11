@@ -4,7 +4,7 @@ import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
 import type { Category } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
-import { formatDate, formatDuration, titleCase } from '../../lib/format'
+import { formatDate, formatDuration, pluralise, titleCase } from '../../lib/format'
 
 const categoryCopy: Record<Category, { title: string; body: string; next: string }> = {
   performance: { title: 'Performance you can feel', body: 'Find the rendering, asset and main-thread costs that slow down useful work.', next: 'Start with the largest contentful paint and the work that blocks interaction.' },
@@ -147,10 +147,10 @@ export function WebsiteDetail() {
 
       {model && <Card id="website-model" className="health-model-panel">
         <div className="section-head"><div><span className="eyebrow">Website model</span><h2>How Ottimo understands this website</h2></div><span className="standard-tag">v{model.version}</span></div>
-        <p className="performance-intro">Page structure and journeys are inferred from observable site evidence. They are not claims about actual user behaviour.</p>
+        <p className="performance-intro">How the pages in this audit link together, as the audit inferred them. These are page patterns, not real visitor journeys — Ottimo does not observe real visitors.</p>
         <div className="audit-summary-grid">
           <div><span className="muted">Page types</span><div className="profile-list">{Object.entries(model.pages.reduce<Record<string, number>>((counts, page) => ({ ...counts, [page.archetype]: (counts[page.archetype] ?? 0) + 1 }), {})).map(([type, count]) => <span key={type}><strong>{count}</strong> {type}</span>)}</div></div>
-          <div><span className="muted">Journeys</span><div className="profile-list">{model.journeys.length ? model.journeys.map(journey => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} pages · {journey.confidence} confidence</span>) : <span>No journeys inferred</span>}</div></div>
+          <div><span className="muted">Site structure</span><div className="profile-list">{model.journeys.filter(journey => journey.pageUrls.length > 0).length ? model.journeys.filter(journey => journey.pageUrls.length > 0).map(journey => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} {pluralise(journey.pageUrls.length, 'page')} · {journey.issueIds.length} {pluralise(journey.issueIds.length, 'finding')} · {journey.confidence} confidence</span>) : <span>No site-structure patterns were observed</span>}</div></div>
         </div>
         <div className="profile-list">{Object.entries(model.categoryCoverage).map(([category, status]) => <span key={category}><strong>{categoryLabels[category as Category] ?? titleCase(category)}</strong> · {status}</span>)}</div>
       </Card>}

@@ -137,6 +137,7 @@ describe('app', () => {
   it('exposes an evidence explorer with page and resource scope filters', () => {
     saveTestWorkspace()
     render(<MemoryRouter initialEntries={['/app/audits/audit-test-1']}><App /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /evidence view/i }))
     expect(screen.getByRole('heading', { name: /why was this finding reported/i })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: /evidence scope/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /resource-scoped/i })).toBeInTheDocument()
