@@ -651,17 +651,22 @@ describe('readPageIntelligence technology detection expansion', () => {
     vi.unstubAllGlobals()
   })
 
-  // Same minimal stand-in as the M8 block.
-  function fakeDocument({ html = '', scripts = [], links = [] }: {
+  // Same minimal stand-in as the M8 block, plus an optional generator
+  // meta tag for the Astro detector.
+  function fakeDocument({ html = '', scripts = [], links = [], generator }: {
     html?: string
     scripts?: string[]
     links?: Array<{ rel: string; href: string; type: string }>
+    generator?: string
   } = {}) {
     return {
       documentElement: { innerHTML: html },
       title: '',
       scripts: scripts.map(src => ({ src })),
       querySelector: (selector: string) => {
+        if (selector === 'meta[name="generator"]' && generator !== undefined) {
+          return { getAttribute: (name: string) => name === 'content' ? generator : null }
+        }
         if (selector.startsWith('meta[name="')) {
           return null
         }
@@ -681,11 +686,23 @@ describe('readPageIntelligence technology detection expansion', () => {
     }
   }
 
-  const techNames = (scripts: string[] = [], html = '', links: Array<{ rel: string; href: string; type: string }> = []) => {
-    vi.stubGlobal('document', fakeDocument({ html, scripts, links }))
+  const techSignals = (
+    scripts: string[] = [],
+    html = '',
+    links: Array<{ rel: string; href: string; type: string }> = [],
+    generator?: string,
+  ) => {
+    vi.stubGlobal('document', fakeDocument({ html, scripts, links, generator }))
     vi.stubGlobal('location', { href: 'https://example.com/' })
-    return readPageIntelligence().technology.map(t => t.name)
+    return readPageIntelligence().technology
   }
+
+  const techNames = (
+    scripts: string[] = [],
+    html = '',
+    links: Array<{ rel: string; href: string; type: string }> = [],
+    generator?: string,
+  ) => techSignals(scripts, html, links, generator).map(t => t.name)
 
   it('reports WooCommerce for plugin paths and WooCommerce scripts, not for near-misses', () => {
     expect(techNames([], '<link href="https://example.com/wp-content/plugins/woocommerce/assets/css/woocommerce.css">')).toContain('WooCommerce')
@@ -730,6 +747,28 @@ describe('readPageIntelligence technology detection expansion', () => {
     expect(techNames(['https://example.com/_nuxt/entry.abc123.js'])).not.toContain('Vue')
     expect(techNames([], '<script>window.__NUXT__ = {}</script>')).toContain('Nuxt')
     expect(techNames(['https://example.com/_nuxtjs/app.js'])).not.toContain('Nuxt')
+  })
+
+  it('reports Astro for _astro assets and the generator meta tag, not for near-misses', () => {
+    expect(techNames(['https://example.com/_astro/index.abc123.js'])).toContain('Astro')
+    expect(techNames([], '', [{ rel: 'stylesheet', href: 'https://example.com/_astro/index.css', type: 'text/css' }])).toContain('Astro')
+    expect(techNames([], '<link href="/_astro/page.css" rel="stylesheet">')).toContain('Astro')
+    expect(techNames([], '', [], 'Astro v5.12.0')).toContain('Astro')
+    expect(techNames(['https://example.com/js/astronomy.js'])).not.toContain('Astro')
+    expect(techNames(['https://example.com/_astrojs/app.js'])).not.toContain('Astro')
+    expect(techNames([], '<p>We love astro photography.</p>')).not.toContain('Astro')
+    expect(techNames([], '', [], 'Astroturf')).not.toContain('Astro')
+    expect(techNames([], '', [], 'WordPress 6.8')).not.toContain('Astro')
+  })
+
+  it('reports Netlify hosting at medium confidence for .netlify paths, not for near-misses', () => {
+    expect(techSignals(['https://example.com/.netlify/functions/hello.js']))
+      .toContainEqual(expect.objectContaining({ name: 'Netlify', category: 'hosting', confidence: 'medium' }))
+    expect(techNames([], '<script src="/.netlify/scripts/hud"></script>')).toContain('Netlify')
+    expect(techNames([], '', [{ rel: 'preload', href: 'https://example.com/.netlify/images/photo.jpg', type: 'image/jpeg' }])).toContain('Netlify')
+    expect(techNames(['https://example.com/js/mynetlify.js'])).not.toContain('Netlify')
+    expect(techNames(['https://example.com/netlify/app.js'])).not.toContain('Netlify')
+    expect(techNames([], '<p>Hosted with Netlify.</p>')).not.toContain('Netlify')
   })
 
   it('reports jQuery for jQuery library files, not for near-misses', () => {

@@ -146,6 +146,79 @@ const priorityAudit = {
   ],
 }
 
+const summaryAudit = {
+  ...partialAudit,
+  id: 'audit-summary',
+  score: 96,
+  health: {
+    ...partialAudit.health,
+    score: 96,
+    measuredCategories: ['performance', 'accessibility', 'seo', 'technical', 'ai'],
+    checks: 173,
+    passed: 159,
+    failed: 14,
+  },
+  scores: [
+    { category: 'performance', score: 98, measurement: 'measured' },
+    { category: 'accessibility', score: 88, measurement: 'measured' },
+    { category: 'seo', score: 100, measurement: 'measured' },
+    { category: 'technical', score: 100, measurement: 'measured' },
+    { category: 'ai', score: 92, measurement: 'measured' },
+  ],
+  issues: [
+    {
+      id: 'issue-contrast', category: 'accessibility', severity: 'high',
+      title: 'Elements must meet minimum colour contrast',
+      summary: 'Some text does not stand out enough from its background for everyone to read.',
+      impact: 'Low-contrast text is hard to read.', solution: 'Increase the contrast.',
+      effort: 'medium', priority: 90, status: 'open', confidence: 'high',
+      affectedPages: Array.from({ length: 5 }, (_, index) => `https://example.com/page-${index}/`),
+      affectedResources: [], evidenceCount: 5,
+      evidence: { status: 'measured', source: 'axe-core', details: 'Contrast failures were measured.' },
+    },
+    {
+      id: 'issue-llms', category: 'ai', severity: 'low',
+      title: 'No llms.txt for AI systems to read',
+      summary: 'There is no file at the site root telling AI systems what they may read.',
+      impact: 'AI systems have less guidance.', solution: 'Add an llms.txt file.',
+      effort: 'low', priority: 20, status: 'open', confidence: 'high',
+      affectedPages: Array.from({ length: 9 }, (_, index) => `https://example.com/page-${index}/`),
+      affectedResources: [], evidenceCount: 1,
+      evidence: { status: 'measured', source: 'browser', details: 'No llms.txt was found.' },
+    },
+  ],
+  actions: Array.from({ length: 6 }, (_, index) => ({
+    ...priorityAudit.actions[0],
+    id: `action-${index + 1}`,
+    issueId: `issue-${index + 1}`,
+    title: `Action ${index + 1}`,
+    priorityScore: 90 - index,
+    affectedPages: ['https://example.com/', 'https://example.com/about/'],
+    affectedResources: [
+      `https://example.com/images/action-${index + 1}-a-very-long-resource-name-that-keeps-going.png`,
+      'https://example.com/images/other.png',
+    ],
+  })),
+  failedPages: Array.from({ length: 8 }, (_, index) => ({
+    url: `https://example.com/failed-${index}/`,
+    code: 'browser_error',
+    message: 'page.content: Target page, context or browser has been closed',
+  })),
+  healthModel: {
+    ...partialAudit.healthModel,
+    pages: Array.from({ length: 9 }, (_, index) => ({
+      url: index === 0 ? 'https://example.com/' : `https://example.com/page-${index}/`,
+      archetype: 'page', observations: [], issueIds: [], actionIds: [],
+    })),
+  },
+  checkSummary: [
+    { criterion: 'lcp', category: 'performance', pagesPassed: 8, pagesFailed: 1, pagesUnavailable: 0, status: 'failed' },
+    { criterion: 'axe-color-contrast', category: 'accessibility', pagesPassed: 4, pagesFailed: 5, pagesUnavailable: 0, status: 'failed' },
+    { criterion: 'title', category: 'seo', pagesPassed: 9, pagesFailed: 0, pagesUnavailable: 0, status: 'passed' },
+    { criterion: 'llms-txt-present', category: 'ai', pagesPassed: 0, pagesFailed: 9, pagesUnavailable: 0, status: 'failed' },
+  ],
+}
+
 describe('AuditOverview partial audit', () => {
   it('shows plain language for failed pages, never raw engine jargon', async () => {
     repository.audits = () => [partialAudit] as never[]
@@ -257,5 +330,82 @@ describe('AuditOverview site structure and one scale (Batch B)', () => {
 
     expect(await screen.findByText(/Priority 85\/100/i)).toBeInTheDocument()
     expect(screen.getByText(/Fix the missing titles/i)).toBeInTheDocument()
+  })
+})
+
+describe('AuditOverview summary, reorder and checks (Batch C)', () => {
+  it('renders the longer executive summary from this audit’s own findings', async () => {
+    repository.audits = () => [summaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => summaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-summary')
+
+    expect(await screen.findByText('Example site scored 96 out of 100, based on 9 of 17 pages measured.')).toBeInTheDocument()
+    expect(screen.getByText(/Elements must meet minimum colour contrast — high severity\. Found on 5 pages\./)).toBeInTheDocument()
+    expect(screen.getAllByText(/Some text does not stand out enough from its background/)).toHaveLength(2)
+    expect(screen.getByText(/No llms\.txt for AI systems to read — low severity\. Found on 9 pages\./)).toBeInTheDocument()
+    expect(screen.getByText(/Performance, Search, and Technical had no open findings\. 159 checks passed out of 173 measured\./)).toBeInTheDocument()
+    expect(screen.getByText(/Usability is not measured by the engine yet\. 8 pages could not be loaded — see the list above\./)).toBeInTheDocument()
+  })
+
+  it('puts substance before chrome and renders the full distinct action list', async () => {
+    repository.audits = () => [summaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => summaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-summary')
+
+    await screen.findByRole('heading', { name: 'What should you take away?' })
+    const text = document.body.textContent ?? ''
+    const order = [
+      'What should you take away?',
+      'Overall health',
+      'Where the experience stands',
+      'Your optimisation queue',
+      'How the page performed',
+      'Evidence, meaning and recommendations',
+      'Checks passed',
+      'What Ottimo learned about the site',
+      'What this audit checked',
+    ].map(label => text.indexOf(label))
+    expect(order.every(index => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(screen.queryByText('Next decision')).not.toBeInTheDocument()
+    expect(screen.queryByText('Highest-impact actions')).not.toBeInTheDocument()
+
+    for (let index = 1; index <= 6; index += 1) {
+      expect(screen.getByText(`Action ${index}`)).toBeInTheDocument()
+    }
+    expect(screen.getByText(/action-1-a-very-long-resource-name.*\+1 more/)).toBeInTheDocument()
+    expect(screen.getAllByText(/2 affected pages/)).toHaveLength(6)
+  })
+
+  it('renders the passed-checks inventory grouped by lens', async () => {
+    repository.audits = () => [summaryAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => summaryAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview('audit-summary')
+
+    expect(await screen.findByRole('heading', { name: 'Checks passed' })).toBeInTheDocument()
+    expect(screen.getByText(/Every check the audit ran, grouped by lens/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Performance' })).toBeInTheDocument()
+    expect(screen.getByText(/Largest contentful paint \(LCP\)/)).toBeInTheDocument()
+    expect(screen.getByText(/passed on 8 of 9 pages, 1 failed/)).toBeInTheDocument()
+    expect(screen.getByText(/Axe rule: Color contrast/)).toBeInTheDocument()
+    expect(screen.getByText(/llms\.txt present/)).toBeInTheDocument()
+    expect(screen.getByText(/failed on 9 of 9 pages/)).toBeInTheDocument()
+  })
+
+  it('states honestly when an old audit has no recorded check inventory', async () => {
+    repository.audits = () => [partialAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview()
+
+    expect(await screen.findByRole('heading', { name: 'Checks passed' })).toBeInTheDocument()
+    expect(screen.getByText('Check results were not recorded for this audit.')).toBeInTheDocument()
   })
 })

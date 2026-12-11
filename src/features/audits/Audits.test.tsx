@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StrictMode } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { AUDIT_POLL_TIMEOUT_MS, ActiveAuditJobs, AuditList, NewAudit } from './Audits'
+import { AUDIT_POLL_TIMEOUT_MS, ActiveAuditJobs, AuditList, IssueTable, NewAudit } from './Audits'
 import { AuthenticationRequiredError } from '../../services/server-audit'
 import { RETURN_TO_KEY } from '../auth/return-to'
 
@@ -471,5 +471,52 @@ describe('NewAudit under StrictMode', () => {
     expect(screen.getByText('We could not complete the audit.')).toBeInTheDocument()
     expect(screen.getByText(/The audit could not be completed\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
+
+describe('IssueTable distinct rows and evidence detail (Batch C)', () => {
+  const longDetails = `${'selector '.repeat(90)}endmarker`
+  const issues = [
+    {
+      id: 'issue-image', category: 'accessibility', severity: 'high',
+      title: 'Images are missing alternative text', summary: 'An image has no alternative text.',
+      impact: 'Screen readers cannot describe it.', solution: 'Add alternative text.',
+      effort: 'low', priority: 80, status: 'open', confidence: 'high',
+      affectedPages: ['https://example.com/', 'https://example.com/about/'],
+      affectedResources: [
+        'https://example.com/images/hero-image.png',
+        'https://example.com/images/team-photo.png',
+      ],
+      evidenceCount: 2,
+      evidence: { status: 'measured', source: 'axe-core', details: longDetails },
+    },
+    {
+      id: 'issue-title', category: 'seo', severity: 'medium',
+      title: 'Page title is missing', summary: 'A page has no title.',
+      impact: 'Search results are weaker.', solution: 'Add a title.',
+      effort: 'low', priority: 60, status: 'open', confidence: 'high',
+      affectedPages: ['https://example.com/contact/'], affectedResources: [], evidenceCount: 1,
+      evidence: { status: 'measured', source: 'browser', details: 'No title element was found.' },
+    },
+  ]
+
+  it('shows the affected resource and page count, and searches resource URLs', () => {
+    render(<IssueTable issues={issues as never} />)
+
+    expect(screen.getByText('https://example.com/images/hero-image.png +1 more · 2 affected pages')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Search issues'), { target: { value: 'hero-image.png' } })
+    expect(screen.getByText('Images are missing alternative text')).toBeInTheDocument()
+    expect(screen.queryByText('Page title is missing')).not.toBeInTheDocument()
+  })
+
+  it('caps a long stored evidence detail in place while keeping the full text expandable', () => {
+    const { container } = render(<IssueTable issues={issues as never} />)
+
+    const summary = container.querySelector('details > summary')
+    expect(summary).not.toBeNull()
+    expect(summary?.textContent).toContain('Show full detail')
+    expect(summary?.textContent).not.toContain('endmarker')
+    expect(summary?.textContent?.length).toBeLessThan(longDetails.length)
+    expect(container.textContent).toContain(longDetails)
   })
 })

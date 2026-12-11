@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { categoryLabels } from '../../data/mock'
 import { Card, Badge } from '../../components/ui'
 import type { Audit, AuditIssue } from '../../types/domain'
+import { truncateEvidenceDetails } from '../../lib/audit-display'
 
 /**
  * What a stored evidence value actually measures (M12). The stored
@@ -83,7 +84,9 @@ function EvidenceItem({ issue, audit }: { issue: AuditIssue; audit: Audit }) {
         {observedValue && <div><strong>{observedValue.label}</strong><span>{observedValue.text}</span></div>}
         <div><strong>Source</strong><span>{evidence?.source ?? 'Unavailable'}</span></div>
         {evidence?.observedAt && <div><strong>Observed</strong><span>{evidence.observedAt}</span></div>}
-        <div><strong>Detail</strong><span>{evidence?.details ?? 'Supporting evidence details were not retained in this audit record.'}</span></div>
+        <div><strong>Detail</strong>{evidence?.details && evidence.details.length > 600
+          ? <details><summary>{truncateEvidenceDetails(evidence.details)} Show full detail</summary><p>{evidence.details}</p></details>
+          : <span>{evidence?.details ?? 'Supporting evidence details were not retained in this audit record.'}</span>}</div>
         {pages.length > 0 && <div><strong>Affected pages</strong><ul>{pages.slice(0, 8).map(page => <li key={page}><code>{page}</code></li>)}</ul>{pages.length > 8 && <small>+ {pages.length - 8} more pages</small>}</div>}
         {resources.length > 0 && <div><strong>Affected resources</strong><ul>{resources.slice(0, 8).map(resource => <li key={resource}><code>{resource}</code></li>)}</ul>{resources.length > 8 && <small>+ {resources.length - 8} more resources</small>}</div>}
         {observations.length > 0 && <div><strong>Related measurements</strong><ul>{observations.map(observation => <li key={observation.id}>{observation.name} — {observation.text} — {observation.page}</li>)}</ul></div>}
