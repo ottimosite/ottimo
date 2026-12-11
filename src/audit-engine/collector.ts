@@ -191,6 +191,12 @@ export const readPageIntelligence = () => {
   if (scripts.some(s => fileToken(s, 'angular')) || /ng-version\s*=|ng-app/.test(text)) add('Angular','framework','Angular markers detected in rendered document','medium')
   if (scripts.some(s => fileToken(s, 'svelte')) || /__sveltekit_/.test(text)) add('Svelte','framework','Svelte markers detected in rendered document','medium')
   if (scripts.some(s => /\/_nuxt\//i.test(s)) || text.includes('/_nuxt/') || /__NUXT__/.test(text)) add('Nuxt','framework','Nuxt.js markers detected in rendered document','medium')
+  // Astro and Netlify use distinctive build/hosting paths, never bare
+  // name substrings: /_astro/ assets or an Astro generator meta tag,
+  // and /.netlify/ hosting paths. A page merely mentioning either name
+  // in prose or in an unrelated filename is not evidence.
+  if (scripts.some(s => /\/_astro\//i.test(s)) || links.some(l => /\/_astro\//i.test(l.href)) || text.includes('/_astro/') || /^astro\b/i.test(meta('generator') ?? '')) add('Astro','framework','Astro markers detected in rendered document','medium')
+  if (scripts.some(s => /\/\.netlify\//i.test(s)) || links.some(l => /\/\.netlify\//i.test(l.href)) || text.includes('/.netlify/')) add('Netlify','hosting','Netlify hosting paths detected','medium')
   if (scripts.some(s => fileToken(s, 'jquery'))) add('jQuery','library','jQuery library file detected','medium')
   const styleAssets = links.map(l => l.href)
   if ([...scripts, ...styleAssets].some(u => /cdn\.tailwindcss\.com/i.test(u) || fileToken(u, 'tailwind'))) add('Tailwind','framework','Tailwind CDN/stylesheet detected','medium')

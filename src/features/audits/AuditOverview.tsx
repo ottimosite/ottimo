@@ -10,7 +10,8 @@ import { formatDate, formatDuration, pluralise } from '../../lib/format'
 import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
-import type { Audit, OptimizationAction } from '../../types/domain'
+import type { Audit, AuditIssue, Category, OptimizationAction } from '../../types/domain'
+import { checkCountsLine, checkCriterionLabel, resourceDetail } from '../../lib/audit-display'
 import { buildOptimizationActions } from '../../audit-engine/actions'
 import { blockingDependencies } from '../../audit-engine/action-dependencies'
 import { AuditCommandCentre2 } from './AuditCommandCentre2'
@@ -116,7 +117,10 @@ export function EvidenceCoveragePanel({ audit }: { audit: Audit }) {
 }
 
 function ActionPreview({ audit, actions }: { audit: Audit; actions: OptimizationAction[] }) {
-  const visible = actions.slice().sort((a, b) => b.priorityScore - a.priorityScore || a.title.localeCompare(b.title)).slice(0, 4)
+  // M7/M14: the audit page carries the full action list, not a top-four
+  // preview. Recommendations remains the working queue; every row still
+  // links there.
+  const visible = actions.slice().sort((a, b) => b.priorityScore - a.priorityScore || a.title.localeCompare(b.title))
   const blocked = (action: OptimizationAction) => blockingDependencies(actions, action).some(item => item.lifecycleStatus !== 'resolved')
   const ready = actions.filter(action => action.lifecycleStatus === 'planned' && !blocked(action)).length
   const active = actions.filter(action => action.lifecycleStatus === 'in_progress' || action.lifecycleStatus === 'verification').length
@@ -129,10 +133,154 @@ function ActionPreview({ audit, actions }: { audit: Audit; actions: Optimization
       <div><strong>{actions.filter(action => blocked(action)).length}</strong><span>Blocked</span></div>
       <div><strong>{verified}</strong><span>Verified</span></div>
     </div>
-    <div className="audit-action-list">{visible.length ? visible.map(action => <Link className="audit-action-item" to="/app/recommendations" key={action.id}>
-      <span><Badge tone={action.severity}>{action.severity}</Badge><strong>{action.title}</strong><small>Priority {action.priorityScore}/100 · {action.effort} effort · {blocked(action) ? 'Blocked by prerequisite' : action.lifecycleStatus.replace('_', ' ')}</small></span><span aria-hidden="true">→</span>
-    </Link>) : <p className="muted">No optimisation actions were generated for this audit.</p>}</div>
+    <div className="audit-action-list">{visible.length ? visible.map(action => {
+      const detail = resourceDetail(action.affectedResources)
+      const pageCount = action.affectedPages.length
+      return <Link className="audit-action-item" to="/app/recommendations" key={action.id}>
+        <span><Badge tone={action.severity}>{action.severity}</Badge><strong>{action.title}</strong>{detail ? <small className="muted">{detail}</small> : null}<small>Priority {action.priorityScore}/100 · {action.effort} effort · {blocked(action) ? 'Blocked by prerequisite' : action.lifecycleStatus.replace('_', ' ')}{pageCount ? ` · ${pageCount} affected ${pluralise(pageCount, 'page')}` : ''}</small></span><span aria-hidden="true">→</span>
+      </Link>
+    }) : <p className="muted">No optimisation actions were generated for this audit.</p>}</div>
   </Card>
+}
+
+const severityRank: Record<AuditIssue['severity'], number> = { critical: 4, high: 3, medium: 2, low: 1 }
+
+const summaryLenses: Array<{ key: Category; label: string }> = [
+  { key: 'performance', label: 'Performance' },
+  { key: 'accessibility', label: 'Accessibility' },
+  { key: 'seo', label: 'Search' },
+  { key: 'technical', label: 'Technical' },
+  { key: 'ai', label: 'AI readiness' },
+]
+
+const joinLabels = (labels: string[]): string => {
+  if (labels.length <= 1) return labels[0] ?? ''
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`
+  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`
+}
+
+/**
+ * One plain-words sentence for a top finding, taken only from the
+ * finding's own summary and shortened at a word boundary. Nothing is
+ * generated or invented; a missing or title-identical summary adds no
+ * sentence rather than repeating the title.
+ */
+function plainWords(issue: AuditIssue): string {
+  const summary = issue.summary.trim()
+  if (!summary || summary === issue.title.trim()) return ''
+  if (summary.length <= 160) return /[.!?]$/.test(summary) ? summary : `${summary}.`
+  const cut = summary.slice(0, 160)
+  const boundary = cut.lastIndexOf(' ')
+  return `${boundary > 80 ? cut.slice(0, boundary) : cut}…`
+}
+
+/**
+ * Longer executive summary (M5), using the Bard's decided template.
+ * It mirrors executiveSummary in src/lib/audit-report.ts — same top-3
+ * sort (priority desc, severity rank desc), measured-lens rule and
+ * check counts — while adding the page-only sentence per finding and
+ * the honest "What was not measured" line. The export module is out
+ * of scope for this batch, so keep the shared rules in sync by hand.
+ */
+function ExecutiveSummary({ audit, websiteName, openIssues, topIssues }: {
+  audit: Audit
+  websiteName: string
+  openIssues: AuditIssue[]
+  topIssues: AuditIssue[]
+}) {
+  const { measuredPageCount, failedPageCount, coverageTotal } = auditCoverage(audit)
+  const scoreLine = audit.health?.score === undefined
+    ? 'The health score was Not measured.'
+    : measuredPageCount === 0
+      ? `${websiteName} scored ${audit.health.score} out of 100. No pages were measured.`
+      : coverageTotal > measuredPageCount
+        ? `${websiteName} scored ${audit.health.score} out of 100, based on ${measuredPageCount} of ${coverageTotal} pages measured.`
+        : `${websiteName} scored ${audit.health.score} out of 100, based on ${measuredPageCount} ${pluralise(measuredPageCount, 'page')} measured.`
+
+  const measuredLens = (key: Category) =>
+    (audit.scores ?? []).some(score => score.category === key && score.measurement === 'measured')
+  const openCategories = new Set(openIssues.map(issue => issue.category))
+  const fineLabels = summaryLenses
+    .filter(lens => measuredLens(lens.key) && !openCategories.has(lens.key))
+    .map(lens => lens.label)
+  const everyLensHasOpenFinding = summaryLenses.every(lens => openCategories.has(lens.key))
+  const checksLine = audit.health && audit.health.checks > 0
+    ? `${audit.health.passed} checks passed out of ${audit.health.checks} measured.`
+    : ''
+  const fineLine = fineLabels.length
+    ? `${joinLabels(fineLabels)} had no open findings.`
+    : everyLensHasOpenFinding
+      ? 'Every lens has at least one open finding.'
+      : ''
+
+  const unmeasuredLabels = summaryLenses
+    .filter(lens => !measuredLens(lens.key))
+    .map(lens => lens.label)
+  const usabilityMeasured = measuredLens('usability')
+  const unmeasuredParts: string[] = []
+  if (unmeasuredLabels.length) {
+    unmeasuredParts.push(`${joinLabels(unmeasuredLabels)} ${unmeasuredLabels.length === 1 ? 'was' : 'were'} not measured in this audit.`)
+  }
+  if (!usabilityMeasured) unmeasuredParts.push('Usability is not measured by the engine yet.')
+  if (failedPageCount > 0) {
+    unmeasuredParts.push(`${failedPageCount} ${pluralise(failedPageCount, 'page')} could not be loaded${audit.partial ? ' — see the list above' : ''}.`)
+  }
+
+  return <section id="audit-summary" className="audit-interpretation" aria-labelledby="takeaway-heading">
+    <div className="section-head">
+      <div><span className="eyebrow">Start with the meaning</span><h2 id="takeaway-heading">What should you take away?</h2><p className="section-subtitle">A quick reading of this audit before you dive into the technical detail.</p></div>
+      <span className="audit-open-count">{openIssues.length} open {pluralise(openIssues.length, 'issue')}</span>
+    </div>
+    <p><strong>{scoreLine}</strong></p>
+    <h3>Fix first</h3>
+    {topIssues.length ? <ol>
+      {topIssues.map(issue => {
+        const pageCount = issue.affectedPages?.length ?? 0
+        const description = plainWords(issue)
+        return <li key={issue.id}>
+          <strong>{issue.title} — {issue.severity} severity.{pageCount ? ` Found on ${pageCount} ${pluralise(pageCount, 'page')}.` : ''}</strong>
+          {description ? <> {description}</> : null}
+        </li>
+      })}
+    </ol> : <p>No open findings were recorded.</p>}
+    {(fineLine || checksLine) && <p><strong>What is fine:</strong> {[fineLine, checksLine].filter(Boolean).join(' ')}</p>}
+    {unmeasuredParts.length > 0 && <p><strong>What was not measured:</strong> {unmeasuredParts.join(' ')}</p>}
+  </section>
+}
+
+/**
+ * Passed-checks inventory page half (M13 / queue item 8). This mirrors
+ * checkSummarySection in src/lib/audit-report.ts exactly: the five
+ * lenses first, any other stored category after them, the same labels,
+ * count wording and old-audit fallbacks.
+ */
+function ChecksPassedSection({ audit }: { audit: Audit }) {
+  const summary = audit.checkSummary
+  const groups: Category[] = summaryLenses.map(lens => lens.key)
+  for (const entry of summary ?? []) {
+    if (!groups.includes(entry.category)) groups.push(entry.category)
+  }
+
+  return <section id="audit-checks" className="audit-detail-section" aria-labelledby="audit-checks-heading">
+    <Card>
+      <div className="section-head"><div><span className="eyebrow">Check inventory</span><h2 id="audit-checks-heading">Checks passed</h2></div></div>
+      {summary === undefined
+        ? <p className="muted">Check results were not recorded for this audit.</p>
+        : summary.length === 0
+          ? <p className="muted">No checks were recorded for this audit.</p>
+          : <>
+            <p className="muted">Every check the audit ran, grouped by lens — including checks that failed or passed on only some pages.</p>
+            {groups.map(category => {
+              const entries = summary.filter(entry => entry.category === category)
+              if (!entries.length) return null
+              return <div key={category}>
+                <h3>{categoryLabels[category]}</h3>
+                <ul>{entries.map(entry => <li key={`${entry.category}-${entry.criterion}`}><strong>{checkCriterionLabel(entry.criterion)}</strong> — {checkCountsLine(entry)}</li>)}</ul>
+              </div>
+            })}
+          </>}
+    </Card>
+  </section>
 }
 
 function EngineerDiagnostics({ audit }: { audit: Audit }) {
@@ -351,7 +499,7 @@ export function AuditOverview() {
 
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
-  const topIssues = openIssues.slice().sort((a, b) => b.priority - a.priority).slice(0, 3)
+  const topIssues = openIssues.slice().sort((a, b) => b.priority - a.priority || severityRank[b.severity] - severityRank[a.severity]).slice(0, 3)
   const actions = audit.actions?.length ? audit.actions : buildOptimizationActions(audit.issues)
   const screenshotUrl = stats?.screenshotUrl ?? screenshotFor(audit.url)
   return <div className="stack audit-overview">
@@ -387,7 +535,6 @@ export function AuditOverview() {
     </Card>}
 
     <AuditCommandCentre2 audit={audit} actions={actions} />
-    <AIDecisionPanel audit={audit} />
     <nav className="audit-detail-nav" aria-label="Audit sections">
       <a href="#evidence-explorer">Evidence</a>
       <a href="#audit-action-queue">Actions</a>
@@ -396,25 +543,7 @@ export function AuditOverview() {
       {audit.comparison && <a href="#audit-changes">Changes</a>}
       <a href="#findings">Findings</a>
     </nav>
-    <EvidenceExplorer audit={audit} />
-    <section id="audit-decision" className="audit-primary-decision">
-      <div><span className="eyebrow">Next decision</span><h2>{openIssues.length ? 'Turn the highest-impact finding into action.' : 'Review the evidence and verify what is already resolved.'}</h2><p>{openIssues.length ? 'The audit has unresolved findings. Use the decision queue to work through priority, effort and dependencies without losing the evidence behind each action.' : 'No unresolved findings are recorded. Review comparison and verification evidence to understand what changed.'}</p></div>
-      <Link className="btn btn-primary primary-action" to={openIssues.length ? "#audit-action-queue" : audit.comparison ? "#audit-changes" : "#findings"}>{openIssues.length ? 'Review the action queue ↓' : audit.comparison ? 'Review changes →' : 'Review findings →'}</Link>
-    </section>
-    <StandardsCard audit={audit} />
-
-    <section className="audit-interpretation" aria-labelledby="takeaway-heading">
-      <div className="section-head">
-        <div><span className="eyebrow">Start with the meaning</span><h2 id="takeaway-heading">What should you take away?</h2><p className="section-subtitle">A quick reading of this audit before you dive into the technical detail.</p></div>
-        <span className="audit-open-count">{openIssues.length} open issue{openIssues.length === 1 ? '' : 's'}</span>
-      </div>
-      <div className="interpretation-grid">
-        <article className="interpretation-item"><span className="interpretation-number" aria-hidden="true">{openIssues.length}</span><div><span className="interpretation-label">Open issues</span><strong>{openIssues.length ? 'Things that need action' : 'Nothing currently needs action'}</strong><p>{openIssues.length ? 'Findings Ottimo has enough evidence to turn into a concrete task.' : 'No unresolved findings were recorded in this audit.'}</p></div></article>
-        <article className="interpretation-item"><span className="interpretation-number" aria-hidden="true">{topIssues.length}</span><div><span className="interpretation-label">Priority actions</span><strong>{topIssues.length ? 'Actions surfaced' : 'No priority actions'}</strong><p>{topIssues.length ? 'Start with the actions that combine meaningful impact with available evidence.' : 'There is no open action to prioritise right now.'}</p></div></article>
-        <article className="interpretation-item"><span className="interpretation-number" aria-hidden="true">{audit.issues.filter(issue => issue.evidence?.status === 'measured').length}</span><div><span className="interpretation-label">Measured findings</span><strong>Backed by evidence</strong><p>Measured observations stay separate from assumptions so the report does not invent certainty.</p></div></article>
-      </div>
-    </section>
-
+    <ExecutiveSummary audit={audit} websiteName={website.name} openIssues={openIssues} topIssues={topIssues} />
     <div className="audit-summary-grid audit-health-row">
       <Card className="audit-health">
         <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} <small className="muted">{coverageLine(audit)}</small> {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
@@ -422,12 +551,17 @@ export function AuditOverview() {
       </Card>
       <Card className="open-issues-card"><span className="muted">Open issues</span><strong className="big-number">{openIssues.length}</strong><div className="severity-list">{Object.entries(severityCounts).map(([severity, count]) => <span key={severity}><Badge tone={severity}>{severity}</Badge> {count}</span>)}</div></Card>
     </div>
+    <Card><div className="section-head"><div><span className="eyebrow">Health by domain</span><h2>Where the experience stands</h2></div><span className="muted">/100</span></div><div className="score-list">{audit.scores.map(score => <div className="score-row" key={score.category}><span>{categoryLabels[score.category]}</span>{score.score === undefined ? <span className="muted">Not measured</span> : <><Progress value={score.score} /><strong>{score.score}</strong></>}</div>)}</div></Card>
     <div className="audit-insight-grid"><EvidenceCoveragePanel audit={audit} /><ActionPreview audit={audit} actions={actions} /></div>
     <section id="audit-performance" className="audit-detail-section" aria-labelledby="audit-performance-heading">
       <div className="section-head"><div><span className="eyebrow">Performance evidence</span><h2 id="audit-performance-heading">How the page performed</h2><p className="section-subtitle">Start with the measured experience, then inspect resource-level attribution when useful.</p></div></div>
       <PerformancePanel metrics={stats?.performance} entryPageUrl={audit.healthModel?.pages[0]?.url ?? audit.url} />
       <ResourcePerformancePanel audit={audit} />
     </section>
+    <EvidenceExplorer audit={audit} />
+    <AIDecisionPanel audit={audit} />
+    <section id="findings"><Card><div className="section-head"><div><span className="eyebrow">Full findings</span><h2>Evidence, meaning and recommendations</h2></div><span className="muted">Search, filter and sort the audit</span></div><IssueTable issues={audit.issues} /></Card></section>
+    <ChecksPassedSection audit={audit} />
     <section id="audit-intelligence" className="audit-detail-section" aria-labelledby="audit-intelligence-heading">
       <div className="section-head"><div><span className="eyebrow">Website intelligence</span><h2 id="audit-intelligence-heading">What Ottimo learned about the site</h2><p className="section-subtitle">Search, technology, social discovery and page-model signals are grouped here instead of competing with the primary decision flow.</p></div></div>
       <IntelligencePanel stats={stats} />
@@ -438,14 +572,13 @@ export function AuditOverview() {
       <ChangePanel audit={audit} />
     </section>}
     {mode === 'engineer' && <EngineerDiagnostics audit={audit} />}
+    <StandardsCard audit={audit} />
     <details className="audit-secondary-details">
       <summary>Technical page evidence and raw website statistics</summary>
       <div className="audit-secondary-details__content">
     <div className="audit-evidence-grid"><Card className="screenshot-card"><div className="section-head"><div><span className="eyebrow">Visual evidence</span><h2>Page snapshot</h2></div><a href={screenshotUrl} target="_blank" rel="noreferrer">Open full image ↗</a></div><div className="screenshot-frame"><img src={screenshotUrl} alt={`Screenshot preview of ${audit.url}`} loading="lazy" /></div><small>Generated through the optional screenshot adapter. It may take a moment to appear.</small></Card><Card><span className="eyebrow">Page profile</span><h2>What we found</h2><div className="profile-list"><span><strong>{stats?.language || '—'}</strong> document language</span><span><strong>{formatStat(stats?.wordCount)}</strong> visible words</span><span><strong>{stats?.title ? 'Present' : '—'}</strong> page title</span><span><strong>{stats?.source === 'live' ? 'Fetched' : 'Fixture'}</strong> evidence source</span></div></Card></div>
     <section className="audit-stat-grid" aria-label="Website statistics"><Card><span className="stat-icon">Aa</span><strong>{formatStat(stats?.htmlBytes, ' bytes')}</strong><small>Fetched HTML size</small></Card><Card><span className="stat-icon">◈</span><strong>{formatStat(stats?.imageCount)}</strong><small>Images detected</small></Card><Card><span className="stat-icon">↗</span><strong>{formatStat(stats?.linkCount)}</strong><small>Links detected</small></Card><Card><span className="stat-icon">↗</span><strong>{formatStat(stats?.externalLinkCount)}</strong><small>External links</small></Card><Card><span className="stat-icon">H</span><strong>{formatStat(stats?.headingCount)}</strong><small>Headings detected</small></Card><Card><span className="stat-icon">JS</span><strong>{formatStat(stats?.scriptCount)}</strong><small>Scripts detected</small></Card><Card><span className="stat-icon">▣</span><strong>{formatStat(stats?.formCount)}</strong><small>Forms detected</small></Card><Card><span className="stat-icon">✓</span><strong>{formatStat(stats?.buttonCount)}</strong><small>Buttons detected</small></Card></section>
-    <div className="grid-2"><Card><div className="section-head"><div><span className="eyebrow">Health by domain</span><h2>Where the experience stands</h2></div><span className="muted">/100</span></div><div className="score-list">{audit.scores.map(score => <div className="score-row" key={score.category}><span>{categoryLabels[score.category]}</span>{score.score === undefined ? <span className="muted">Not measured</span> : <><Progress value={score.score} /><strong>{score.score}</strong></>}</div>)}</div></Card><Card><div className="section-head"><div><span className="eyebrow">Start here</span><h2>Highest-impact actions</h2></div></div><div className="action-list">{topIssues.map(issue => <Link className="action" to="/app/recommendations" key={issue.id}><span><strong>{issue.title}</strong><small>{issue.effort} effort · {categoryLabels[issue.category]}</small></span><span>→</span></Link>)}</div></Card></div>
     </div>
     </details>
-    <section id="findings"><Card><div className="section-head"><div><span className="eyebrow">Full findings</span><h2>Evidence, meaning and recommendations</h2></div><span className="muted">Search, filter and sort the audit</span></div><IssueTable issues={audit.issues} /></Card></section>
   </div>
 }

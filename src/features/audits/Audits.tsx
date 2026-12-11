@@ -8,7 +8,8 @@ import { localRepository } from '../../services/local-repository'
 import type { AuditJob } from '../../services/persistence'
 import type { Audit, Category, Severity, Status } from '../../types/domain'
 import { Badge, Button, Card, PageHeading, Progress } from '../../components/ui'
-import { formatDate, formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime, pluralise } from '../../lib/format'
+import { resourceDetail, truncateEvidenceDetails } from '../../lib/audit-display'
 import { isValidUrl, normaliseUrl, canonicaliseUrl } from '../../lib/validation'
 import { compareAudits } from '../../audit-engine/audit-comparison'
 import { verifyActions } from '../../audit-engine/verification'
@@ -352,7 +353,7 @@ export function IssueTable({ issues }: { issues: Audit['issues'] }) {
   const [status, setStatus] = useState('all')
   const shown = useMemo(
     () => issues
-      .filter(issue => (severity === 'all' || issue.severity === severity) && (status === 'all' || issue.status === status) && `${issue.title} ${issue.summary}`.toLowerCase().includes(search.toLowerCase()))
+      .filter(issue => (severity === 'all' || issue.severity === severity) && (status === 'all' || issue.status === status) && `${issue.title} ${issue.summary} ${(issue.affectedResources ?? []).join(' ')}`.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => b.priority - a.priority),
     [issues, search, severity, status],
   )
@@ -366,6 +367,9 @@ export function IssueTable({ issues }: { issues: Audit['issues'] }) {
     <div className="issue-list">
       {shown.map(issue => {
         const evidence = issue.evidence
+        const detail = resourceDetail(issue.affectedResources)
+        const affectedPageCount = issue.affectedPages?.length ?? 0
+        const evidenceDetails = evidence?.details
         const severityMeaning = issue.severity === 'critical'
           ? 'A failure with a potentially severe effect on access, functionality or discoverability.'
           : issue.severity === 'high'
@@ -385,6 +389,7 @@ export function IssueTable({ issues }: { issues: Audit['issues'] }) {
             <div><Badge tone={issue.severity}>{issue.severity}</Badge> <span className="muted">{categoryLabels[issue.category as Category]}</span><h3>{issue.title}</h3></div>
             <div className="issue-priority"><strong>Priority {issue.priority}</strong><small>higher means more urgent to investigate</small></div>
           </div>
+          {(detail || affectedPageCount > 0) && <p className="muted">{detail}{detail && affectedPageCount > 0 ? ' · ' : ''}{affectedPageCount > 0 ? `${affectedPageCount} affected ${pluralise(affectedPageCount, 'page')}` : ''}</p>}
           <div className="issue-explanation">
             <div><small>What we found</small><p>{issue.summary}</p></div>
             <div><small>Why it matters</small><p>{issue.impact}</p></div>
@@ -393,7 +398,9 @@ export function IssueTable({ issues }: { issues: Audit['issues'] }) {
           </div>
           {issue.criterion && <p className="criterion"><strong>Standard:</strong> {issue.criterion}</p>}
           <div className="issue-evidence">
-            <div><small>Evidence</small><p>{evidence?.details ?? 'The audit recorded a finding, but no additional evidence detail is available.'}</p></div>
+            <div><small>Evidence</small>{evidenceDetails && evidenceDetails.length > 600
+              ? <details><summary>{truncateEvidenceDetails(evidenceDetails)} Show full detail</summary><p>{evidenceDetails}</p></details>
+              : <p>{evidenceDetails ?? 'The audit recorded a finding, but no additional evidence detail is available.'}</p>}</div>
             <div><small>Source</small><p>{evidence?.source ?? 'Not specified'} · {evidence?.status ?? 'unavailable'}</p></div>
             <div><small>Confidence</small><p>{confidenceMeaning}</p></div>
           </div>
