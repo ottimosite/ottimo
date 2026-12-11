@@ -146,7 +146,7 @@ export function Websites() {
         {error && <p className="error" role="alert">{error}</p>}
         <Button onClick={add} disabled={saving}>{saving ? 'Adding…' : 'Add website'}</Button>
       </div></Card>
-      <Card><span className="eyebrow">Coverage</span><strong className="big-number">{sites.length}</strong><p>{sites.length === 1 ? '1 property' : `${sites.length} properties`} in your workspace</p></Card>
+      <Card><span className="eyebrow">Coverage</span>{loading ? <p className="muted">Loading websites…</p> : <><strong className="big-number">{sites.length}</strong><p>{sites.length === 1 ? '1 property' : `${sites.length} properties`} in your workspace</p></>}</Card>
     </div>
     <Card>
       <div className="section-head"><h2>All websites</h2><span className="muted">Your workspace</span></div>
