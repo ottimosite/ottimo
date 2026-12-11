@@ -1,5 +1,6 @@
 import { STORAGE_SCHEMA_VERSION, type ServerStorageAdapter } from './persistence'
 import { FREE_TIER_LIMITS, nextMonthResetLabel } from './audit-usage'
+import { publicContent } from '../pages/public-content.mjs'
 
 /**
  * Plans and entitlements (M5, Adrian 2026-12-09).
@@ -61,49 +62,13 @@ export interface PlanDetails {
 }
 
 /**
- * The single source for plan names, prices and inclusions — the Plans page
- * and the account page both render from here, so the price a visitor sees
- * is the price the checkout function charges.
+ * The single source for plan names, prices and inclusions is
+ * public-content.mjs, shared with the static shell generator so the
+ * pre-rendered pricing page cannot drift from the app (S5). The Plans
+ * page, the account page and the checkout function all read PLANS from
+ * here, so the price a visitor sees is the price checkout charges.
  */
-export const PLANS: PlanDetails[] = [
-  {
-    id: 'free',
-    name: 'Explore',
-    priceUsdMonthly: 0,
-    tagline: 'Understand the current state.',
-    inclusions: [
-      '1 website',
-      '10 audits a month',
-      'Up to 10 pages per audit',
-      'Self-serve audits with the full evidence report',
-    ],
-  },
-  {
-    id: 'improve',
-    name: 'Improve',
-    priceUsdMonthly: 199,
-    tagline: 'Turn findings into repeatable work.',
-    inclusions: [
-      '1 website',
-      '10 audits a month',
-      'Up to 10 pages per audit',
-      'Hands-on expert action plan — diagnosis and testing, then the prioritised fixes to make',
-    ],
-  },
-  {
-    id: 'partner',
-    name: 'Partner',
-    priceUsdMonthly: 299,
-    tagline: 'Make optimisation an operating rhythm.',
-    inclusions: [
-      'Up to 3 websites',
-      '10 audits a month, shared across your websites',
-      'Up to 10 pages per audit',
-      'Hands-on expert action plans for each website',
-      'Monitoring, hands-on — regular re-audits and checks by a person across your websites, not by a scheduler',
-    ],
-  },
-]
+export const PLANS: PlanDetails[] = publicContent.plans
 
 export function planDetailsFor(plan: PlanId): PlanDetails {
   return PLANS.find(details => details.id === plan) ?? PLANS[0]

@@ -3,56 +3,23 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 import { PLANS, type PlanId } from '../services/billing-plans'
+import { publicContent } from './public-content.mjs'
 import { usePublicMetadata } from './use-public-metadata'
 
-const coverage = [
-  { title: 'Performance', body: 'Find the weight, rendering work and delay that keep people from the useful part of the page.', status: 'Live audit' },
-  { title: 'Search visibility', body: 'Make important pages easier for search systems to discover, understand and represent.', status: 'Live audit' },
-  { title: 'Accessibility', body: 'Identify barriers across keyboard use, structure, content and assistive technology.', status: 'Live audit' },
-  { title: 'Experience', body: 'Find friction in navigation, content hierarchy, forms and the moments where visitors need to act.', status: 'Planned for live audit' },
-  { title: 'Technical quality', body: 'Surface crawl, security, resource and implementation signals that can undermine the experience.', status: 'Live audit' },
-  { title: 'AI readiness', body: 'Turn useful facts, services and policies into clearer structured knowledge for emerging interfaces.', status: 'Live audit' },
-] as const
+// All public copy comes from public-content.mjs, the single source shared
+// with the static shell generator (scripts/generate-public-pages.mjs), so
+// the mounted app and the pre-rendered shell cannot drift (S5). Plan
+// names/prices/inclusions stay canonical in billing-plans.ts; the
+// public-rendering e2e spec asserts the shell carries them.
+const { coverage, home, methodology, pageCta, pricing, services } = publicContent
 
-const pageContent = {
-  '/services': {
-    eyebrow: 'Services',
-    title: 'One website. One improvement system.',
-    // The browser tab title is separate from the visible heading: the
-    // generated static shell uses 'Services — Ottimo'
-    // (scripts/generate-public-pages.mjs, public-rendering test), so
-    // the mounted app must set the same title.
-    metaTitle: 'Services',
-    intro: 'Live audits currently measure performance, search visibility, accessibility, AI readiness and technical quality. Experience is in the product roadmap but is not included in live results yet.',
-  },
-  '/methodology': {
-    eyebrow: 'Methodology',
-    title: 'Measure first. Explain clearly. Improve progressively.',
-    // The browser tab title is separate from the visible heading: the
-    // generated static shell uses 'Methodology — Ottimo'
-    // (scripts/generate-public-pages.mjs, public-rendering test), so
-    // the mounted app must set the same title.
-    metaTitle: 'Methodology',
-    intro: 'Ottimo follows an evidence loop: discover what exists, understand what matters, prioritise the useful next action and verify what changed.',
-  },
-  '/pricing': {
-    eyebrow: 'Plans',
-    title: 'Start with evidence. Scale when the work demands it.',
-    // The browser tab title is separate from the visible heading: the
-    // generated static shell uses 'Plans — Ottimo'
-    // (scripts/generate-public-pages.mjs, public-rendering test), so
-    // the mounted app must set the same title.
-    metaTitle: 'Plans',
-    intro: 'Ottimo is designed for progressive adoption: understand the current state first, then add hands-on expert help when you need it.',
-  },
-} as const
-
-type PublicPath = keyof typeof pageContent
+type PublicPath = '/services' | '/methodology' | '/pricing'
 
 function LeadCapture() {
   const navigate = useNavigate()
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
+  const lead = home.lead
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -68,56 +35,54 @@ function LeadCapture() {
 
   return <form className="lead-form" id="start" onSubmit={submit}>
     <div className="lead-form-heading">
-      <span className="eyebrow">Start with your website</span>
-      <h2>Analyse your website.</h2>
-      <p>Enter your website address and start the audit setup. You can review the scope before anything runs.</p>
+      <span className="eyebrow">{lead.eyebrow}</span>
+      <h2>{lead.heading}</h2>
+      <p>{lead.body}</p>
     </div>
     <div className="lead-fields">
-      <label>Website URL<input required value={url} onChange={event => { setUrl(event.target.value); setError('') }} placeholder="yourbusiness.co.uk" /></label>
-      <button className="btn btn-primary" type="submit">Analyse your website <span aria-hidden="true">↗</span></button>
+      <label>{lead.label}<input required value={url} onChange={event => { setUrl(event.target.value); setError('') }} placeholder={lead.placeholder} /></label>
+      <button className="btn btn-primary" type="submit">{lead.button} <span aria-hidden="true">↗</span></button>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-    <small>Start with the website. Review the scope before running anything. Evidence that cannot be supported stays unavailable.</small>
+    <small>{lead.small}</small>
   </form>
 }
 
 function TrustRow() {
   return <section className="public-trust-row" aria-label="Ottimo product principles">
-    <div><strong>Evidence-led</strong><span>Observed, inferred and unavailable stay distinct.</span></div>
-    <div><strong>Decision-first</strong><span>Findings become prioritised work, not dashboard noise.</span></div>
-    <div><strong>Shared evidence</strong><span>Business context and technical detail share the same evidence.</span></div>
-    <div><strong>Progressive</strong><span>Re-audit, compare and verify what actually changed.</span></div>
+    {home.trust.map(({ title, body }) => <div key={title}><strong>{title}</strong><span>{body}</span></div>)}
   </section>
 }
 
 export function Home() {
-  usePublicMetadata('Make your website work better. Know what to fix next.', 'Ottimo live audits measure performance, search visibility, accessibility, AI readiness and technical quality. Usability is planned for live measurement.')
+  usePublicMetadata(home.metaTitle, home.description)
+  const preview = home.preview
 
   return <div className="public-home lead-home">
     <section className="hero lead-hero">
-      <div className="hero-kicker">Live audits: performance · search · accessibility · AI readiness · technical quality</div>
+      <div className="hero-kicker">{home.heroKicker}</div>
       <div className="lead-hero-grid">
         <div>
-          <span className="eyebrow">Website intelligence & optimisation</span>
-          <h1>Make your website work better.<br /><em>Know what to fix next.</em></h1>
-          <p className="hero-copy">Ottimo measures performance, search, accessibility, AI readiness and technical quality in live audits. Experience remains part of the product direction while its live evidence collector is developed.</p>
+          <span className="eyebrow">{home.eyebrow}</span>
+          <h1>{home.headingLead}<br /><em>{home.headingEmphasis}</em></h1>
+          <p className="hero-copy">{home.heroCopy}</p>
           <div className="hero-actions">
-            <a className="btn btn-primary" href="#start">Analyse your website <span aria-hidden="true">↗</span></a>
-            <a className="text-link" href="#method">See how it works →</a>
+            <a className="btn btn-primary" href="#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></a>
+            <a className="text-link" href={home.secondaryCta.href}>{home.secondaryCta.label}</a>
           </div>
-          <div className="ethos"><strong>Find the problems.</strong><strong>Understand the impact.</strong><strong>Fix what matters.</strong><strong>Verify the change.</strong></div>
+          <div className="ethos">{home.ethos.map(line => <strong key={line}>{line}</strong>)}</div>
         </div>
         <div className="audit-preview audit-preview-product" aria-label="Illustrative Ottimo audit finding">
-          <div className="audit-preview-top"><span className="eyebrow">Illustrative finding</span><span className="preview-status">Measured</span></div>
+          <div className="audit-preview-top"><span className="eyebrow">{preview.eyebrow}</span><span className="preview-status">{preview.status}</span></div>
           <div className="preview-finding">
-            <span className="preview-domain">Performance · Home page</span>
-            <strong>Largest content element loads late.</strong>
-            <p>The main page content is waiting on a resource that can be reduced or deferred.</p>
+            <span className="preview-domain">{preview.domain}</span>
+            <strong>{preview.title}</strong>
+            <p>{preview.body}</p>
           </div>
-          <div className="preview-evidence"><span>Evidence</span><b>Observed resource</b><small>Support: page + resource timing</small></div>
-          <div className="preview-action"><span>Next action</span><strong>Inspect the blocking resource →</strong></div>
-          <p className="preview-note">Findings are labelled as measured, inferred or unavailable. Unavailable is a valid result.</p>
-          <Link className="preview-link" to="/methodology">See how Ottimo explains findings →</Link>
+          <div className="preview-evidence"><span>{preview.evidenceLabel}</span><b>{preview.evidenceValue}</b><small>{preview.evidenceSupport}</small></div>
+          <div className="preview-action"><span>{preview.actionLabel}</span><strong>{preview.action}</strong></div>
+          <p className="preview-note">{preview.note}</p>
+          <Link className="preview-link" to={preview.linkHref}>{preview.linkLabel}</Link>
         </div>
       </div>
     </section>
@@ -125,67 +90,52 @@ export function Home() {
     <TrustRow />
 
     <section className="education-strip">
-      <div><span className="eyebrow">The problem with isolated signals</span><h2>Your website is one system, even when the signals are not.</h2><p>Performance, search, accessibility and usability overlap. Ottimo connects those signals so you can see what is happening, understand why it matters and work on the right thing next.</p></div>
+      <div><span className="eyebrow">{home.education.eyebrow}</span><h2>{home.education.heading}</h2><p>{home.education.body}</p></div>
       <div className="education-steps">
-        <article><b>01</b><h3>Discover</h3><p>Map the website and record what can actually be observed.</p></article>
-        <article><b>02</b><h3>Decide</h3><p>Connect evidence to impact, effort and the next useful action.</p></article>
-        <article><b>03</b><h3>Verify</h3><p>Re-audit, compare and retain the history of improvement.</p></article>
+        {home.education.steps.map(({ title, body }, index) => <article key={title}><b>0{index + 1}</b><h3>{title}</h3><p>{body}</p></article>)}
       </div>
     </section>
 
     <section className="method-section" id="method">
-      <div className="method-lead"><span className="eyebrow">Measure → Understand → Improve → Prove</span><h2>Turn website evidence into verified improvement.</h2><p>Ottimo is built around a repeatable loop: measure what can be observed, explain what it means, improve what matters and prove what changed.</p></div>
+      <div className="method-lead"><span className="eyebrow">{home.method.eyebrow}</span><h2>{home.method.heading}</h2><p>{home.method.body}</p></div>
       <ol className="method-steps">
-        <li><span>01</span><div><h3>Discover</h3><p>Map pages, resources, structure and supported technical signals.</p></div></li>
-        <li><span>02</span><div><h3>Understand</h3><p>Trace important conclusions back to the evidence that supports them.</p></div></li>
-        <li><span>03</span><div><h3>Prioritise</h3><p>Turn findings into actions with impact, effort and dependency context.</p></div></li>
-        <li><span>04</span><div><h3>Verify</h3><p>Compare later audits so improvement is measurable rather than assumed.</p></div></li>
+        {home.method.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><div><h3>{title}</h3><p>{body}</p></div></li>)}
       </ol>
     </section>
 
     <section className="coverage-section" id="coverage">
-      <div className="section-intro"><span className="eyebrow">What Ottimo covers</span><h2>Five live audit lenses. One planned domain.</h2><p>Live results currently cover performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is planned for live measurement.</p></div>
+      <div className="section-intro"><span className="eyebrow">{home.coverageSection.eyebrow}</span><h2>{home.coverageSection.heading}</h2><p>{home.coverageSection.body}</p></div>
       <div className="coverage-grid">{coverage.map(({ title, body, status }, index) => <article className="coverage-item" key={title}><span>0{index + 1}</span><span className="eyebrow">{status}</span><h3>{title}</h3><p>{body}</p></article>)}</div>
     </section>
 
     <section className="audit-output-section" aria-labelledby="audit-output-title">
       <div className="landing-section-inner">
         <div className="section-intro">
-        <span className="eyebrow">What you receive</span>
-        <h2 id="audit-output-title">A report you can understand — with the evidence underneath.</h2>
-        <p>Ottimo is designed to give decision-makers a clear starting point without hiding the technical detail that developers need.</p>
+        <span className="eyebrow">{home.output.eyebrow}</span>
+        <h2 id="audit-output-title">{home.output.heading}</h2>
+        <p>{home.output.body}</p>
         </div>
         <div className="audit-output-grid">
-        <article><span>01</span><h3>Executive summary</h3><p>See the most important observations first, including what is measured, inferred and unavailable.</p></article>
-        <article><span>02</span><h3>Priority findings</h3><p>Understand which issues deserve attention and why, instead of working through an undifferentiated list.</p></article>
-        <article><span>03</span><h3>Evidence</h3><p>Trace findings back to the pages, resources or signals that support them where evidence is available.</p></article>
-        <article><span>04</span><h3>Next actions</h3><p>Turn supported findings into practical work and define how an improvement can be checked later.</p></article>
+        {home.output.items.map(({ title, body }, index) => <article key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{body}</p></article>)}
         </div>
       </div>
     </section>
 
     <section className="principles-section">
-      <div><span className="eyebrow">The Ottimo standard</span><h2>We would rather say “unknown” than give you a made-up number.</h2></div>
+      <div><span className="eyebrow">{home.principles.eyebrow}</span><h2>{home.principles.heading}</h2></div>
       <div className="principles-grid">
-        <article><strong>Fast</strong><p>The product itself should respect your time, with focused interfaces and lightweight delivery.</p></article>
-        <article><strong>Accessible</strong><p>Accessibility is part of the engineering, not a final checkbox.</p></article>
-        <article><strong>Clear</strong><p>Every important finding should explain what happened, why it matters and what can be done.</p></article>
-        <article><strong>Useful</strong><p>Audit output should lead to action, verification and learning.</p></article>
+        {home.principles.items.map(({ title, body }) => <article key={title}><strong>{title}</strong><p>{body}</p></article>)}
       </div>
     </section>
 
     <section className="faq-section" aria-labelledby="faq-title">
       <div className="landing-section-inner">
         <div className="section-intro">
-        <span className="eyebrow">Frequently asked</span>
-        <h2 id="faq-title">Useful answers before you start.</h2>
+        <span className="eyebrow">{home.faq.eyebrow}</span>
+        <h2 id="faq-title">{home.faq.heading}</h2>
         </div>
         <div className="faq-list">
-        <details><summary>Does Ottimo need access to my website?</summary><p>The initial audit is designed around publicly accessible website evidence. Ottimo should only request additional access when a later capability genuinely requires it.</p></details>
-        <details><summary>Will Ottimo give me a single website score?</summary><p>The primary experience is evidence and prioritisation, not an opaque score. Where a score is useful, its methodology and evidence should be explainable.</p></details>
-        <details><summary>Can an audit prove my rankings or conversions will improve?</summary><p>No. Technical observations can identify conditions worth addressing, but they do not by themselves prove future rankings, traffic, conversions or revenue.</p></details>
-        <details><summary>What happens when Ottimo cannot measure something?</summary><p>It should say so. Unavailable evidence is a valid result and is preferable to presenting an invented number as fact.</p></details>
-        <details><summary>Who is the audit for?</summary><p>The summary is designed for decision-makers and website owners, while the underlying evidence and technical detail are intended to help developers and specialists act on the findings.</p></details>
+        {home.faq.items.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
         </div>
       </div>
     </section>
@@ -203,32 +153,32 @@ function PublicPageHero({ eyebrow, title, intro, children }: { eyebrow: string; 
   </div>
 }
 
-function PublicPageCta({ label = 'Analyse your website' }: { label?: string }) {
+function PublicPageCta({ label = publicContent.chrome.cta.label }: { label?: string }) {
   return <section className="public-page-cta">
     <div>
-      <span className="eyebrow">Start with your website</span>
-      <h2>See what Ottimo can actually find.</h2>
-      <p>Enter a public website, review the audit scope and decide what to investigate before anything runs.</p>
+      <span className="eyebrow">{pageCta.eyebrow}</span>
+      <h2>{pageCta.heading}</h2>
+      <p>{pageCta.body}</p>
     </div>
     <Link className="btn btn-primary" to="/#start">{label} <span aria-hidden="true">↗</span></Link>
   </section>
 }
 
 function ServicesPage() {
-  usePublicMetadata(pageContent['/services'].metaTitle, pageContent['/services'].intro)
+  usePublicMetadata(services.metaTitle, services.intro)
 
   return <div className="public-focused-page services-page">
-    <PublicPageHero eyebrow="Services" title={pageContent['/services'].title} intro={pageContent['/services'].intro}>
+    <PublicPageHero eyebrow={services.eyebrow} title={services.heading} intro={services.intro}>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-primary" to="/#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
       </div>
     </PublicPageHero>
 
     <section className="focused-section">
       <div className="focused-section-heading">
-        <span className="eyebrow">What Ottimo examines</span>
-        <h2>Five live audit lenses. One planned domain.</h2>
-        <p>Current live audit results measure performance, search visibility, accessibility, AI readiness and technical quality. Experience/usability is in product development and is not yet included in live results.</p>
+        <span className="eyebrow">{services.coverageSection.eyebrow}</span>
+        <h2>{services.coverageSection.heading}</h2>
+        <p>{services.coverageSection.body}</p>
       </div>
       <div className="lens-grid">
         {coverage.map(({ title, body, status }, index) => <article key={title}>
@@ -242,28 +192,22 @@ function ServicesPage() {
 
     <section className="focused-section services-flow">
       <div className="focused-section-heading">
-        <span className="eyebrow">From signal to decision</span>
-        <h2>Find the problem. Explain it. Decide what happens next.</h2>
+        <span className="eyebrow">{services.flow.eyebrow}</span>
+        <h2>{services.flow.heading}</h2>
       </div>
       <ol className="flow-grid">
-        <li><span>01</span><div><h3>Discover</h3><p>Map pages, resources, structure and the technical signals Ottimo can actually observe.</p></div></li>
-        <li><span>02</span><div><h3>Understand</h3><p>Connect findings to evidence, affected scope, impact and implementation context.</p></div></li>
-        <li><span>03</span><div><h3>Prioritise</h3><p>Turn supported findings into an ordered set of useful actions rather than an undifferentiated list.</p></div></li>
-        <li><span>04</span><div><h3>Verify</h3><p>Compare later audits so improvement is measured rather than assumed.</p></div></li>
+        {services.flow.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><div><h3>{title}</h3><p>{body}</p></div></li>)}
       </ol>
     </section>
 
     <section className="services-evidence-band">
       <div>
-        <span className="eyebrow">The output</span>
-        <h2>A report that gives the decision-maker the answer and the developer the evidence.</h2>
-        <p>Ottimo starts with a clear summary, then lets people move progressively into findings, evidence, affected pages, technical context and verification.</p>
+        <span className="eyebrow">{services.output.eyebrow}</span>
+        <h2>{services.output.heading}</h2>
+        <p>{services.output.body}</p>
       </div>
       <div className="evidence-output-list">
-        <span>Executive summary</span>
-        <span>Priority findings</span>
-        <span>Evidence and confidence</span>
-        <span>Next actions and verification</span>
+        {services.output.items.map(item => <span key={item}>{item}</span>)}
       </div>
     </section>
 
@@ -272,68 +216,60 @@ function ServicesPage() {
 }
 
 function MethodologyPage() {
-  usePublicMetadata(pageContent['/methodology'].metaTitle, pageContent['/methodology'].intro)
+  usePublicMetadata(methodology.metaTitle, methodology.intro)
 
   return <div className="public-focused-page methodology-page">
-    <PublicPageHero eyebrow="Methodology" title={pageContent['/methodology'].title} intro={pageContent['/methodology'].intro}>
+    <PublicPageHero eyebrow={methodology.eyebrow} title={methodology.heading} intro={methodology.intro}>
       <div className="hero-actions">
-        <Link className="text-link" to="/#start">Analyse your website →</Link>
+        <Link className="text-link" to="/#start">{publicContent.chrome.cta.label} →</Link>
       </div>
     </PublicPageHero>
 
     <section className="focused-section">
       <div className="focused-section-heading">
-        <span className="eyebrow">The evidence model</span>
-        <h2>Ottimo tells you what it knows — and what it does not.</h2>
-        <p>A trustworthy audit does not fill every empty space with a number. Evidence has a state, and the state stays visible.</p>
+        <span className="eyebrow">{methodology.evidence.eyebrow}</span>
+        <h2>{methodology.evidence.heading}</h2>
+        <p>{methodology.evidence.body}</p>
       </div>
       <div className="evidence-state-grid">
-        <article><span>Measured</span><h3>Directly observed.</h3><p>The audit collected or calculated evidence that supports the statement.</p></article>
-        <article><span>Inferred</span><h3>Derived from evidence.</h3><p>The conclusion is useful, but Ottimo makes clear that it is an interpretation rather than a direct measurement.</p></article>
-        <article><span>Unavailable</span><h3>Not safely observable.</h3><p>The evidence could not be obtained or retained, so Ottimo does not pretend that absence is a zero.</p></article>
+        {methodology.evidence.items.map(({ label, title, body }) => <article key={label}><span>{label}</span><h3>{title}</h3><p>{body}</p></article>)}
       </div>
     </section>
 
     <section className="focused-section methodology-loop">
       <div className="focused-section-heading">
-        <span className="eyebrow">The improvement loop</span>
-        <h2>Every finding should lead somewhere.</h2>
+        <span className="eyebrow">{methodology.loop.eyebrow}</span>
+        <h2>{methodology.loop.heading}</h2>
       </div>
       <ol className="methodology-steps">
-        <li><span>01</span><h3>Discover</h3><p>Capture what exists and what can actually be observed.</p></li>
-        <li><span>02</span><h3>Understand</h3><p>Explain why a finding matters and trace it back to its evidence.</p></li>
-        <li><span>03</span><h3>Prioritise</h3><p>Choose the next useful action using impact, effort, dependencies and confidence.</p></li>
-        <li><span>04</span><h3>Verify</h3><p>Re-audit and compare so a claimed improvement can be checked.</p></li>
+        {methodology.loop.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{body}</p></li>)}
       </ol>
     </section>
 
     <section className="focused-section finding-contract">
       <div className="focused-section-heading">
-        <span className="eyebrow">A useful finding</span>
-        <h2>What should an Ottimo conclusion contain?</h2>
+        <span className="eyebrow">{methodology.finding.eyebrow}</span>
+        <h2>{methodology.finding.heading}</h2>
       </div>
       <div className="finding-contract-grid">
-        <article><span>01</span><strong>What was observed?</strong><p>State the concrete signal rather than starting with a recommendation.</p></article>
-        <article><span>02</span><strong>Why does it matter?</strong><p>Explain the relevance without claiming an outcome the evidence cannot prove.</p></article>
-        <article><span>03</span><strong>What should happen next?</strong><p>Turn the supported finding into a practical investigation or implementation step.</p></article>
-        <article><span>04</span><strong>How can it be verified?</strong><p>Define the evidence that should change when the work is complete.</p></article>
+        {methodology.finding.items.map(({ title, body }, index) => <article key={title}><span>0{index + 1}</span><strong>{title}</strong><p>{body}</p></article>)}
       </div>
     </section>
 
     <section className="methodology-trust">
       <div>
-        <span className="eyebrow">The Ottimo standard</span>
-        <h2>We would rather say “unknown” than give you a made-up number.</h2>
+        <span className="eyebrow">{methodology.trust.eyebrow}</span>
+        <h2>{methodology.trust.heading}</h2>
       </div>
-      <p>That principle applies to measurements, rankings, traffic, conversions, user behaviour and any other conclusion the audit cannot support.</p>
+      <p>{methodology.trust.body}</p>
     </section>
 
-    <PublicPageCta label="Analyse your website" />
+    <PublicPageCta label={publicContent.chrome.cta.label} />
   </div>
 }
 
 function PlansPage() {
-  usePublicMetadata(pageContent['/pricing'].metaTitle, pageContent['/pricing'].intro)
+  usePublicMetadata(pricing.metaTitle, pricing.intro)
   const [searchParams] = useSearchParams()
   const [currentPlan, setCurrentPlan] = useState<PlanId | null>(null)
   const [billingConfigured, setBillingConfigured] = useState(true)
@@ -396,9 +332,9 @@ function PlansPage() {
   const checkoutCancelled = searchParams.get('billing') === 'cancelled'
 
   return <div className="public-focused-page plans-page">
-    <PublicPageHero eyebrow="Plans" title={pageContent['/pricing'].title} intro={pageContent['/pricing'].intro}>
+    <PublicPageHero eyebrow={pricing.eyebrow} title={pricing.heading} intro={pricing.intro}>
       <div className="hero-actions">
-        <Link className="btn btn-primary" to="/#start">Analyse your website <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-primary" to="/#start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
         <Link className="text-link" to="/methodology">How the evidence works →</Link>
       </div>
     </PublicPageHero>
@@ -407,9 +343,9 @@ function PlansPage() {
 
     <section className="focused-section">
       <div className="focused-section-heading">
-        <span className="eyebrow">Progressive adoption</span>
-        <h2>Start with understanding. Add expert help when you need it.</h2>
-        <p>Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds. Improve and Partner include hands-on expert work — diagnosis, testing and a prioritised action plan — not just the audit.</p>
+        <span className="eyebrow">{pricing.section.eyebrow}</span>
+        <h2>{pricing.section.heading}</h2>
+        <p>{pricing.section.body}</p>
       </div>
       {checkoutError && <p className="error" role="alert">{checkoutError}</p>}
       <div className="plan-grid">
@@ -435,21 +371,18 @@ function PlansPage() {
 
     <section className="plans-expectations">
       <div>
-        <span className="eyebrow">Whatever the stage</span>
-        <h2>The evidence model does not change.</h2>
+        <span className="eyebrow">{pricing.expectations.eyebrow}</span>
+        <h2>{pricing.expectations.heading}</h2>
       </div>
       <div className="expectation-list">
-        <span>Observed evidence stays distinguishable from inference.</span>
-        <span>Unavailable evidence stays unavailable.</span>
-        <span>Recommendations remain connected to findings.</span>
-        <span>Improvement is verified rather than assumed.</span>
+        {pricing.expectations.items.map(item => <span key={item}>{item}</span>)}
       </div>
     </section>
 
     <section className="plans-status">
-      <span className="eyebrow">Current product status</span>
-      <h2>The audit experience comes first.</h2>
-      <p>Ottimo is currently focused on making the public audit experience and evidence model useful. Monitoring on Partner is hands-on for now — regular re-audits and checks by a person, not a scheduler — because scheduled audits are not built yet.</p>
+      <span className="eyebrow">{pricing.status.eyebrow}</span>
+      <h2>{pricing.status.heading}</h2>
+      <p>{pricing.status.body}</p>
     </section>
 
     <PublicPageCta label="Start with an audit" />
