@@ -219,7 +219,7 @@ rule below targets every span under .audit-centre-v2__steps. */
 @media(max-width:480px){.audit-centre-v2__steps{grid-template-columns:1fr}.audit-centre-v2__summary{grid-template-columns:1fr}.audit-centre-v2__summary article{border-right:0;border-bottom:1px solid var(--line)}.audit-centre-v2__summary article:last-child{border-bottom:0}}
 @media(prefers-reduced-motion:reduce){.audit-centre-v2 *{scroll-behavior:auto}}
 
-.evidence-explorer{scroll-margin-top:24px}
+.evidence-explorer{scroll-margin-top:82px}
 .evidence-explorer .section-head p{max-width:720px}
 .evidence-explorer__toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 12px}
 .evidence-explorer__toolbar button{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--forest);font-size:.75rem;font-weight:850}

@@ -453,12 +453,21 @@ export class PlaywrightPageCollector implements PageCollector {
       const intelligence = await page.evaluate(readPageIntelligence)
 
       const axeResults = await page.evaluate(async () => {
-        const win = window as Window & { axe?: { run: () => Promise<{ violations: Array<{ id: string; impact?: string; help: string; description: string; nodes: Array<{ target: string[]; html?: string; failureSummary?: string }> }> }> } }
+        const win = window as Window & { axe?: { run: () => Promise<{ violations: Array<{ id: string; impact?: string; help: string; description: string; nodes: Array<{ target: string[]; html?: string; failureSummary?: string }> }>; passes: Array<{ id: string }>; inapplicable: Array<{ id: string }>; incomplete: Array<{ id: string }> }> } }
         return win.axe ? await win.axe.run() : null
       })
-
+      // Keep the pass/inapplicable/incomplete rule ids, not just the
+      // violations: without them the check inventory cannot tell a page
+      // where an axe rule passed from a page where it never ran, so its
+      // denominator counted only affected pages ("failed on 3 of 3"
+      // with 7 pages measured). Ids only — the full pass nodes would
+      // bloat every snapshot for no display need.
       const accessibility = {
         violations: axeResults?.violations ?? [],
+        ran: axeResults !== null,
+        passes: axeResults?.passes.map(rule => rule.id) ?? [],
+        inapplicable: axeResults?.inapplicable.map(rule => rule.id) ?? [],
+        incomplete: axeResults?.incomplete.map(rule => rule.id) ?? [],
       }
 
       // Synthetic interaction pass: drive a bounded set of safe, scripted

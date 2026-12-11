@@ -37,17 +37,17 @@ export const publicContent = {
       ['/contact', 'Contact'],
     ],
     footerLines: [
-      'Ottimo Performance Verification — for Shopify agencies.',
+      'Ottimo Performance Verification — for agencies.',
       'Performance, search, accessibility, AI readiness and technical quality — connected by evidence.',
     ],
   },
 
   coverage: [
-    { title: 'Performance', body: 'Find the weight, rendering work and delay slowing your client\'s store — and which resources are responsible, where the evidence supports it.', status: 'Live audit' },
+    { title: 'Performance', body: 'Find the weight, rendering work and delay slowing your client\'s site — and which resources are responsible, where the evidence supports it.', status: 'Live audit' },
     { title: 'Search visibility', body: 'Check that your client\'s important pages can be discovered, understood and represented accurately by search systems.', status: 'Live audit' },
     { title: 'Accessibility', body: 'Identify barriers across keyboard use, structure, content and assistive technology — observations with evidence, not a compliance certificate.', status: 'Live audit' },
-    { title: 'Technical quality', body: 'Surface the crawl, security, resource and implementation signals that can quietly undermine the store.', status: 'Live audit' },
-    { title: 'AI readiness', body: 'Check whether your client\'s products, services and policies are stated clearly enough for AI systems to understand and cite accurately.', status: 'Live audit' },
+    { title: 'Technical quality', body: 'Surface the crawl, security, resource and implementation signals that can quietly undermine the site.', status: 'Live audit' },
+    { title: 'AI readiness', body: 'Check whether what your client offers, and their policies, are stated clearly enough for AI systems to understand and cite accurately.', status: 'Live audit' },
   ],
 
   plannedCoverage: {
@@ -63,13 +63,13 @@ export const publicContent = {
   },
 
   home: {
-    metaTitle: 'Prove the work worked. Performance verification for Shopify agencies.',
-    description: 'Ottimo Performance Verification is a done-for-you service for small Shopify-focused agencies: baseline audits of client sites, prioritised fixes, and re-audit proof of what changed.',
-    eyebrow: 'Ottimo Performance Verification — for Shopify agencies',
+    metaTitle: 'Prove the work worked. Performance verification for agencies.',
+    description: 'Ottimo Performance Verification is a done-for-you service for small agencies: baseline audits of client sites, prioritised fixes, and re-audit proof of what changed.',
+    eyebrow: 'Ottimo Performance Verification — for agencies',
     headingLead: 'Prove the work worked.',
     headingEmphasis: 'For your clients, with evidence.',
     heroKicker: 'Live audits: performance · search · accessibility · AI readiness · technical quality',
-    heroCopy: 'Ottimo is a done-for-you verification service for small Shopify-focused agencies. We audit your client\'s site in a real browser, prioritise what to fix, then a re-audit after the work, within your audit allowance, can show the client what actually changed — performance, search, accessibility, AI readiness and technical quality, with measured, inferred and unavailable kept distinct.',
+    heroCopy: 'Ottimo is a done-for-you verification service for small agencies. We audit your client\'s site in a real browser, prioritise what to fix, then a re-audit after the work, within your audit allowance, can show the client what actually changed — performance, search, accessibility, AI readiness and technical quality, with measured, inferred and unavailable kept distinct.',
     secondaryCta: { label: 'See how verification works →', href: '#method' },
     ethos: ['Baseline the site.', 'Prioritise the fixes.', 'You do the work.', 'Verify the change.'],
     preview: {
@@ -144,8 +144,8 @@ export const publicContent = {
       eyebrow: 'Frequently asked',
       heading: 'Useful answers before you start.',
       items: [
-        { question: 'Who is Ottimo for?', answer: 'Small Shopify-focused agencies with clients of their own. Ottimo verifies your clients\' sites; you keep the client relationship and do the implementation work.' },
-        { question: 'Does Ottimo need access to my client\'s website?', answer: 'The audit is designed around publicly accessible website evidence, so no store access is needed to establish a baseline. Ottimo should only request additional access when a later step genuinely requires it.' },
+        { question: 'Who is Ottimo for?', answer: 'Small agencies with clients of their own — including Shopify agencies. Ottimo verifies your clients\' sites; you keep the client relationship and do the implementation work.' },
+        { question: 'Does Ottimo need access to my client\'s website?', answer: 'The audit is designed around publicly accessible website evidence, so no admin access is needed to establish a baseline. Ottimo should only request additional access when a later step genuinely requires it.' },
         { question: 'Will Ottimo give me a single website score?', answer: 'The primary experience is evidence and prioritisation, not an opaque score. Where a score is useful, its methodology and evidence should be explainable.' },
         { question: 'Can an audit prove my rankings or conversions will improve?', answer: 'No. Technical observations can identify conditions worth addressing, but they do not by themselves prove future rankings, traffic, conversions or revenue.' },
         { question: 'What happens when Ottimo cannot measure something?', answer: 'It should say so. Unavailable evidence is a valid result and is preferable to presenting an invented number as fact.' },
@@ -158,7 +158,7 @@ export const publicContent = {
     eyebrow: 'Ottimo Performance Verification',
     metaTitle: 'Verification',
     heading: 'Independent verification for your clients\' sites.',
-    intro: 'A regular, done-for-you service for small Shopify-focused agencies: we baseline your client\'s site, prioritise the fixes, and support verifying the result after your work, within your audit allowance. Live audits measure performance, search visibility, accessibility, AI readiness and technical quality; experience is planned and is not included in live results yet.',
+    intro: 'A regular, done-for-you service for small agencies: we baseline your client\'s site, prioritise the fixes, and support verifying the result after your work, within your audit allowance. Live audits measure performance, search visibility, accessibility, AI readiness and technical quality; experience is planned and is not included in live results yet.',
     coverageSection: {
       eyebrow: 'What we verify',
       heading: 'Five lenses, measured on every audit.',

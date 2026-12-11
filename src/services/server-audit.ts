@@ -64,6 +64,27 @@ export const aggregateCheckSummary = (reports: AuditReport[]): AuditCheckSummary
       // 'not_applicable' counts nowhere; see the doc comment above.
     }
   }
+  // Axe rules only emit a check when they are violated (rules.ts), so
+  // without this pass an axe criterion's denominator counted only the
+  // pages it failed on. For every axe criterion seen failing (or
+  // unavailable) somewhere, count the other pages from the collector's
+  // recorded axe outcome: pass -> pagesPassed, incomplete ->
+  // pagesUnavailable, inapplicable -> not counted (the rule does not
+  // apply there). Pages where axe did not run, and audits recorded
+  // before the outcome ids existed, contribute nothing — their stored
+  // denominator stays as recorded rather than being guessed at.
+  for (const entry of byKey.values()) {
+    if (!entry.criterion.startsWith('axe-')) continue
+    const ruleId = entry.criterion.slice('axe-'.length)
+    for (const report of reports) {
+      const counted = report.checks.some(check => check.category === entry.category && check.criterion === entry.criterion)
+      if (counted) continue
+      const accessibility = report.page?.accessibility
+      if (!accessibility?.ran) continue
+      if (accessibility.passes?.includes(ruleId)) entry.pagesPassed += 1
+      else if (accessibility.incomplete?.includes(ruleId)) entry.pagesUnavailable += 1
+    }
+  }
   const summaries: AuditCheckSummary[] = []
   for (const entry of byKey.values()) {
     const total = entry.pagesPassed + entry.pagesFailed + entry.pagesUnavailable
