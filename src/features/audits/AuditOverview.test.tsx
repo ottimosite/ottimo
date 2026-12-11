@@ -157,6 +157,18 @@ describe('AuditOverview partial audit', () => {
     fireEvent.click(retry)
     expect(await screen.findByText('run page')).toBeInTheDocument()
   })
+
+  it('hides the changes section when there is no previous audit to compare with', async () => {
+    repository.audits = () => [partialAudit] as never[]
+    repository.websites = () => [website] as never[]
+    repository.findAudit = () => partialAudit as never
+    repository.findWebsite = () => website as never
+    renderOverview()
+
+    await screen.findByRole('heading', { name: /5 pages couldn’t be loaded/i })
+    expect(screen.queryByRole('heading', { name: /did anything change/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /changes/i })).not.toBeInTheDocument()
+  })
 })
 
 describe('AuditOverview truncated crawl (issue #365)', () => {

@@ -3,11 +3,65 @@ import { categoryLabels } from '../../data/mock'
 import { Card, Badge } from '../../components/ui'
 import type { Audit, AuditIssue } from '../../types/domain'
 
+/**
+ * What a stored evidence value actually measures (M12). The stored
+ * record keeps only {status, value, unit, source, details} — no kind —
+ * so the label has to come from what the engine is known to store:
+ * axe-core values are violation impacts, numbers with a unit are
+ * measured values in that unit, and a bare 100–599 integer under an
+ * HTTP-titled finding is the document status code. Anything that cannot
+ * be named honestly is dropped rather than shown as a bare number.
+ */
+function observedValueLabel(issue: AuditIssue): { label: string; text: string } | null {
+  const evidence = issue.evidence
+  if (!evidence || evidence.status !== 'measured' || evidence.value === undefined) return null
+  const value = evidence.value
+  if (evidence.source === 'axe-core' && typeof value === 'string') return { label: 'Severity', text: value }
+  if (typeof value === 'number') {
+    if (evidence.unit === 'ms') return { label: 'Measured value', text: `${Math.round(value)} ms` }
+    if (evidence.unit) return { label: 'Measured value', text: `${Number.isInteger(value) ? value : value.toFixed(3)} ${evidence.unit}` }
+    if (Number.isInteger(value) && value >= 100 && value < 600 && /http/i.test(issue.title)) return { label: 'Status code', text: String(value) }
+  }
+  return null
+}
+
+// The eight observation kinds the health model records (M12), with the
+// plain-language name each is shown under. Unknown kinds are dropped,
+// not rendered as raw engine keys.
+const observationLabels: Record<string, { name: string; format: (value: string | number | boolean | undefined) => string | null }> = {
+  'performance.lcp': { name: 'Largest Contentful Paint', format: value => typeof value === 'number' ? `${Math.round(value)} ms` : null },
+  'performance.fcp': { name: 'First Contentful Paint', format: value => typeof value === 'number' ? `${Math.round(value)} ms` : null },
+  'performance.cls': { name: 'Layout shift (CLS)', format: value => typeof value === 'number' ? value.toFixed(3) : null },
+  'performance.inp': { name: 'Interaction to Next Paint', format: value => typeof value === 'number' ? `${Math.round(value)} ms` : null },
+  'performance.ttfb': { name: 'Time to First Byte', format: value => typeof value === 'number' ? `${Math.round(value)} ms` : null },
+  'search.readiness': { name: 'Page title', format: value => typeof value === 'boolean' ? (value ? 'present' : 'missing') : null },
+  'search.meta-description': { name: 'Meta description', format: value => typeof value === 'boolean' ? (value ? 'present' : 'missing') : null },
+  'search.canonical': { name: 'Canonical', format: value => typeof value === 'boolean' ? (value ? 'present' : 'missing') : null },
+}
+
+function observationPageLabel(audit: Audit, pageUrl: string): string {
+  const page = audit.healthModel?.pages.find(item => item.url === pageUrl)
+  if (page?.title) return page.title
+  try {
+    const path = new URL(pageUrl).pathname
+    return path === '/' ? 'home page' : path
+  } catch {
+    return pageUrl
+  }
+}
+
 function EvidenceItem({ issue, audit }: { issue: AuditIssue; audit: Audit }) {
   const pages = issue.affectedPages ?? []
   const resources = issue.affectedResources ?? []
   const evidence = issue.evidence
-  const observations = audit.healthModel?.observations.filter(observation => typeof observation.pageUrl === 'string' && pages.includes(observation.pageUrl)).slice(0, 6) ?? []
+  const observedValue = observedValueLabel(issue)
+  const observations = (audit.healthModel?.observations.filter(observation => typeof observation.pageUrl === 'string' && pages.includes(observation.pageUrl)).slice(0, 6) ?? [])
+    .map(observation => {
+      const entry = observationLabels[observation.kind]
+      const text = entry?.format(observation.value)
+      return entry && text !== null && observation.pageUrl ? { id: observation.id, name: entry.name, text, page: observationPageLabel(audit, observation.pageUrl) } : null
+    })
+    .filter((item): item is { id: string; name: string; text: string; page: string } => item !== null)
   return <article className="evidence-explorer__item">
     <div className="evidence-explorer__item-head">
       <div>
@@ -26,13 +80,13 @@ function EvidenceItem({ issue, audit }: { issue: AuditIssue; audit: Audit }) {
     <details>
       <summary>Inspect supporting evidence</summary>
       <div className="evidence-explorer__detail">
-        {evidence?.status === 'measured' && <div><strong>Observed value</strong><span>{evidence.value === undefined ? 'Value recorded without a scalar value' : `${evidence.value}${evidence.unit ? ` ${evidence.unit}` : ''}`}</span></div>}
+        {observedValue && <div><strong>{observedValue.label}</strong><span>{observedValue.text}</span></div>}
         <div><strong>Source</strong><span>{evidence?.source ?? 'Unavailable'}</span></div>
-        <div><strong>Observed</strong><span>{evidence?.observedAt ?? 'Timestamp unavailable'}</span></div>
+        {evidence?.observedAt && <div><strong>Observed</strong><span>{evidence.observedAt}</span></div>}
         <div><strong>Detail</strong><span>{evidence?.details ?? 'Supporting evidence details were not retained in this audit record.'}</span></div>
         {pages.length > 0 && <div><strong>Affected pages</strong><ul>{pages.slice(0, 8).map(page => <li key={page}><code>{page}</code></li>)}</ul>{pages.length > 8 && <small>+ {pages.length - 8} more pages</small>}</div>}
         {resources.length > 0 && <div><strong>Affected resources</strong><ul>{resources.slice(0, 8).map(resource => <li key={resource}><code>{resource}</code></li>)}</ul>{resources.length > 8 && <small>+ {resources.length - 8} more resources</small>}</div>}
-        {observations.length > 0 && <div><strong>Related site observations</strong><ul>{observations.map(observation => <li key={observation.id}><span>{observation.kind}: {observation.value === undefined ? 'unavailable' : String(observation.value)}{observation.unit ? ` ${observation.unit}` : ''}</span> · {observation.provenance.source}</li>)}</ul></div>}
+        {observations.length > 0 && <div><strong>Related measurements</strong><ul>{observations.map(observation => <li key={observation.id}>{observation.name} — {observation.text} — {observation.page}</li>)}</ul></div>}
       </div>
     </details>
   </article>

@@ -1,12 +1,12 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { categoryLabels } from '../../data/mock'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'
-import { auditCoverage } from '../../lib/audit-coverage'
+import { auditCoverage, coverageLine } from '../../lib/audit-coverage'
 import { auditStandards } from '../../services/audit'
 import { Badge, Button, Card, Progress, Score } from '../../components/ui'
-import { formatDate, formatDuration } from '../../lib/format'
+import { formatDate, formatDuration, pluralise } from '../../lib/format'
 import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
@@ -57,11 +57,11 @@ function MetricCard({ metric }: { metric: MetricDefinition }) {
 // view reuses them instead of re-rendering the audit a second way.
 export function PerformancePanel({ metrics }: { metrics: NonNullable<NonNullable<Audit['stats']>['performance']> | undefined }) {
   const definitions: MetricDefinition[] = [
-    { label: 'Time to first byte', unit: 'ms', value: metrics?.ttfbMs, state: classifyThreshold(metrics?.ttfbMs, 800, 1800), meaning: 'How long the browser waited before the server started responding.', impact: 'A slow response delays everything that follows, especially on slower networks.', action: 'Check server processing time, caching, CDN coverage and backend requests.', benchmark: 'Good ≤ 800 ms · Needs improvement 801–1,800 ms · Poor > 1,800 ms' },
-    { label: 'First contentful paint', unit: 'ms', value: metrics?.fcpMs, state: classifyThreshold(metrics?.fcpMs, 1800, 3000), meaning: 'How quickly the first piece of page content becomes visible.', impact: 'Earlier visible content makes a page feel faster and gives visitors immediate feedback.', action: 'Reduce render-blocking work, improve server response and prioritise above-the-fold assets.', benchmark: 'Good ≤ 1.8 s · Needs improvement 1.8–3 s · Poor > 3 s' },
-    { label: 'Largest contentful paint', unit: 'ms', value: metrics?.lcpMs, state: classifyThreshold(metrics?.lcpMs, 2500, 4000), meaning: 'How quickly the main or largest visible content finishes rendering.', impact: 'LCP is a Core Web Vital and strongly affects whether the page feels ready to use.', action: 'Optimise the LCP element, prioritise its resource and reduce server/rendering delays.', benchmark: 'Good ≤ 2.5 s · Needs improvement 2.5–4 s · Poor > 4 s' },
-    { label: 'Cumulative layout shift', unit: '', value: metrics?.cls, state: classifyThreshold(metrics?.cls, 0.1, 0.25), meaning: 'How much visible content unexpectedly moves while the page loads.', impact: 'Unexpected movement causes mis-clicks, frustration and accessibility problems.', action: 'Reserve space for images, ads and embeds and avoid inserting content above existing content.', benchmark: 'Good ≤ 0.10 · Needs improvement 0.10–0.25 · Poor > 0.25' },
-    { label: 'Interaction to next paint', unit: 'ms', value: metrics?.inpMs, state: classifyThreshold(metrics?.inpMs, 200, 500), meaning: metrics?.inpSynthetic ? `How quickly the page responds visually after a user interaction. Measured in the lab from ${metrics?.inpInteractions ?? 0} scripted interaction(s) — a lab figure, not real-user data.` : 'How quickly the page responds visually after a user interaction.', impact: 'Slow INP makes buttons, menus and forms feel unresponsive even when the page has loaded.', action: 'Reduce long JavaScript tasks, split expensive work and keep the main thread available for interaction.', benchmark: 'Good ≤ 200 ms · Needs improvement 200–500 ms · Poor > 500 ms' },
+    { label: 'Time to first byte', unit: 'ms', value: metrics?.ttfbMs, state: classifyThreshold(metrics?.ttfbMs, 800, 1800), meaning: 'How long the browser waited before the server started responding.', impact: 'A slow response delays everything that follows, especially on slower networks.', action: 'Check server processing time, caching, CDN coverage and backend requests.', benchmark: 'Good ≤ 800 ms · Needs improvement 801–1,800 ms · Needs attention > 1,800 ms' },
+    { label: 'First contentful paint', unit: 'ms', value: metrics?.fcpMs, state: classifyThreshold(metrics?.fcpMs, 1800, 3000), meaning: 'How quickly the first piece of page content becomes visible.', impact: 'Earlier visible content makes a page feel faster and gives visitors immediate feedback.', action: 'Reduce render-blocking work, improve server response and prioritise above-the-fold assets.', benchmark: 'Good ≤ 1.8 s · Needs improvement 1.8–3 s · Needs attention > 3 s' },
+    { label: 'Largest contentful paint', unit: 'ms', value: metrics?.lcpMs, state: classifyThreshold(metrics?.lcpMs, 2500, 4000), meaning: 'How quickly the main or largest visible content finishes rendering.', impact: 'LCP is a Core Web Vital and strongly affects whether the page feels ready to use.', action: 'Optimise the LCP element, prioritise its resource and reduce server/rendering delays.', benchmark: 'Good ≤ 2.5 s · Needs improvement 2.5–4 s · Needs attention > 4 s' },
+    { label: 'Cumulative layout shift', unit: '', value: metrics?.cls, state: classifyThreshold(metrics?.cls, 0.1, 0.25), meaning: 'How much visible content unexpectedly moves while the page loads.', impact: 'Unexpected movement causes mis-clicks, frustration and accessibility problems.', action: 'Reserve space for images, ads and embeds and avoid inserting content above existing content.', benchmark: 'Good ≤ 0.10 · Needs improvement 0.10–0.25 · Needs attention > 0.25' },
+    { label: 'Interaction to next paint', unit: 'ms', value: metrics?.inpMs, state: classifyThreshold(metrics?.inpMs, 200, 500), meaning: metrics?.inpSynthetic ? `How quickly the page responds visually after a user interaction. Measured in the lab from ${metrics?.inpInteractions ?? 0} scripted interaction(s) — a lab figure, not real-user data.` : 'How quickly the page responds visually after a user interaction.', impact: 'Slow INP makes buttons, menus and forms feel unresponsive even when the page has loaded.', action: 'Reduce long JavaScript tasks, split expensive work and keep the main thread available for interaction.', benchmark: 'Good ≤ 200 ms · Needs improvement 200–500 ms · Needs attention > 500 ms' },
     { label: 'DOM content loaded', unit: 'ms', value: metrics?.domContentLoadedMs, state: metrics?.domContentLoadedMs === undefined ? 'unavailable' : 'good', meaning: 'When the initial HTML has been parsed and the document is ready for DOM-dependent work.', impact: 'It is a diagnostic signal rather than a Core Web Vital; unusually long times can reveal heavy parsing or blocking work.', action: 'Use it alongside FCP and LCP to locate where loading time is being spent rather than treating it as a pass/fail score.', benchmark: 'Diagnostic metric · compare against your own pages and changes over time' },
   ]
   return <Card className="performance-panel">
@@ -109,7 +109,8 @@ export function EvidenceCoveragePanel({ audit }: { audit: Audit }) {
       <div><strong>{unavailable}</strong><span>Unavailable</span></div>
       <div><strong>{pages || '—'}</strong><span>Pages modelled</span></div>
     </div>
-    {coverage && <div className="coverage-list" aria-label="Audit category evidence coverage">{Object.entries(coverage).map(([category, status]) => <span key={category}><strong>{categoryLabels[category as keyof typeof categoryLabels]}</strong><em className={`coverage-${status}`}>{status}</em></span>)}</div>}
+    {coverage && <div className="coverage-list" aria-label="Audit category evidence coverage">{Object.entries(coverage).map(([category, status]) => <span key={category}><strong>{categoryLabels[category as keyof typeof categoryLabels]}</strong><em className={`coverage-${status}`}>{status === 'measured' ? 'Measured' : status === 'partial' ? 'Partial' : 'Not measured'}</em></span>)}</div>}
+    {coverage?.usability === 'unavailable' && <p className="muted">The audit does not check usability yet. It is planned, and its absence does not affect your score.</p>}
   </Card>
 }
 
@@ -142,12 +143,21 @@ export function HealthModelPanel({ audit }: { audit: Audit }) {
   const model = audit.healthModel
   if (!model) return null
   const archetypes = model.pages.reduce<Record<string, number>>((counts: Record<string, number>, page: { archetype: string }) => ({ ...counts, [page.archetype]: (counts[page.archetype] ?? 0) + 1 }), {})
+  // Page types are labels, not measurements: 'unknown' is shown as
+  // "unclassified" rather than the raw engine archetype, and counts are
+  // pluralised ("1 home page", "7 unclassified").
+  const archetypeLabel = (type: string, count: number) => {
+    if (type === 'unknown') return pluralise(count, 'unclassified', 'unclassified')
+    if (type === 'homepage') return pluralise(count, 'home page')
+    if (type === 'page') return pluralise(count, 'page')
+    return pluralise(count, `${type} page`)
+  }
   return <Card className="health-model-panel">
     <div className="section-head"><div><span className="eyebrow">Website intelligence</span><h2>How Ottimo understands this site</h2></div><span className="standard-tag">{model.pages.length} pages modelled</span></div>
     <p className="performance-intro">This is the persistent interpretation layer behind the audit: page types, evidence and inferred journeys. Journey data describes structure only; traffic and conversion data require an external integration.</p>
     <div className="audit-summary-grid">
-      <div><span className="muted">Page types</span><div className="profile-list">{Object.entries(archetypes).map(([type, count]: [string, number]) => <span key={type}><strong>{count}</strong> {type}</span>)}</div></div>
-      <div><span className="muted">Journeys</span><div className="profile-list">{model.journeys.map((journey: Audit['healthModel'] extends infer M ? M extends { journeys: (infer J)[] } ? J : never : never) => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} pages · {journey.issueIds.length} findings</span>)}</div></div>
+      <div><span className="muted">Page types</span><div className="profile-list">{Object.entries(archetypes).map(([type, count]: [string, number]) => <span key={type}><strong>{count}</strong> {archetypeLabel(type, count)}</span>)}</div>{archetypes.unknown ? <p className="muted">Ottimo does not assign a type to these pages. They were still measured — only the label is missing.</p> : null}</div>
+      <div><span className="muted">Journeys</span><div className="profile-list">{model.journeys.map((journey: Audit['healthModel'] extends infer M ? M extends { journeys: (infer J)[] } ? J : never : never) => <span key={journey.id}><strong>{journey.name}</strong> · {journey.pageUrls.length} {pluralise(journey.pageUrls.length, 'page')} · {journey.issueIds.length} {pluralise(journey.issueIds.length, 'finding')}</span>)}</div></div>
     </div>
   </Card>
 }
@@ -250,6 +260,40 @@ function SharePanel({ auditId }: { auditId: string }) {
   </Card>
 }
 
+// The five lenses every audit is interpreted through (M11). A lens is
+// shown with "Not measured" when this audit has no measured score for it
+// — for example AI readiness on an audit that predates it — rather than
+// being dropped silently. Shared with SharedAuditView so the two reports
+// cannot drift.
+const auditLenses = [
+  { key: 'performance', label: 'Performance' },
+  { key: 'seo', label: 'Search / SEO' },
+  { key: 'accessibility', label: 'Accessibility' },
+  { key: 'technical', label: 'Technical' },
+  { key: 'ai', label: 'AI readiness' },
+] as const
+
+export function StandardsCard({ audit }: { audit: Audit }) {
+  const lensMeasured = (key: string) => (audit.scores ?? []).some(score => score.category === key && score.score !== undefined && score.measurement !== 'unavailable')
+  return <Card className="standards-card audit-standards">
+    <div><span className="eyebrow">Audit basis</span><h2>What this audit checked</h2><p>These are the lenses used to interpret this audit.</p></div>
+    <div className="standards-list">{auditLenses.map(lens => <span className="standard-tag" key={lens.key}>{lens.label}{lensMeasured(lens.key) ? '' : ' — Not measured'}</span>)}</div>
+    <div><span className="eyebrow">Standards applied</span></div>
+    <div className="standards-list">{(audit.standards ?? auditStandards.map(standard => standard.name)).map(standard => <span className="standard-tag" key={standard}>{standard}</span>)}</div>
+  </Card>
+}
+
+// The full URL is kept as the link below the heading, breaking after
+// slashes rather than mid-word (M8). Shared with SharedAuditView.
+export function AuditUrlLink({ url }: { url: string }) {
+  const parts = url.split('/')
+  return <a className="audit-url" href={url} target="_blank" rel="noreferrer">{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 ? <Fragment>/<wbr /></Fragment> : null}</Fragment>)}<span aria-hidden="true"> ↗</span></a>
+}
+
+const hostOf = (url: string) => {
+  try { return new URL(url).hostname } catch { return url }
+}
+
 export function AuditOverview() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -272,19 +316,29 @@ export function AuditOverview() {
     }
 
     if (!id) return () => { cancelled = true }
-    void new ServerAuditProvider().getAudit(id)
-      .then(value => {
-        if (!cancelled) setAudit(value)
-      })
-      .catch(cause => {
-        if (!cancelled) setLoadError(cause instanceof Error ? cause.message : 'The audit could not be loaded.')
-      })
+    // The heading needs the saved site name (M8), which comes from the
+    // website list — but a list failure must never block the audit
+    // itself, so the two reads settle independently.
+    const provider = new ServerAuditProvider()
+    void Promise.allSettled([provider.getAudit(id), provider.listAudits()]).then(([auditResult, listResult]) => {
+      if (cancelled) return
+      if (auditResult.status === 'rejected') {
+        setLoadError(auditResult.reason instanceof Error ? auditResult.reason.message : 'The audit could not be loaded.')
+        return
+      }
+      setAudit(auditResult.value)
+      if (listResult.status === 'fulfilled') setWebsites(listResult.value.websites)
+    })
     return () => { cancelled = true }
   }, [demoMode, id])
 
+  // The one recoverable not-found: the audit id is not a stored audit
+  // (for example a job/run id from a failed run). Say so plainly and
+  // point back to the list instead of a bare error.
+  if (loadError === 'The audit was not found.') return <Card><h1>We couldn’t find that audit.</h1><p>This audit may have been from a run that did not finish, or the link may be out of date. Your other audits are still listed on the Audits page.</p><Link to="/app/audits">Back to audits</Link> <Link to="/app/audits/new">Start a new audit</Link></Card>
   if (loadError) return <Card><h1>Audit unavailable</h1><p>{loadError}</p><Link to="/app/audits">Back to audits</Link></Card>
   if (!audit) return <Card><h1>Loading audit…</h1><p className="muted">Retrieving the released audit for this workspace.</p></Card>
-  const website = websites.find(item => item.id === audit.websiteId) ?? { id: audit.websiteId, name: audit.url, url: audit.url }
+  const website = websites.find(item => item.id === audit.websiteId) ?? { id: audit.websiteId, name: hostOf(audit.url), url: audit.url }
 
   // The headline score is calculated from the pages that measured only
   // (see toResult): when the audit is partial, both the banner and the
@@ -292,7 +346,7 @@ export function AuditOverview() {
   // full one. The coverage figures come from the shared helper in
   // src/lib/audit-coverage.ts, so the shared public report states the
   // same caveat as this workspace report.
-  const { measuredPageCount, failedPageCount, truncated, coverageTotal, coverageNote } = auditCoverage(audit)
+  const { measuredPageCount, failedPageCount, truncated, coverageTotal } = auditCoverage(audit)
 
   const stats = audit.stats; const openIssues = audit.issues.filter(issue => issue.status !== 'resolved')
   const severityCounts = audit.issues.reduce<Record<string, number>>((counts, issue) => ({ ...counts, [issue.severity]: (counts[issue.severity] ?? 0) + 1 }), {})
@@ -306,7 +360,7 @@ export function AuditOverview() {
         <div className="audit-title-block">
           <span className="eyebrow">Audit result · {stats?.source === 'live' ? 'Live page inspection' : 'Saved local audit'}</span>
           <h1>{website?.name ?? audit.url}</h1>
-          <a className="audit-url" href={audit.url} target="_blank" rel="noreferrer">{audit.url}<span aria-hidden="true"> ↗</span></a>
+          <AuditUrlLink url={audit.url} />
           <div className="audit-meta" aria-label="Audit details"><span>{formatDate(audit.createdAt)}</span><span>{formatDuration(audit.durationMs)} analysis</span><span>{audit.issues.length} finding{audit.issues.length === 1 ? '' : 's'}</span></div>
         </div>
         <div className="audit-actions">
@@ -331,25 +385,22 @@ export function AuditOverview() {
       </div>
     </Card>}
 
-    <AuditCommandCentre2 audit={audit} openIssues={openIssues} actions={actions} />
+    <AuditCommandCentre2 audit={audit} actions={actions} />
     <AIDecisionPanel audit={audit} />
     <nav className="audit-detail-nav" aria-label="Audit sections">
-      <a href="#audit-evidence">Evidence</a>
+      <a href="#evidence-explorer">Evidence</a>
       <a href="#audit-action-queue">Actions</a>
       <a href="#audit-performance">Performance</a>
       <a href="#audit-intelligence">Intelligence</a>
-      <a href="#audit-changes">Changes</a>
+      {audit.comparison && <a href="#audit-changes">Changes</a>}
       <a href="#findings">Findings</a>
     </nav>
     <EvidenceExplorer audit={audit} />
     <section id="audit-decision" className="audit-primary-decision">
       <div><span className="eyebrow">Next decision</span><h2>{openIssues.length ? 'Turn the highest-impact finding into action.' : 'Review the evidence and verify what is already resolved.'}</h2><p>{openIssues.length ? 'The audit has unresolved findings. Use the decision queue to work through priority, effort and dependencies without losing the evidence behind each action.' : 'No unresolved findings are recorded. Review comparison and verification evidence to understand what changed.'}</p></div>
-      <Link className="btn btn-primary primary-action" to={openIssues.length ? "#audit-action-queue" : "#audit-changes"}>{openIssues.length ? 'Review the action queue ↓' : 'Review changes →'}</Link>
+      <Link className="btn btn-primary primary-action" to={openIssues.length ? "#audit-action-queue" : audit.comparison ? "#audit-changes" : "#findings"}>{openIssues.length ? 'Review the action queue ↓' : audit.comparison ? 'Review changes →' : 'Review findings →'}</Link>
     </section>
-    <Card className="standards-card audit-standards">
-      <div><span className="eyebrow">Audit basis</span><h2>Standards applied</h2><p>These are the lenses used to interpret this audit.</p></div>
-      <div className="standards-list">{(audit.standards ?? auditStandards.map(standard => standard.name)).map(standard => <span className="standard-tag" key={standard}>{standard}</span>)}</div>
-    </Card>
+    <StandardsCard audit={audit} />
 
     <section className="audit-interpretation" aria-labelledby="takeaway-heading">
       <div className="section-head">
@@ -365,7 +416,7 @@ export function AuditOverview() {
 
     <div className="audit-summary-grid audit-health-row">
       <Card className="audit-health">
-        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} {coverageNote && <small className="muted">{coverageNote}</small>} {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
+        <div className="health-score-block"><span className="muted">Overall health</span>{audit.health?.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.health.score} label={audit.health.status === 'good' ? 'Good' : audit.health.status === 'needs-improvement' ? 'Needs improvement' : 'Needs attention'} />} {audit.health?.score !== undefined && <small className="muted">{audit.health.checks} measured checks · {audit.health.passed} passed · {audit.health.failed} failed</small>} <small className="muted">{coverageLine(audit)}</small> {audit.health?.excludedCategories.length ? <small className="muted">Not scored: {audit.health.excludedCategories.join(', ')}</small> : null}</div>
         <div className="health-explanation"><span className="eyebrow">How the score works</span><p>{audit.health?.methodology ?? 'Health is shown only when the audit has enough measured evidence.'}</p><span className="eyebrow">Priority focus</span><p>{openIssues.length ? `${openIssues.length} open issue${openIssues.length === 1 ? '' : 's'} need a decision.` : 'All recorded issues are resolved.'}</p><Link className="inline-action" to="/app/recommendations">Review action queue <span aria-hidden="true">→</span></Link></div>
       </Card>
       <Card className="open-issues-card"><span className="muted">Open issues</span><strong className="big-number">{openIssues.length}</strong><div className="severity-list">{Object.entries(severityCounts).map(([severity, count]) => <span key={severity}><Badge tone={severity}>{severity}</Badge> {count}</span>)}</div></Card>
@@ -381,10 +432,10 @@ export function AuditOverview() {
       <IntelligencePanel stats={stats} />
       <HealthModelPanel audit={audit} />
     </section>
-    <section id="audit-changes" className="audit-detail-section" aria-labelledby="audit-changes-heading">
+    {audit.comparison && <section id="audit-changes" className="audit-detail-section" aria-labelledby="audit-changes-heading">
       <div className="section-head"><div><span className="eyebrow">Verification & comparison</span><h2 id="audit-changes-heading">Did anything change?</h2><p className="section-subtitle">Use later audit evidence to distinguish improvement, regression and unresolved work.</p></div></div>
       <ChangePanel audit={audit} />
-    </section>
+    </section>}
     {mode === 'engineer' && <EngineerDiagnostics audit={audit} />}
     <details className="audit-secondary-details">
       <summary>Technical page evidence and raw website statistics</summary>

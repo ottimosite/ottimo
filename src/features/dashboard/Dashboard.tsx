@@ -3,7 +3,7 @@ import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
 import { Card, PageHeading, Score, Progress } from '../../components/ui'
-import { formatDate } from '../../lib/format'
+import { formatDate, formatDuration } from '../../lib/format'
 
 export function Dashboard() {
   const { audits, websites, activeJobs, loading, error } = useWorkspaceData()
@@ -27,7 +27,7 @@ export function Dashboard() {
     <div className="hero-metrics">
       <Card className="score-card">
         <div><span className="muted">Overall health</span>{audit.score === undefined ? <div className="score"><strong>—</strong><span>Not measured</span></div> : <Score value={audit.score} label="Measured" />}</div>
-        <div className="metric-copy"><span className="eyebrow">Latest audit</span><strong>{website?.name ?? audit.url}</strong><p>{formatDate(audit.createdAt)} · {audit.durationMs}ms audit runtime.</p><Link to={`/app/audits/${audit.id}`}>View audit →</Link></div>
+        <div className="metric-copy"><span className="eyebrow">Latest audit</span><strong>{website?.name ?? audit.url}</strong><p>{formatDate(audit.createdAt)} · {formatDuration(audit.durationMs)} audit runtime.</p><Link to={`/app/audits/${audit.id}`}>View audit →</Link></div>
       </Card>
       <Card><span className="muted">Websites</span><strong className="big-number">{websites.length}</strong><p>{websites.length === 1 ? '1 property' : `${websites.length} properties`} under care.</p><Link to="/app/websites">Manage websites →</Link></Card>
       <Card><span className="muted">Open actions</span><strong className="big-number">{audit.issues.filter(i => i.status !== 'resolved').length}</strong><p>Prioritised by impact and effort</p><Link to="/app/recommendations">View actions →</Link></Card>
