@@ -7,10 +7,11 @@ export function NotFoundPage() {
     <Card className="empty-state">
       <span className="eyebrow">Nothing here</span>
       <h2>We couldn't find that page.</h2>
-      <p>Try the homepage, or go back to your workspace to pick up where you left off.</p>
+      <p>Try the homepage, look at the plans, or contact us if you need help finding something.</p>
       <div className="hero-actions">
         <Link className="btn btn-primary" to="/">Back to the homepage</Link>
-        <Link className="text-link" to="/app/dashboard">Go to your workspace →</Link>
+        <Link className="text-link" to="/contact">Contact us →</Link>
+        <Link className="text-link" to="/pricing">See plans →</Link>
       </div>
     </Card>
   </div>

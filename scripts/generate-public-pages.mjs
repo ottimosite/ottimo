@@ -67,7 +67,7 @@ const routes = {
   }
 }
 
-const nav = '<header><a href="/" aria-label="Ottimo home"><strong>OTTIMO.</strong></a><nav aria-label="Primary"><a href="/services">Services</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a></nav><a class="cta" href="/app/audits/new">Analyse your website</a></header>'
+const nav = '<header><a href="/" aria-label="Ottimo home"><strong>OTTIMO.</strong></a><nav aria-label="Primary"><a href="/services">Services</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a><a href="/contact">Contact</a></nav><a class="cta" href="/app/audits/new">Analyse your website</a></header>'
 const footer = '<footer><strong>OTTIMO.</strong><p>Fast. Accessible. Clear. Useful.</p><p>Digital presence, made measurable.</p><nav aria-label="Footer"><a href="/services">Services</a><a href="/methodology">Methodology</a><a href="/pricing">Plans</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/contact">Contact</a></nav></footer>'
 // Critical CSS for the prerendered shell only. Every selector is scoped to
 // .static-shell: the shell markup is replaced when the React app mounts, and
@@ -80,13 +80,21 @@ const footer = '<footer><strong>OTTIMO.</strong><p>Fast. Accessible. Clear. Usef
 // the bundled stylesheet, which is render-blocking for the shell as well.
 const critical = '<style>body{margin:0}.static-shell header,.static-shell main,.static-shell footer{max-width:1220px;margin:auto;padding:24px 30px}.static-shell header{display:flex;justify-content:space-between;gap:24px;align-items:center;border-bottom:1px solid rgba(18,61,46,.16)}.static-shell nav{display:flex;flex-wrap:wrap;gap:18px}.static-shell a{color:#1f5a43;font-weight:800}.static-shell header>a:first-child{color:#123d2e;text-decoration:none;letter-spacing:.12em}.static-shell main{padding-top:82px;padding-bottom:100px}.static-shell article{max-width:920px}.static-shell h1{max-width:900px;font-size:clamp(3.2rem,7vw,6.5rem);line-height:.92;letter-spacing:-.065em;margin:0 0 28px;color:#123d2e}.static-shell h2{font-size:clamp(2rem,4vw,3.6rem);line-height:.98;letter-spacing:-.05em;margin:0 0 14px;color:#123d2e}.static-shell p,.static-shell li{max-width:760px;font-size:1.05rem}.static-shell .eyebrow{margin:0 0 12px;color:#1f5a43;font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}.static-shell section{margin-top:72px;padding-top:28px;border-top:1px solid rgba(18,61,46,.16)}.static-shell section:first-of-type{margin-top:56px}.static-shell .cta{display:inline-block;padding:13px 18px;border-radius:9px;background:#123d2e;color:#fff;text-decoration:none}.static-shell footer{margin-top:0;padding-top:52px;padding-bottom:48px;border-top:1px solid rgba(18,61,46,.16);background:#123d2e;color:#d9e7d6}.static-shell footer strong{color:#d8f36b;letter-spacing:.12em}.static-shell footer a{color:#d9e7d6}@media(max-width:760px){.static-shell header{align-items:flex-start;flex-direction:column}.static-shell header nav{order:3}.static-shell header .cta{order:2}.static-shell main{padding-top:56px}.static-shell h1{font-size:clamp(3rem,14vw,5rem)}} </style>'
 
+function stripSocialMeta(html) {
+  return html
+    .replace(/<link rel="canonical" href="[^"]*">/g, '')
+    .replace(/<meta property="og:[^"]*" content="[^"]*"\/?>/g, '')
+    .replace(/<meta name="twitter:[^"]*" content="[^"]*"\/?>/g, '')
+}
+
 function render(path, page) {
   const canonical = site.replace(/\/$/, '') + (path === '/' ? '/' : path)
-  let html = shell
+  let html = stripSocialMeta(shell)
   html = html.replace(/<title>.*?<\/title>/, '<title>' + escapeHtml(page.title) + '</title>')
-  html = html.replace(/<meta name="description" content="[^"]*">/, '<meta name="description" content="' + escapeHtml(page.description) + '">')
-  html = html.replace(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="index,follow">')
-  const og = '<link rel="canonical" href="' + canonical + '"><meta property="og:title" content="' + escapeHtml(page.title) + '"><meta property="og:description" content="' + escapeHtml(page.description) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + canonical + '">'
+  html = html.replace(/<meta name="description" content="[^"]*"\/?>/, '<meta name="description" content="' + escapeHtml(page.description) + '">')
+  html = html.replace(/<meta name="robots" content="[^"]*"\/?>/, '<meta name="robots" content="index,follow">')
+  const ogImage = site.replace(/\/$/, '') + '/og-image.svg'
+  const og = '<link rel="canonical" href="' + canonical + '"><meta property="og:title" content="' + escapeHtml(page.title) + '"><meta property="og:description" content="' + escapeHtml(page.description) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + canonical + '"><meta property="og:image" content="' + ogImage + '"><meta property="og:image:type" content="image/svg+xml"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Ottimo — Audit your website. Know what to fix next."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
   const structuredData = path === '/' ? '<script type="application/ld+json">' + JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -98,10 +106,31 @@ function render(path, page) {
   return html
 }
 
+function renderNotFound() {
+  const title = 'Page not found — Ottimo'
+  const description = 'This page does not exist. The address may have changed, or the link may be mistyped.'
+  const ogImage = site.replace(/\/$/, '') + '/og-image.svg'
+  let html = stripSocialMeta(shell)
+  html = html.replace(/<title>.*?<\/title>/, '<title>' + escapeHtml(title) + '</title>')
+  html = html.replace(/<meta name="description" content="[^"]*"\/?>/, '<meta name="description" content="' + escapeHtml(description) + '">')
+  html = html.replace(/<meta name="robots" content="[^"]*"\/?>/, '<meta name="robots" content="noindex,follow">')
+  // Page-specific social metadata, with no canonical URL for a missing page.
+  const og = '<meta property="og:title" content="' + escapeHtml(title) + '"><meta property="og:description" content="' + escapeHtml(description) + '"><meta property="og:type" content="website"><meta property="og:image" content="' + ogImage + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
+  html = html.replace('</head>', og + critical + '</head>')
+  html = html.replace('<div id="root"></div>', '<div id="root"><div class="static-shell">' + nav + '<main id="main" tabindex="-1"><article><p class="eyebrow">Page not found</p><h1>This page doesn\'t exist.</h1><p>The address may have changed, or the link may be mistyped.</p><p><a class="cta" href="/">Back to the homepage</a></p><p><a href="/contact">Contact us</a> · <a href="/pricing">See plans</a> · <a href="/services">Services</a></p></article></main>' + footer + '</div></div>')
+  return html
+}
+
 for (const [path, page] of Object.entries(routes)) {
   const target = path === '/' ? join(dist, 'index.html') : join(dist, path.slice(1), 'index.html')
   await mkdir(dirname(target), { recursive: true })
   await writeFile(target, render(path, page), 'utf8')
 }
 
-process.stdout.write('Generated active public HTML: ' + Object.keys(routes).join(', ') + '\n')
+// Netlify serves dist/404.html with a real 404 status for paths that match no
+// static file and no redirect rule. There is deliberately no /* catch-all
+// rewrite in netlify.toml, so unknown public paths land here instead of
+// returning the homepage shell with HTTP 200.
+await writeFile(join(dist, '404.html'), renderNotFound(), 'utf8')
+
+process.stdout.write('Generated active public HTML: ' + Object.keys(routes).join(', ') + ', /404.html\n')
