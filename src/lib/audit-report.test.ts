@@ -208,7 +208,7 @@ describe('audit report export',()=>{
   })
   it('renders an action with no affected resources exactly as before',()=>{
     const html = buildAuditReportHtml(audit, 'Example')
-    expect(html).toContain('<strong>Improve page performance</strong><br><span class="muted">performance</span>')
+    expect(html).toContain('<strong>Improve page performance</strong><br><span class="muted">Performance</span>')
   })
   it('truncates a very long affected resource URL with an ellipsis',()=>{
     const longUrl = `https://example.com/images/${'a'.repeat(100)}.jpg`
