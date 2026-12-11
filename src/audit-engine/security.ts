@@ -1,10 +1,19 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
+/**
+ * A guard rejection. Most are security blocks, but two are not: a target
+ * that is not a valid URL and a hostname that does not resolve carry
+ * their own error codes (L3) so the report can say what actually
+ * happened instead of calling both a safety block.
+ */
 export class AuditSecurityError extends Error {
-  constructor(message: string) {
+  readonly code?: 'invalid_url' | 'dns_failure'
+
+  constructor(message: string, code?: 'invalid_url' | 'dns_failure') {
     super(message)
     this.name = 'AuditSecurityError'
+    this.code = code
   }
 }
 
@@ -124,7 +133,7 @@ export function assertSafeUrlShape(rawUrl: string): URL {
   try {
     url = new URL(rawUrl)
   } catch {
-    throw new AuditSecurityError('The audit target is not a valid URL.')
+    throw new AuditSecurityError('The audit target is not a valid URL.', 'invalid_url')
   }
 
   if (!['http:', 'https:'].includes(url.protocol)) {
@@ -155,7 +164,7 @@ export async function assertPublicTarget(rawUrl: string): Promise<URL> {
   try {
     addresses = await lookup(url.hostname, { all: true, verbatim: true })
   } catch {
-    throw new AuditSecurityError('The audit target hostname could not be resolved.')
+    throw new AuditSecurityError('The audit target hostname could not be resolved.', 'dns_failure')
   }
 
   if (!addresses.length || addresses.some(address => isBlockedAddress(address.address))) {

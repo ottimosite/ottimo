@@ -54,6 +54,8 @@ export interface SearchVisibilitySummary {
   canonicalCoverage: number
   openGraphCoverage: number
   twitterCardCoverage: number
+  /** Percentage of measured pages linking a sitemap (L1). */
+  sitemapCoverage: number
   structuredDataPages: number
   pagesWithMultipleH1: number
   indexabilityObserved: 'indexable' | 'blocked' | 'mixed' | 'unavailable'
@@ -91,6 +93,7 @@ export function summariseSearchVisibility(profiles: Array<SearchVisibilityProfil
     canonicalCoverage: percentage(measured.filter(profile => profile.canonicalPresent).length, measured.length),
     openGraphCoverage: percentage(measured.filter(profile => profile.openGraphPresent).length, measured.length),
     twitterCardCoverage: percentage(measured.filter(profile => profile.twitterCardPresent).length, measured.length),
+    sitemapCoverage: percentage(measured.filter(profile => profile.sitemapLinked).length, measured.length),
     structuredDataPages: measured.filter(profile => profile.structuredDataCount > 0).length,
     pagesWithMultipleH1: measured.filter(profile => profile.h1Count > 1).length,
     indexabilityObserved,

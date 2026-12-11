@@ -276,6 +276,7 @@ export class SiteAuditEngine {
             // the same convention the page engine applies in engine.ts.
             // Any other error keeps the old navigation_failed label.
             const blocked = error instanceof AuditSecurityError
+            const blockedCode = error instanceof AuditSecurityError ? error.code : undefined
             pages.push({
               url,
               report: {
@@ -292,9 +293,12 @@ export class SiteAuditEngine {
                 checks: [],
                 findings: [],
                 error: {
-                  code: blocked ? 'security_blocked' : 'navigation_failed',
+                  code: blocked ? blockedCode ?? 'security_blocked' : 'navigation_failed',
                   message: error instanceof Error ? error.message : 'Page audit failed.',
-                  recoverable: !blocked,
+                  // A queued page whose hostname does not resolve may
+                  // resolve on a later run; invalid URLs and security
+                  // blocks will not.
+                  recoverable: !blocked || blockedCode === 'dns_failure',
                 },
               },
             })

@@ -51,6 +51,8 @@ export interface SearchVisibilitySummary {
   canonicalCoverage: number
   openGraphCoverage: number
   twitterCardCoverage: number
+  /** Percentage of measured pages linking a sitemap (L1). Optional: audits saved before Batch F carry no value. */
+  sitemapCoverage?: number
   structuredDataPages: number
   pagesWithMultipleH1: number
   indexabilityObserved: 'indexable' | 'blocked' | 'mixed' | 'unavailable'

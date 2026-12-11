@@ -19,6 +19,65 @@ export function isStaleAuditJob(job: AuditJob, now = new Date()): boolean {
 }
 
 /**
+ * Terminal threshold for read paths (Adrian, 2026-12-11): a queued or
+ * running job with no progress for over an hour is resolved to failed
+ * when it is next read, so a run whose worker died (bleame.com showed
+ * "Running" for over a day) does not stay running forever. This is
+ * deliberately separate from the 10-minute STALE_AUDIT_JOB_MS above:
+ * that threshold only fires when a new audit is started, where
+ * recovering early unblocks the user, while a read must not declare a
+ * job dead on the tighter bound — the Audits list shows "Looks stuck"
+ * (Batch A) between the two, and only the hour mark ends the run.
+ */
+export const TERMINAL_STALE_AUDIT_JOB_MS = 60 * 60 * 1000
+
+export function isTerminallyStaleAuditJob(job: AuditJob, now = new Date()): boolean {
+  return (job.state === 'audit_queued' || job.state === 'audit_running')
+    && now.getTime() - new Date(job.updatedAt).getTime() > TERMINAL_STALE_AUDIT_JOB_MS
+}
+
+/**
+ * Resolve a terminally stale job to failed and persist it, returning
+ * the job to show. Jobs that are finished or still within the hour are
+ * returned unchanged and nothing is written, so the 2-second
+ * audit-status poll stays a pure read for healthy runs. The stored job
+ * is re-read before writing: if the worker made progress (or finished)
+ * since the caller read it, that newer state wins and no failure is
+ * written over it. The lifecycle is moved out of queued/running when
+ * it is still there, so a fresh audit can be queued; a missing
+ * lifecycle does not block resolving the job itself.
+ */
+export async function resolveStaleAuditJob(
+  repository: TenantRepository,
+  principal: TenantPrincipal,
+  job: AuditJob,
+  now = new Date(),
+): Promise<AuditJob> {
+  if (!isTerminallyStaleAuditJob(job, now)) return job
+  const stored = await repository.getAuditJob(principal, job.id)
+  if (!stored || stored.updatedAt !== job.updatedAt || !isTerminallyStaleAuditJob(stored, now)) {
+    return stored ?? job
+  }
+  const failedAt = now.toISOString()
+  const failed: AuditJob = {
+    ...stored,
+    state: 'audit_failed_retryable',
+    updatedAt: failedAt,
+    error: {
+      code: 'AUDIT_STALE_JOB',
+      message: 'This audit stopped making progress, so it was marked as failed. You can run it again.',
+      retryable: true,
+    },
+  }
+  await repository.saveAuditJob(principal, failed)
+  const lifecycle = await repository.getLifecycle(principal)
+  if (lifecycle && (lifecycle.audit === 'audit_queued' || lifecycle.audit === 'audit_running')) {
+    await repository.saveLifecycle(principal, transitionLifecycle(lifecycle, 'fail_audit_retryable', failedAt))
+  }
+  return failed
+}
+
+/**
  * The tenant's currently active job for a website, if any. Only queued or
  * running jobs count: a ready or failed job does not block a fresh audit.
  * Returns undefined when the website has never had a job, or its latest

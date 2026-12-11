@@ -2,6 +2,7 @@ import { createSupabaseStorageAdapter } from '../../src/services/supabase-storag
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository } from '../../src/services/persistence'
+import { resolveStaleAuditJob } from '../../src/services/audit-jobs'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,
@@ -26,9 +27,12 @@ export default async (request: Request) => {
     const session = await authenticator.verify(request)
     if (!session) return json(401, { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Authentication is required.' } })
 
-    const job = await new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey })).getAuditJob(session, jobId)
+    const repository = new TenantRepository(createSupabaseStorageAdapter({ url: supabaseUrl, secretKey }))
+    const job = await repository.getAuditJob(session, jobId)
     if (!job) return json(404, { error: { code: 'AUDIT_JOB_NOT_FOUND', message: 'The audit job was not found.' } })
-    return json(200, job)
+    // Past one hour without progress the run is over: resolve it to
+    // failed (persisted) instead of reporting "running" forever.
+    return json(200, await resolveStaleAuditJob(repository, session, job))
   } catch (error) {
     // audit-status is polled every 2 s while an audit runs, so only
     // unexpected failures are logged — a missing job is a plain 404 above.

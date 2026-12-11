@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
+import { applyAuditComparison, AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
+import type { Audit, AuditIssue } from '../types/domain'
 import type { ServerSiteAuditReport } from './site-audit-runner'
 import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot, ResourceSnapshot } from '../audit-engine/types'
 
@@ -509,6 +510,31 @@ describe('toResult resource performance (M4, Batch B)', () => {
     ])
     expect(summary?.contributors[0].transferShare).toBeUndefined()
   })
+
+  it('treats defined zero sizes as unknown, not 0 B (M4 live worker)', () => {
+    // Live entries carry transferSize: 0 defined (Chromium zeroes the
+    // timing sizes), which the field-defined check read as a measured
+    // size — hasTransferSizes stayed true and the panel showed "0 B".
+    const result = toResult(site([
+      {
+        url: 'https://example.com',
+        report: reportWithResources('https://example.com', [check('perf-1', 'performance')], [
+          resource('https://example.com/app.js', 'script', { transferSize: 0, encodedBodySize: 0, durationMs: 1200 }),
+          resource('https://example.com/style.css', 'stylesheet', { transferSize: 0, durationMs: 400 }),
+        ]),
+      },
+    ]))
+
+    const summary = result.stats?.resourcePerformance
+    expect(summary?.hasTransferSizes).toBe(false)
+    expect(summary?.largest).toEqual([])
+    expect(summary?.byType).toEqual([
+      { type: 'script', count: 1, transferBytes: undefined },
+      { type: 'stylesheet', count: 1, transferBytes: undefined },
+    ])
+    expect(summary?.contributors[0].transferBytes).toBeUndefined()
+    expect(summary?.contributors[0].transferShare).toBeUndefined()
+  })
 })
 
 describe('toResult one scale (Batch B)', () => {
@@ -567,5 +593,66 @@ describe('toResult entry-page score weighting (Batch B)', () => {
     expect(result.health?.methodology).toContain("The entry page's checks count double.")
     expect(result.health?.passed).toBe(3)
     expect(result.health?.failed).toBe(1)
+  })
+})
+
+describe('applyAuditComparison (L6)', () => {
+  const issue = (overrides: Partial<AuditIssue>): AuditIssue => ({
+    id: 'issue-1',
+    category: 'performance',
+    severity: 'medium',
+    title: 'Largest Contentful Paint is slow',
+    summary: 'LCP is slow.',
+    impact: 'Users wait.',
+    solution: 'Optimise the hero image.',
+    effort: 'medium',
+    priority: 0,
+    status: 'open',
+    fingerprint: 'performance|lcp',
+    affectedPages: ['https://example.com'],
+    evidence: { status: 'measured' },
+    confidence: 'high',
+    evidenceCount: 1,
+    ...overrides,
+  })
+  const audit = (overrides: Partial<Audit>): Audit => ({
+    id: 'audit-2',
+    websiteId: 'site-1',
+    url: 'https://example.com',
+    createdAt: '2026-09-26T20:00:00.000Z',
+    durationMs: 1000,
+    scores: [{ category: 'performance', score: 60, measurement: 'measured' }],
+    issues: [issue({ severity: 'high' })],
+    ...overrides,
+  })
+
+  it('populates the comparison on a second audit and folds regression risk into the stored score', () => {
+    const previous = audit({
+      id: 'audit-1',
+      createdAt: '2026-09-25T20:00:00.000Z',
+      scores: [{ category: 'performance', score: 80, measurement: 'measured' }],
+      issues: [issue({ severity: 'medium' })],
+    })
+    const current = audit({})
+    const withoutComparison = applyAuditComparison(current, undefined)
+    const compared = applyAuditComparison(current, previous)
+
+    expect(compared.comparison?.previousAuditId).toBe('audit-1')
+    expect(compared.comparison?.regressed).toBeGreaterThanOrEqual(1)
+    const action = compared.actions?.find(item => item.issueId === 'issue-1')
+    // Regressed at high severity is high regression risk (weight 100),
+    // and the stored score is higher than the same audit scored
+    // without a comparison.
+    expect(action?.priority.regressionRisk).toBe(100)
+    expect(action?.priorityScore).toBeGreaterThan(withoutComparison.actions?.[0]?.priorityScore ?? 0)
+    // One scale: the finding carries its action's stored score.
+    expect(compared.issues[0].priority).toBe(action?.priorityScore)
+  })
+
+  it('leaves a first audit without a comparison', () => {
+    const first = audit({})
+    expect(applyAuditComparison(first, undefined)).toBe(first)
+    expect(applyAuditComparison(first, first)).toBe(first)
+    expect(first.comparison).toBeUndefined()
   })
 })

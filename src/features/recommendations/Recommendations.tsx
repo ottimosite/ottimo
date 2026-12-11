@@ -43,6 +43,12 @@ const hydrateAuditActions = (audit: Audit): Audit => {
     ? buildInitialActionLifecycle(audit.actions)
     : buildInitialActionLifecycle(buildOptimizationActions(audit.issues)))
     .map(action => {
+      // One source of truth (Batch F): the stored priority already
+      // includes regression risk from completion time (L6), so it is
+      // shown as saved. Recomputing here with lifecycle/dependency
+      // context made this queue disagree with the audit report.
+      // Only legacy actions saved without stored values are computed.
+      if (action.priority && Number.isFinite(action.priorityScore)) return action
       const issue = audit.issues.find(item => item.id === action.issueId)
       if (!issue) return action
       const priority = prioritiseAction(issue, {
