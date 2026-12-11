@@ -9,6 +9,7 @@ const publicLinks = [
   ['/services', 'Services'],
   ['/methodology', 'Methodology'],
   ['/pricing', 'Plans'],
+  ['/contact', 'Contact'],
   ['/signin', 'Sign in'],
 ] as const
 

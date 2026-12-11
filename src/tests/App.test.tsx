@@ -47,7 +47,22 @@ describe('app', () => {
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
-    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+    // Contact is in the primary nav as well as the footer (N8).
+    const contactLinks = screen.getAllByRole('link', { name: 'Contact' })
+    expect(contactLinks).toHaveLength(2)
+    for (const link of contactLinks) expect(link).toHaveAttribute('href', '/contact')
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary' })
+    expect(within(primaryNav).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+  })
+
+  it('renders a useful 404 page that does not send signed-out visitors to the workspace', () => {
+    render(<MemoryRouter initialEntries={['/no-such-page']}><App /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: /this page doesn't exist/i })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: /back to the homepage/i })).toHaveAttribute('href', '/')
+    expect(within(main).getByRole('link', { name: /contact us/i })).toHaveAttribute('href', '/contact')
+    expect(within(main).getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/pricing')
+    expect(screen.queryByRole('link', { name: /go to your workspace/i })).not.toBeInTheDocument()
   })
 
   it('links the account page from the application navigation', () => {
@@ -137,6 +152,6 @@ describe('app', () => {
     render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: /this page doesn't exist/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to the homepage/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /go to your workspace/i })).toHaveAttribute('href', '/app/dashboard')
+    expect(screen.getByRole('link', { name: /contact us/i })).toHaveAttribute('href', '/contact')
   })
 })

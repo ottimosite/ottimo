@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">Ottimo — Audit your website and know what to fix next</title>
+  <desc id="desc">Ottimo audits your website in a real browser and shows what to fix first, with the evidence.</desc>
+  <rect width="1200" height="630" fill="#123d2e"/>
+  <rect x="72" y="72" width="1056" height="486" rx="28" fill="none" stroke="#d8f36b" stroke-width="3"/>
+  <text x="120" y="190" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="800" letter-spacing="8" fill="#d8f36b">OTTIMO.</text>
+  <text x="120" y="300" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="700" fill="#f5f7ef">Audit your website.</text>
+  <text x="120" y="375" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="700" fill="#f5f7ef">Know what to fix next.</text>
+  <text x="120" y="465" font-family="Arial, Helvetica, sans-serif" font-size="30" fill="#d9e7d6">Performance · Search · Accessibility · AI readiness · Technical quality</text>
+</svg>
