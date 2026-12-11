@@ -2,8 +2,10 @@ import { FormEvent, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Card } from '../components/ui'
 import { isValidUrl, normaliseUrl } from '../lib/validation'
+import { usePublicMetadata } from './use-public-metadata'
 
 export function OnboardingPage() {
+  usePublicMetadata('Start with your website', 'Enter your website and email to create your Ottimo workspace. No profile forms or unnecessary setup — we send a verification email, and your audit data stays locked until you confirm it.')
   const location = useLocation()
   const initialUrl = new URLSearchParams(location.search).get('url') ?? ''
   const [websiteUrl, setWebsiteUrl] = useState(normaliseUrl(initialUrl))

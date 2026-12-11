@@ -2,8 +2,10 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Card } from '../components/ui'
 import { clearReturnTo } from '../features/auth/return-to'
+import { usePublicMetadata } from './use-public-metadata'
 
 export function SignInPage() {
+  usePublicMetadata('Sign in', 'Sign in to your Ottimo workspace with a verification email — no password needed. Links last one hour and can only be used once.')
   const location = useLocation()
   const sessionExpired = new URLSearchParams(location.search).get('expired') === '1'
   const [email, setEmail] = useState('')
