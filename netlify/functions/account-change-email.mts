@@ -1,4 +1,4 @@
-import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
+import { readAuthCookie, SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-repository'
 import { AccountSelfError, SupabaseSelfAccountService } from '../../src/services/supabase-account-self'
 
@@ -42,8 +42,11 @@ export default async (request: Request) => {
   if (typeof email !== 'string' || !email) return json(400, { error: 'A new email address is required.' })
 
   try {
-    const result = await new SupabaseSelfAccountService({ url: supabaseUrl, secretKey: supabaseSecretKey })
-      .requestEmailChange(session.userId, email)
+    // The user's own access token drives the secure-email-change flow;
+    // the service must never apply the change via the Admin API (F1).
+    const result = await new SupabaseSelfAccountService({
+      url: supabaseUrl, secretKey: supabaseSecretKey, publishableKey: supabasePublishableKey,
+    }).requestEmailChange(session.userId, email, readAuthCookie(request) ?? '')
     return json(200, result)
   } catch (error) {
     if (error instanceof AccountSelfError) {
@@ -54,6 +57,9 @@ export default async (request: Request) => {
         return json(429, { error: 'Too many email change requests. Please try again later.' })
       }
       if (error.code === 'ACCOUNT_NOT_FOUND') return json(404, { error: 'The account could not be found.' })
+      if (error.code === 'REAUTH_REQUIRED') {
+        return json(403, { error: 'For security, sign in again with a fresh magic link, then retry the email change.' })
+      }
     }
     return json(502, { error: 'The email change could not be started.' })
   }

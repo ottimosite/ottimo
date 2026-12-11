@@ -9,13 +9,13 @@ import {
 describe('Supabase email authentication flow', () => {
   it('requests provider-managed email verification without exposing account state', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
-    const limiter: AuthRateLimiter = { allow: vi.fn().mockReturnValue(true) }
+    const limiter: AuthRateLimiter = { allowAll: vi.fn().mockResolvedValue(true) }
 
     const result = await requestEmailVerification(
       { url: 'https://example.supabase.co/', publishableKey: 'public-key' },
       ' User@example.com ',
-      limiter,
       '127.0.0.1',
+      limiter,
     )
 
     expect(result).toEqual({ accepted: true, providerStatus: 200 })
@@ -26,20 +26,24 @@ describe('Supabase email authentication flow', () => {
         body: JSON.stringify({ email: 'user@example.com', create_user: true }),
       }),
     )
-    expect(limiter.allow).toHaveBeenCalledWith('127.0.0.1')
+    // Per-IP and per-email checks, shared buckets (F3).
+    expect(limiter.allowAll).toHaveBeenCalledWith([
+      { bucket: 'auth-ip', key: '127.0.0.1', maxRequests: 5, windowSeconds: 600 },
+      { bucket: 'auth-email', key: 'user@example.com', maxRequests: 5, windowSeconds: 600 },
+    ])
     fetchMock.mockRestore()
   })
 
   it('returns an opaque non-accepted result when the provider rejects the request', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('already registered', { status: 400 }))
-    const limiter: AuthRateLimiter = { allow: vi.fn().mockReturnValue(true) }
+    const limiter: AuthRateLimiter = { allowAll: vi.fn().mockResolvedValue(true) }
 
     await expect(
       requestEmailVerification(
         { url: 'https://example.supabase.co', publishableKey: 'public-key' },
         'user@example.com',
-        limiter,
         'ip-1',
+        limiter,
       ),
     ).resolves.toEqual({ accepted: false, providerStatus: 400 })
 
@@ -48,14 +52,14 @@ describe('Supabase email authentication flow', () => {
 
   it('blocks requests after the application-level rate limit', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
-    const limiter: AuthRateLimiter = { allow: vi.fn().mockReturnValue(false) }
+    const limiter: AuthRateLimiter = { allowAll: vi.fn().mockResolvedValue(false) }
 
     await expect(
       requestEmailVerification(
         { url: 'https://example.supabase.co', publishableKey: 'public-key' },
         'user@example.com',
-        limiter,
         'ip-1',
+        limiter,
       ),
     ).resolves.toEqual({ accepted: false, providerStatus: 429 })
 

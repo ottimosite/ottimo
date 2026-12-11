@@ -1,6 +1,6 @@
 import { runSiteAudit } from '../../src/services/site-audit-runner'
 import { applyAuditComparison, toResult } from '../../src/services/server-audit'
-import { recordCompletedAudit } from '../../src/services/audit-usage'
+import { recordAuditAttempt } from '../../src/services/audit-usage'
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
 import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository, type AuditJob } from '../../src/services/persistence'
@@ -176,17 +176,14 @@ export default async (request: Request) => {
     })
     console.log(`[audit-site-background] job ${job.id} completed, audit ${job.id} saved`)
 
-    // M6 metering: a completed audit counts against the workspace's
-    // monthly allowance — unless it is partial (M4 rule: a half-measured
-    // report is not a delivered audit, and retrying it must not be
-    // charged as a second audit). recordCompletedAudit is idempotent on
-    // the audit id, so a retried worker invocation can never double-count,
-    // and the month is the month the job started in, so a run that
-    // straddles a month boundary counts against the starting month.
+    // M6 metering, Paladin F6: the attempt counts whether the run
+    // completed, came back partial or failed. audit-start already
+    // recorded this job id at queue time; recording again here is the
+    // same idempotent slot and covers jobs queued before that landed.
     // Best-effort: the audit is already saved and delivered, so a
-    // usage-write failure must not fail the run — it under-counts by one.
+    // usage-write failure must not fail the run.
     try {
-      await recordCompletedAudit(storage, input.tenantId, { id: job.id, partial: result.partial }, new Date(job.createdAt))
+      await recordAuditAttempt(storage, input.tenantId, job.id, new Date(job.createdAt))
     } catch (usageError) {
       console.error(`[audit-site-background] job ${job.id} could not record monthly usage`, usageError)
     }

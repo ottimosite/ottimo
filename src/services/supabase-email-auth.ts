@@ -1,11 +1,18 @@
+import { DurableRateLimiter, type RateLimitCheck } from './durable-rate-limit'
+import { SlidingWindowRateLimiter } from './audit-safety'
+
 export interface SupabaseEmailAuthConfig {
   url: string
   publishableKey: string
+  /** When present, rate limiting is durable (shared across instances). */
+  secretKey?: string
 }
 
 export interface AuthRateLimiter {
-  allow(key: string, now?: number): boolean
+  allowAll(checks: RateLimitCheck[]): Promise<boolean>
 }
+
+export type { RateLimitCheck }
 
 export interface EmailAuthResult {
   accepted: boolean
@@ -19,25 +26,45 @@ export interface VerifiedSession {
   emailConfirmedAt: string
 }
 
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
-const RATE_LIMIT_MAX = 5
+export const AUTH_RATE_LIMIT = { maxRequests: 5, windowSeconds: 600 } as const
 
-class MemoryRateLimiter implements AuthRateLimiter {
-  private readonly attempts = new Map<string, number[]>()
-
-  allow(key: string, now = Date.now()): boolean {
-    const recent = (this.attempts.get(key) ?? []).filter(timestamp => now - timestamp < RATE_LIMIT_WINDOW_MS)
-    if (recent.length >= RATE_LIMIT_MAX) {
-      this.attempts.set(key, recent)
-      return false
-    }
-    recent.push(now)
-    this.attempts.set(key, recent)
-    return true
-  }
+/**
+ * The checks every email-sending auth path must pass: per IP and per
+ * email address, in shared buckets so alternating between /start,
+ * /signin and resend cannot multiply the allowance (Paladin F3: the old
+ * limiter was process-local and IP-only, so distributed IPs could
+ * email-bomb a victim and mint unconfirmed users without bound).
+ */
+export function authRateLimitChecks(ip: string, email: string): RateLimitCheck[] {
+  return [
+    { bucket: 'auth-ip', key: ip || 'anonymous', ...AUTH_RATE_LIMIT },
+    { bucket: 'auth-email', key: email.trim().toLowerCase(), ...AUTH_RATE_LIMIT },
+  ]
 }
 
-export const defaultAuthRateLimiter: AuthRateLimiter = new MemoryRateLimiter()
+const memoryLimiters = new Map<string, SlidingWindowRateLimiter>()
+
+/** Process-local fallback for environments without the secret key. */
+export const memoryAuthRateLimiter: AuthRateLimiter = {
+  async allowAll(checks) {
+    for (const check of checks) {
+      const id = `${check.bucket}:${check.maxRequests}:${check.windowSeconds}`
+      let limiter = memoryLimiters.get(id)
+      if (!limiter) {
+        limiter = new SlidingWindowRateLimiter(check.maxRequests, check.windowSeconds * 1000)
+        memoryLimiters.set(id, limiter)
+      }
+      if (!limiter.check(check.key).allowed) return false
+    }
+    return true
+  },
+}
+
+export function authRateLimiterFor(config: SupabaseEmailAuthConfig): AuthRateLimiter {
+  return config.secretKey
+    ? new DurableRateLimiter({ url: config.url, secretKey: config.secretKey })
+    : memoryAuthRateLimiter
+}
 
 function normaliseUrl(url: string): string {
   return url.replace(/\/+$/, '')
@@ -89,10 +116,12 @@ export async function sendEmailVerification(
 export async function requestEmailVerification(
   config: SupabaseEmailAuthConfig,
   email: string,
-  rateLimiter: AuthRateLimiter = defaultAuthRateLimiter,
-  rateLimitKey = 'anonymous',
+  ip = 'anonymous',
+  rateLimiter: AuthRateLimiter = authRateLimiterFor(config),
 ): Promise<EmailAuthResult> {
-  if (!rateLimiter.allow(rateLimitKey)) {
+  const normalised = email.trim().toLowerCase()
+  if (!isEmail(normalised)) throw new Error('AUTH_EMAIL_INVALID')
+  if (!(await rateLimiter.allowAll(authRateLimitChecks(ip, normalised)))) {
     return { accepted: false, providerStatus: 429 }
   }
 

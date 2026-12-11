@@ -32,9 +32,8 @@ export default async (request: Request) => {
 
   try {
     const result = await requestEmailVerification(
-      { url: supabaseUrl, publishableKey: supabasePublishableKey },
+      { url: supabaseUrl, publishableKey: supabasePublishableKey, secretKey: process.env.SUPABASE_SECRET_KEY },
       typeof email === 'string' ? email : '',
-      undefined,
       clientIp(request),
     )
 

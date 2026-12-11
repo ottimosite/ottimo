@@ -46,6 +46,12 @@ export default async (request: Request) => {
       },
     })
   } catch (error) {
+    if (error instanceof AccountSelfError && error.code === 'REAUTH_REQUIRED') {
+      return new Response(JSON.stringify({ error: 'For security, sign in again with a fresh magic link, then retry the export.' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      })
+    }
     if (error instanceof AccountSelfError && error.code === 'ACCOUNT_NOT_FOUND') {
       return new Response(JSON.stringify({ error: 'The account could not be found.' }), {
         status: 404,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { AccountSelfError, SupabaseSelfAccountService } from './supabase-account-self'
 
-const config = { url: 'https://example.supabase.co', secretKey: 'service-role-key' }
+const config = { url: 'https://example.supabase.co', secretKey: 'service-role-key', publishableKey: 'publishable-key' }
 const userId = '11111111-1111-4111-8111-111111111111'
 const workspaceId = '22222222-2222-4222-8222-222222222222'
 
@@ -22,11 +22,12 @@ function adminUser(email = 'owner@example.com'): Record<string, unknown> {
     email,
     email_confirmed_at: '2026-09-23T19:00:00Z',
     created_at: '2026-09-23T18:00:00Z',
-    last_sign_in_at: '2026-12-08T20:00:00Z',
+    last_sign_in_at: new Date().toISOString(),
   }
 }
 
 function baseRoutes(url: string, init?: RequestInit): Response | null {
+  if (url.includes('/rest/v1/rpc/consume_rate_limit')) return jsonResponse(true)
   if (url.includes(`/auth/v1/admin/users/${userId}`) && (!init?.method || init.method === 'GET')) {
     return jsonResponse(adminUser())
   }
@@ -86,7 +87,7 @@ describe('self-service account', () => {
       email: 'owner@example.com',
       emailConfirmedAt: '2026-09-23T19:00:00Z',
       createdAt: '2026-09-23T18:00:00Z',
-      lastSignInAt: '2026-12-08T20:00:00Z',
+      lastSignInAt: expect.any(String),
       role: 'client',
       workspace: { id: workspaceId, name: 'Owner workspace' },
       websiteCount: 2,
@@ -105,7 +106,7 @@ describe('self-service account', () => {
     const fetchMock = mockFetch(() => jsonResponse(adminUser()))
     const service = new SupabaseSelfAccountService(config)
 
-    await expect(service.requestEmailChange(userId, 'not-an-email')).rejects.toMatchObject({ code: 'EMAIL_INVALID' })
+    await expect(service.requestEmailChange(userId, 'not-an-email', 'user-token')).rejects.toMatchObject({ code: 'EMAIL_INVALID' })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -113,27 +114,33 @@ describe('self-service account', () => {
     mockFetch(url => baseRoutes(url) ?? new Response('not found', { status: 404 }))
     const service = new SupabaseSelfAccountService(config)
 
-    await expect(service.requestEmailChange(userId, 'OWNER@example.com')).rejects.toMatchObject({ code: 'EMAIL_UNCHANGED' })
+    await expect(service.requestEmailChange(userId, 'OWNER@example.com', 'user-token')).rejects.toMatchObject({ code: 'EMAIL_UNCHANGED' })
   })
 
   it('rate-limits email changes per account', async () => {
     mockFetch(url => baseRoutes(url) ?? new Response('not found', { status: 404 }))
-    const service = new SupabaseSelfAccountService(config, { allow: () => false })
+    const service = new SupabaseSelfAccountService(config, { allowAll: async () => false } as never)
 
-    await expect(service.requestEmailChange(userId, 'new@example.com')).rejects.toMatchObject({ code: 'EMAIL_CHANGE_RATE_LIMITED' })
+    await expect(service.requestEmailChange(userId, 'new@example.com', 'user-token')).rejects.toMatchObject({ code: 'EMAIL_CHANGE_RATE_LIMITED' })
   })
 
   it('stages an email change and reports the confirmation as sent', async () => {
     const putMock = mockFetch((url, init) => {
-      if (url.includes(`/auth/v1/admin/users/${userId}`) && init?.method === 'PUT') {
+      // F1: the change must go through the user's own token, never the
+      // Admin API (which applies it instantly with no confirmation).
+      if (url.endsWith('/auth/v1/user') && init?.method === 'PUT') {
         expect(JSON.parse(String(init.body))).toEqual({ email: 'new@example.com' })
-        return jsonResponse(adminUser('new@example.com'))
+        expect((init.headers as Record<string, string>).authorization).toBe('Bearer user-token')
+        return jsonResponse(adminUser('owner@example.com'))
+      }
+      if (url.includes('/auth/v1/admin/users/') && init?.method === 'PUT') {
+        throw new Error('email change must not use the Admin API')
       }
       return baseRoutes(url, init) ?? new Response('not found', { status: 404 })
     })
     const service = new SupabaseSelfAccountService(config)
 
-    await expect(service.requestEmailChange(userId, 'new@example.com')).resolves.toEqual({
+    await expect(service.requestEmailChange(userId, 'new@example.com', 'user-token')).resolves.toEqual({
       email: 'new@example.com',
       confirmationSent: true,
     })
@@ -142,14 +149,29 @@ describe('self-service account', () => {
 
   it('reports an already-registered address instead of a generic failure', async () => {
     mockFetch((url, init) => {
-      if (url.includes(`/auth/v1/admin/users/${userId}`) && init?.method === 'PUT') {
+      if (url.endsWith('/auth/v1/user') && init?.method === 'PUT') {
         return new Response('{"msg":"A user with this email address has already been registered"}', { status: 422 })
       }
       return baseRoutes(url, init) ?? new Response('not found', { status: 404 })
     })
     const service = new SupabaseSelfAccountService(config)
 
-    await expect(service.requestEmailChange(userId, 'taken@example.com')).rejects.toMatchObject({ code: 'EMAIL_TAKEN' })
+    await expect(service.requestEmailChange(userId, 'taken@example.com', 'user-token')).rejects.toMatchObject({ code: 'EMAIL_TAKEN' })
+  })
+
+  it('requires a fresh sign-in for email change, export and delete', async () => {
+    mockFetch((url, init) => {
+      if (url.includes(`/auth/v1/admin/users/${userId}`) && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ ...adminUser(), last_sign_in_at: '2026-12-01T20:00:00Z' })
+      }
+      return baseRoutes(url, init) ?? new Response('not found', { status: 404 })
+    })
+    const service = new SupabaseSelfAccountService(config)
+
+    await expect(service.requestEmailChange(userId, 'new@example.com', 'user-token'))
+      .rejects.toMatchObject({ code: 'REAUTH_REQUIRED' })
+    await expect(service.exportAccountData(userId)).rejects.toMatchObject({ code: 'REAUTH_REQUIRED' })
+    await expect(service.deleteAccount(userId)).rejects.toMatchObject({ code: 'REAUTH_REQUIRED' })
   })
 
   it('exports the account, workspaces, websites and stored audit data', async () => {

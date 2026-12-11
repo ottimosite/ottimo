@@ -19,8 +19,12 @@ describe('audit safety controls', () => {
     expect(limiter.check('tenant-2', 3).allowed).toBe(true)
   })
 
-  it('prefers infrastructure-provided client identity', () => {
-    const request = new Request('https://ottimo.test', { headers: { 'x-forwarded-for': '203.0.113.4, 10.0.0.1' } })
-    expect(rateLimitKey(request)).toBe('203.0.113.4')
+  it('prefers the verified Netlify client IP over spoofable x-forwarded-for', () => {
+    const spoofed = new Request('https://ottimo.test', {
+      headers: { 'x-forwarded-for': '203.0.113.4', 'x-nf-client-connection-ip': '198.51.100.7' },
+    })
+    expect(rateLimitKey(spoofed)).toBe('198.51.100.7')
+    const fallback = new Request('https://ottimo.test', { headers: { 'x-forwarded-for': '203.0.113.4, 10.0.0.1' } })
+    expect(rateLimitKey(fallback)).toBe('203.0.113.4')
   })
 })

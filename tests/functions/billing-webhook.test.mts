@@ -128,11 +128,14 @@ describe('billing-webhook function', () => {
     const payload = JSON.stringify({
       id: 'evt_checkout',
       type: 'checkout.session.completed',
+      created: 1790000000,
       data: {
         object: {
           id: 'cs_test',
           customer: 'cus_test',
           subscription: 'sub_test',
+          mode: 'subscription',
+          payment_status: 'paid',
           metadata: { tenant_id: 'workspace-1', plan: 'improve' },
         },
       },
@@ -149,30 +152,78 @@ describe('billing-webhook function', () => {
     })
   })
 
-  it('still records the plan when the subscription fetch fails after checkout', async () => {
+  it('does not grant a plan when the subscription fetch fails after checkout (F8)', async () => {
     stubEnv()
     mockStripeFetch(null)
     const nowSeconds = Math.floor(Date.now() / 1000)
     const payload = JSON.stringify({
       id: 'evt_checkout',
       type: 'checkout.session.completed',
+      created: 1790000000,
       data: {
         object: {
           id: 'cs_test',
           customer: 'cus_test',
           subscription: 'sub_test',
+          mode: 'subscription',
+          payment_status: 'paid',
+          metadata: { tenant_id: 'workspace-1', plan: 'partner' },
+        },
+      },
+    })
+    const response = await handler(webhookRequest(payload, sign(payload, nowSeconds)))
+    // 500 so Stripe retries; nothing granted on metadata trust.
+    expect(response.status).toBe(500)
+    expect(readBilling()).toBeUndefined()
+  })
+
+  it('ignores an unpaid checkout session (F8)', async () => {
+    stubEnv()
+    const fetchMock = mockStripeFetch()
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    const payload = JSON.stringify({
+      id: 'evt_checkout',
+      type: 'checkout.session.completed',
+      created: 1790000000,
+      data: {
+        object: {
+          id: 'cs_test',
+          customer: 'cus_test',
+          subscription: 'sub_test',
+          mode: 'subscription',
+          payment_status: 'unpaid',
           metadata: { tenant_id: 'workspace-1', plan: 'partner' },
         },
       },
     })
     const response = await handler(webhookRequest(payload, sign(payload, nowSeconds)))
     expect(response.status).toBe(200)
-    expect(readBilling()).toMatchObject({
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(readBilling()).toBeUndefined()
+  })
+
+  it('ignores a stale event that would overwrite a newer record (F8)', async () => {
+    stubEnv()
+    mockStripeFetch()
+    seedBilling({
       plan: 'partner',
       stripeCustomerId: 'cus_test',
       stripeSubscriptionId: 'sub_test',
       status: 'active',
+      lastStripeEventId: 'evt_newer',
+      lastStripeEventCreated: 1790001000,
+      updatedAt: '2026-12-09T14:00:00.000Z',
     })
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    const payload = JSON.stringify({
+      id: 'evt_older',
+      type: 'customer.subscription.deleted',
+      created: 1790000000,
+      data: { object: subscriptionResponse() },
+    })
+    const response = await handler(webhookRequest(payload, sign(payload, nowSeconds)))
+    expect(response.status).toBe(200)
+    expect(readBilling()).toMatchObject({ plan: 'partner', status: 'active' })
   })
 
   it('ignores a checkout event with no tenant metadata', async () => {
@@ -182,7 +233,8 @@ describe('billing-webhook function', () => {
     const payload = JSON.stringify({
       id: 'evt_checkout',
       type: 'checkout.session.completed',
-      data: { object: { id: 'cs_test', customer: 'cus_test', subscription: 'sub_test', metadata: {} } },
+      created: 1790000000,
+      data: { object: { id: 'cs_test', customer: 'cus_test', subscription: 'sub_test', mode: 'subscription', payment_status: 'paid', metadata: {} } },
     })
     const response = await handler(webhookRequest(payload, sign(payload, nowSeconds)))
     expect(response.status).toBe(200)
@@ -272,11 +324,14 @@ describe('billing-webhook function', () => {
     const payload = JSON.stringify({
       id: 'evt_checkout',
       type: 'checkout.session.completed',
+      created: 1790000000,
       data: {
         object: {
           id: 'cs_test',
           customer: 'cus_test',
           subscription: 'sub_test',
+          mode: 'subscription',
+          payment_status: 'paid',
           metadata: { tenant_id: 'workspace-1', plan: 'improve' },
         },
       },

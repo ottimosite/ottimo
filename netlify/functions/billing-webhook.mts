@@ -1,5 +1,5 @@
 import { createSupabaseStorageAdapter } from '../../src/services/supabase-storage'
-import { getWorkspacePlan, isPlanId, setWorkspacePlan, type BillingRecord, type PlanId } from '../../src/services/billing-plans'
+import { getWorkspacePlan, setWorkspacePlan, type BillingRecord, type PlanId } from '../../src/services/billing-plans'
 import {
   StripeError,
   getSubscription,
@@ -19,6 +19,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 interface StripeEvent {
   id: string
   type: string
+  created?: number
   data: { object: Record<string, unknown> }
 }
 
@@ -36,7 +37,12 @@ function periodEndIso(subscription: StripeSubscription): string | undefined {
   return new Date(subscription.current_period_end * 1000).toISOString()
 }
 
-function subscriptionRecord(subscription: StripeSubscription, plan: PlanId, now: Date): BillingRecord {
+function subscriptionRecord(
+  subscription: StripeSubscription,
+  plan: PlanId,
+  now: Date,
+  event: StripeEvent,
+): BillingRecord {
   return {
     plan,
     stripeCustomerId: subscription.customer,
@@ -44,8 +50,22 @@ function subscriptionRecord(subscription: StripeSubscription, plan: PlanId, now:
     status: subscription.status as BillingRecord['status'],
     currentPeriodEnd: periodEndIso(subscription),
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    lastStripeEventId: event.id,
+    lastStripeEventCreated: event.created,
     updatedAt: now.toISOString(),
   }
+}
+
+/**
+ * Event ordering guard (Paladin F8): Stripe does not guarantee delivery
+ * order, so an older event must never overwrite a newer record, and a
+ * duplicate delivery is acknowledged without re-applying.
+ */
+function isStaleEvent(previous: BillingRecord, event: StripeEvent): boolean {
+  if (previous.lastStripeEventId && previous.lastStripeEventId === event.id) return true
+  return typeof event.created === 'number' &&
+    typeof previous.lastStripeEventCreated === 'number' &&
+    event.created < previous.lastStripeEventCreated
 }
 
 /**
@@ -60,9 +80,11 @@ function subscriptionRecord(subscription: StripeSubscription, plan: PlanId, now:
  * so a duplicate delivery is a no-op in effect.
  *
  * Handled events:
- * - checkout.session.completed — payment succeeded: the workspace takes
- *   the plan from the session metadata (falling back to the subscription's
- *   price id), with the customer and subscription ids for the portal.
+ * - checkout.session.completed — only when mode is subscription and
+ *   payment_status is paid; the plan derives from the subscription's
+ *   price id only, never metadata (Paladin F8). If the subscription
+ *   cannot be fetched or its price is unknown, answer 500 so Stripe
+ *   retries instead of granting a plan on trust.
  * - customer.subscription.updated — plan/status sync: active, trialing
  *   and past_due keep the paid plan; anything else (canceled, unpaid,
  *   incomplete_expired) drops the workspace back to free.
@@ -113,39 +135,30 @@ export default async (request: Request) => {
     if (event.type === 'checkout.session.completed') {
       const sessionObject = asRecord(event.data.object)
       const tenantId = stringField(asRecord(sessionObject.metadata), 'tenant_id')
-      const metadataPlan = stringField(asRecord(sessionObject.metadata), 'plan')
       const subscriptionId = stringField(sessionObject, 'subscription')
       const customerId = stringField(sessionObject, 'customer')
-      if (!tenantId || !isPlanId(metadataPlan) || metadataPlan === 'free' || !subscriptionId || !customerId) {
-        console.log(`[billing-webhook] ignoring ${event.type}: missing tenant, plan, subscription or customer`)
+      if (!tenantId || !subscriptionId || !customerId) {
+        console.log(`[billing-webhook] ignoring ${event.type}: missing tenant, subscription or customer`)
         return json(200, { received: true })
       }
-      // The session carries only the subscription id: fetch it for the
-      // status and period end. If that fetch fails, the payment still
-      // succeeded, so store the plan from the metadata and let the next
-      // subscription event fill in the period end.
+      if (sessionObject.mode !== 'subscription' || sessionObject.payment_status !== 'paid') {
+        console.log(`[billing-webhook] ignoring ${event.type}: not a paid subscription checkout`)
+        return json(200, { received: true })
+      }
+      const previous = await getWorkspacePlan(adapter, tenantId)
+      if (isStaleEvent(previous, event)) return json(200, { received: true })
       const secret = stripeSecretKey()
-      let subscription: StripeSubscription | undefined
-      if (secret) {
-        try {
-          subscription = await getSubscription(secret, subscriptionId)
-        } catch (error) {
-          console.error(`[billing-webhook] could not fetch subscription ${subscriptionId} after checkout:`, error)
-        }
+      if (!secret) return json(503, { error: { code: 'BILLING_NOT_CONFIGURED', message: 'Billing is not set up yet.' } })
+      // Fetch the subscription: plan comes from its price, status must
+      // be active/trialing/past_due. Any failure answers 500 so Stripe
+      // retries — never grant on metadata trust.
+      const subscription = await getSubscription(secret, subscriptionId)
+      const plan = planFromSubscription(subscription, prices)
+      if (!plan || !subscriptionIsActive(subscription.status)) {
+        console.error(`[billing-webhook] checkout subscription ${subscriptionId} has no recognised paid plan`)
+        return json(500, { error: { code: 'BILLING_WEBHOOK_FAILED', message: 'The billing event could not be recorded.' } })
       }
-      if (subscription) {
-        const plan = planFromSubscription(subscription, prices) ?? metadataPlan
-        await setWorkspacePlan(adapter, tenantId, subscriptionRecord(subscription, plan, now))
-      } else {
-        await setWorkspacePlan(adapter, tenantId, {
-          plan: metadataPlan,
-          stripeCustomerId: customerId,
-          stripeSubscriptionId: subscriptionId,
-          status: 'active',
-          cancelAtPeriodEnd: false,
-          updatedAt: now.toISOString(),
-        })
-      }
+      await setWorkspacePlan(adapter, tenantId, subscriptionRecord(subscription, plan, now, event))
       return json(200, { received: true })
     }
 
@@ -156,11 +169,12 @@ export default async (request: Request) => {
         console.log(`[billing-webhook] ignoring ${event.type}: no tenant in subscription metadata`)
         return json(200, { received: true })
       }
+      const previous = await getWorkspacePlan(adapter, tenantId)
+      if (isStaleEvent(previous, event)) return json(200, { received: true })
       const plan = planFromSubscription(subscription, prices)
       if (event.type === 'customer.subscription.deleted' || !subscriptionIsActive(subscription.status)) {
         // The subscription is over: back to free, keeping the Stripe ids
         // and the canceled status so the account page can say what ended.
-        const previous = await getWorkspacePlan(adapter, tenantId)
         await setWorkspacePlan(adapter, tenantId, {
           plan: 'free',
           stripeCustomerId: subscription.customer ?? previous.stripeCustomerId,
@@ -168,6 +182,8 @@ export default async (request: Request) => {
           status: 'canceled',
           currentPeriodEnd: periodEndIso(subscription),
           cancelAtPeriodEnd: false,
+          lastStripeEventId: event.id,
+          lastStripeEventCreated: event.created,
           updatedAt: now.toISOString(),
         })
         return json(200, { received: true })
@@ -176,7 +192,7 @@ export default async (request: Request) => {
         console.log(`[billing-webhook] ignoring ${event.type} for ${subscription.id}: plan cannot be determined`)
         return json(200, { received: true })
       }
-      await setWorkspacePlan(adapter, tenantId, subscriptionRecord(subscription, plan, now))
+      await setWorkspacePlan(adapter, tenantId, subscriptionRecord(subscription, plan, now, event))
       return json(200, { received: true })
     }
 

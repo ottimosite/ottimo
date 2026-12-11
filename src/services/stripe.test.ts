@@ -145,12 +145,14 @@ describe('Stripe client (M5)', () => {
   })
 
   describe('plan resolution', () => {
-    it('prefers the subscription metadata written at checkout', () => {
+    it('derives the plan from the price id only, ignoring stale metadata (F8)', () => {
+      // Portal downgrade: price changed to improve, metadata still says
+      // partner. The paid price wins.
       const sub = subscription({ metadata: { tenant_id: 'workspace-1', plan: 'partner' } })
-      expect(planFromSubscription(sub, { priceImprove: 'price_improve', pricePartner: 'price_partner' })).toBe('partner')
+      expect(planFromSubscription(sub, { priceImprove: 'price_improve', pricePartner: 'price_partner' })).toBe('improve')
     })
 
-    it('falls back to the price id when metadata is missing', () => {
+    it('resolves both price ids', () => {
       expect(planFromSubscription(subscription(), { priceImprove: 'price_improve', pricePartner: 'price_partner' })).toBe(
         'improve',
       )
@@ -160,7 +162,7 @@ describe('Stripe client (M5)', () => {
       )
     })
 
-    it('returns undefined when neither metadata nor price matches', () => {
+    it('returns undefined when the price matches neither plan, whatever metadata says', () => {
       const sub = subscription({ items: { data: [{ price: { id: 'price_unknown' } }] } })
       expect(planFromSubscription(sub, { priceImprove: 'price_improve', pricePartner: 'price_partner' })).toBeUndefined()
     })

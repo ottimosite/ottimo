@@ -4,9 +4,9 @@ import { SupabaseWorkspaceRepository } from '../../src/services/supabase-tenant-
 import { queueAuditJob, normaliseAuditCategories, createAuditRepository, findActiveAuditJob, isStaleAuditJob, recoverStaleAuditJob, STALE_AUDIT_JOB_MS } from '../../src/services/audit-jobs'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { canonicaliseUrl } from '../../src/lib/validation'
-import { SlidingWindowRateLimiter } from '../../src/services/audit-safety'
+import { DurableRateLimiter } from '../../src/services/durable-rate-limit'
 import { clientIp } from '../../src/services/supabase-email-auth'
-import { getMonthlyAuditCount, secondsUntilNextMonth } from '../../src/services/audit-usage'
+import { getMonthlyAuditCount, recordAuditAttempt, secondsUntilNextMonth } from '../../src/services/audit-usage'
 import {
   getWorkspacePlan,
   monthlyLimitMessageFor,
@@ -19,13 +19,10 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
 })
 
-// M6 metering: per-IP burst guard. This is in-memory and only a burst
-// guard — the per-tenant monthly audit cap below is the durable limiter
-// and is what actually protects function minutes, because it survives
-// across function instances. 30 starts per IP per hour is far above any
-// legitimate use (one concurrent audit per workspace) and low enough to
-// blunt a signup-and-burn script from a single address.
-const auditStartRateLimiter = new SlidingWindowRateLimiter(30, 60 * 60 * 1000)
+// M6 metering + Paladin F3/F6: durable per-IP burst guard (30 starts an
+// hour, shared across instances) on top of the per-tenant monthly cap.
+// Attempts — including failed and partial runs — count against that cap
+// (recordAuditAttempt at queue time below).
 
 export default async (request: Request) => {
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' })
@@ -38,12 +35,13 @@ export default async (request: Request) => {
     return json(503, { error: { code: 'AUDIT_SERVICE_NOT_CONFIGURED', message: 'Audit service is not configured.' } })
   }
 
-  // M6 metering: burst guard on the calling IP, keyed by Netlify's
-  // verified client IP (x-nf-client-connection-ip) so x-forwarded-for
-  // spoofing cannot dodge it. Runs before auth so a script hammering
-  // the endpoint is stopped without touching Supabase.
-  const rateLimit = auditStartRateLimiter.check(`audit-start:${clientIp(request)}`)
-  if (!rateLimit.allowed) {
+  // Burst guard on the calling IP, keyed by Netlify's verified client
+  // IP so x-forwarded-for spoofing cannot dodge it. Runs before auth so
+  // a script hammering the endpoint is stopped cheaply.
+  const burstAllowed = await new DurableRateLimiter({ url: supabaseUrl, secretKey }).allow({
+    bucket: 'audit-start-ip', key: clientIp(request), maxRequests: 30, windowSeconds: 3600,
+  })
+  if (!burstAllowed) {
     return json(
       429,
       {
@@ -52,7 +50,7 @@ export default async (request: Request) => {
           message: 'Too many audit requests from this connection. Please wait a few minutes and try again.',
         },
       },
-      { 'retry-after': String(rateLimit.retryAfterSeconds) },
+      { 'retry-after': '3600' },
     )
   }
 
@@ -149,23 +147,15 @@ export default async (request: Request) => {
       }
     }
 
-    // Quota rule for when metering lands (M4): a partial run — an audit
-    // that completes with some pages unmeasured — must not count against
-    // a tenant's audit quota. The user was granted a full measurement;
-    // a half-measured report is not a delivered audit. Any future
-    // per-tenant audit counting must check the saved audit's partial
-    // flag before incrementing, and a retry of a partial audit must not
-    // be charged as a second audit either.
-    // M6 metering (M5: the cap is the workspace's plan limit): the
-    // durable per-tenant monthly audit cap. Checked here, after the
-    // active-job reuse above, so resubmitting a running audit still
-    // returns 202 instead of a cap error — and before queueing, so a
-    // capped workspace never starts a Chromium run.
-    // Counting happens at completion in the worker (recordCompletedAudit),
-    // not here, per the M4 rule above. The one-concurrent-audit rule
-    // makes this check safe against overshoot — no second audit can start
-    // while one is running, so the count cannot be stale by more than one
-    // in-flight run.
+    // M6 metering (M5: the cap is the workspace's plan limit), revised
+    // by Paladin F6: attempts count, not just completed audits. A
+    // failing target burns up to 300s of worker per run; counting only
+    // completed non-partial audits made function-minute exhaustion
+    // cheap. The attempt is recorded at queue time below (idempotent on
+    // job id, so the worker's completion record is the same slot and a
+    // retry of the same job is not charged twice). Checked here, after
+    // active-job reuse, so resubmitting a running audit still returns
+    // 202 instead of a cap error.
     const usedThisMonth = await getMonthlyAuditCount(storage, session.tenantId)
     if (usedThisMonth >= limits.auditsPerMonth) {
       return json(
@@ -176,6 +166,7 @@ export default async (request: Request) => {
     }
 
     const { job } = await queueAuditJob(repository, session, website.id, normaliseAuditCategories(input.categories), nowIso)
+    await recordAuditAttempt(storage, session.tenantId, job.id, now)
     console.log(`[audit-start] queued audit job ${job.id} for website ${website.id}`)
 
     const origin = process.env.URL ?? new URL(request.url).origin

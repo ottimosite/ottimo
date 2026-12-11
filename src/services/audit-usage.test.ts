@@ -10,7 +10,7 @@ import {
   monthlyLimitMessage,
   monthKey,
   nextMonthResetLabel,
-  recordCompletedAudit,
+  recordAuditAttempt,
   secondsUntilNextMonth,
   usageKey,
   websiteLimitMessage,
@@ -57,27 +57,29 @@ describe('audit usage (M6 caps)', () => {
     await expect(getMonthlyAuditCount(adapter, '', DECEMBER)).resolves.toBe(0)
   })
 
-  it('counts a completed non-partial audit once', async () => {
+  it('counts an audit attempt once', async () => {
     const { adapter } = testAdapter()
 
-    const recorded = await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1', partial: false }, DECEMBER)
+    const recorded = await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', DECEMBER)
     expect(recorded).toEqual({ counted: true, count: 1 })
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(1)
   })
 
-  it('does not count a partial audit (M4 rule: a half-measured report is not a delivered audit)', async () => {
+  it('counts failed and partial attempts too (Paladin F6: worker time was burned)', async () => {
     const { adapter } = testAdapter()
 
-    const recorded = await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1', partial: true }, DECEMBER)
-    expect(recorded).toEqual({ counted: false, count: 0 })
-    await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(0)
+    // There is no outcome parameter any more: queueing the attempt is
+    // what counts, however the run ends.
+    const recorded = await recordAuditAttempt(adapter, 'tenant-a', 'job-failed', DECEMBER)
+    expect(recorded).toEqual({ counted: true, count: 1 })
+    await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(1)
   })
 
   it('recording the same audit twice counts it once (retried worker invocations never double-count)', async () => {
     const { adapter } = testAdapter()
 
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1' }, DECEMBER)
-    const again = await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1' }, DECEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', DECEMBER)
+    const again = await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', DECEMBER)
     expect(again).toEqual({ counted: false, count: 1 })
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(1)
   })
@@ -85,14 +87,14 @@ describe('audit usage (M6 caps)', () => {
   it('counts per calendar month: last month’s audits do not count this month', async () => {
     const { adapter } = testAdapter()
 
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1' }, NOVEMBER)
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-2' }, NOVEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', NOVEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-2', NOVEMBER)
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', NOVEMBER)).resolves.toBe(2)
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(0)
 
     // An audit that started in November counts against November even
     // when it is recorded in December (month boundary straddle).
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-3' }, new Date('2026-11-30T23:59:00.000Z'), DECEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-3', new Date('2026-11-30T23:59:00.000Z'), DECEMBER)
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', NOVEMBER)).resolves.toBe(3)
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(0)
   })
@@ -100,7 +102,7 @@ describe('audit usage (M6 caps)', () => {
   it('counts per tenant: another workspace’s audits do not count', async () => {
     const { adapter } = testAdapter()
 
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1' }, DECEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', DECEMBER)
     await expect(getMonthlyAuditCount(adapter, 'tenant-b', DECEMBER)).resolves.toBe(0)
     await expect(getMonthlyAuditCount(adapter, 'tenant-a', DECEMBER)).resolves.toBe(1)
   })
@@ -108,8 +110,8 @@ describe('audit usage (M6 caps)', () => {
   it('rejects recording without a tenant or audit id', async () => {
     const { adapter } = testAdapter()
 
-    await expect(recordCompletedAudit(adapter, '', { id: 'audit-1' }, DECEMBER)).rejects.toThrow('INVALID_USAGE')
-    await expect(recordCompletedAudit(adapter, 'tenant-a', { id: '' }, DECEMBER)).rejects.toThrow('INVALID_USAGE')
+    await expect(recordAuditAttempt(adapter, '', 'audit-1', DECEMBER)).rejects.toThrow('INVALID_USAGE')
+    await expect(recordAuditAttempt(adapter, 'tenant-a', '', DECEMBER)).rejects.toThrow('INVALID_USAGE')
   })
 
   it('builds month-scoped usage keys', () => {
@@ -136,7 +138,7 @@ describe('audit usage (M6 caps)', () => {
   it('writes the usage record through the real adapter (key shape must pass validation)', async () => {
     const { adapter, store } = testAdapter()
 
-    await recordCompletedAudit(adapter, 'tenant-a', { id: 'audit-1' }, DECEMBER)
+    await recordAuditAttempt(adapter, 'tenant-a', 'audit-1', DECEMBER)
 
     const envelope = await store.get(usageKey('tenant-a', '2026-12')) as {
       schemaVersion: number

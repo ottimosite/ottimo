@@ -1,4 +1,4 @@
-import { defaultAuthRateLimiter, type AuthRateLimiter } from './supabase-email-auth'
+import { DurableRateLimiter } from './durable-rate-limit'
 import { assertServiceRoleKey } from './supabase-tenant-repository'
 import { createSupabaseStorageAdapter } from './supabase-storage'
 import { tenantKey } from './persistence'
@@ -112,12 +112,32 @@ function isEmail(value: string): boolean {
   return value.length >= 3 && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
+/**
+ * How fresh the last magic-link sign-in must be for sensitive account
+ * actions (email change, export, delete). A stolen session cookie alone
+ * must not be enough: the holder also needs recent access to the
+ * account's inbox (Paladin F1, 2026-12-11). `last_sign_in_at` only moves
+ * on a real sign-in, not on token refresh, so this cannot be satisfied
+ * by an old session quietly refreshing itself.
+ */
+export const REAUTH_WINDOW_MS = 15 * 60 * 1000
+
 export class SupabaseSelfAccountService {
+  private readonly rateLimiter: DurableRateLimiter
+
   constructor(
-    private readonly config: { url: string; secretKey: string },
-    private readonly rateLimiter: AuthRateLimiter = defaultAuthRateLimiter,
+    private readonly config: { url: string; secretKey: string; publishableKey?: string },
+    rateLimiter?: DurableRateLimiter,
   ) {
     assertServiceRoleKey(config.secretKey)
+    this.rateLimiter = rateLimiter ?? new DurableRateLimiter(config)
+  }
+
+  private assertFreshSignIn(user: AdminUser, now = Date.now()): void {
+    const lastSignIn = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN
+    if (!Number.isFinite(lastSignIn) || now - lastSignIn > REAUTH_WINDOW_MS) {
+      throw new AccountSelfError('REAUTH_REQUIRED')
+    }
   }
 
   private base(): string {
@@ -207,37 +227,57 @@ export class SupabaseSelfAccountService {
   }
 
   /**
-   * Starts an email change. The address only changes after the owner of
-   * the new address clicks the confirmation link Supabase sends there —
-   * this call stages the change, it does not apply it. GoTrue sends the
-   * confirmation to the new address; when secure email change is on (the
-   * Supabase default), the current address must confirm too, so the UI
-   * tells the user to check both inboxes.
+   * Starts an email change through the user's OWN token
+   * (PUT /auth/v1/user), never the Admin API. The admin endpoint applies
+   * an email change immediately with no confirmation, so anyone holding
+   * a live session could move the account to an address they control
+   * and sign in by magic link permanently, with no veto for the real
+   * owner (Paladin F1, HIGH). The user-token endpoint runs GoTrue's
+   * secure-email-change flow: the change is staged until the new
+   * address confirms (and, with secure email change on, the current
+   * address too). A fresh magic-link sign-in is required first.
    */
-  async requestEmailChange(userId: string, newEmail: string): Promise<{ email: string; confirmationSent: true }> {
+  async requestEmailChange(
+    userId: string,
+    newEmail: string,
+    accessToken: string,
+  ): Promise<{ email: string; confirmationSent: true }> {
     const normalised = newEmail.trim().toLowerCase()
     if (!isEmail(normalised)) throw new AccountSelfError('EMAIL_INVALID')
-    if (!this.rateLimiter.allow(`email-change:${userId}`)) {
-      throw new AccountSelfError('EMAIL_CHANGE_RATE_LIMITED')
-    }
+    if (!accessToken || !this.config.publishableKey) throw new AccountSelfError('REAUTH_REQUIRED')
+    const allowed = await this.rateLimiter.allowAll([
+      { bucket: 'email-change-user', key: userId, maxRequests: 5, windowSeconds: 600 },
+      { bucket: 'email-change-target', key: normalised, maxRequests: 5, windowSeconds: 600 },
+    ])
+    if (!allowed) throw new AccountSelfError('EMAIL_CHANGE_RATE_LIMITED')
 
     const user = await this.getAdminUser(userId)
+    this.assertFreshSignIn(user)
     if (normalised === (user.email ?? '').toLowerCase()) throw new AccountSelfError('EMAIL_UNCHANGED')
 
-    const response = await fetch(`${this.base()}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    const response = await fetch(`${this.base()}/auth/v1/user`, {
       method: 'PUT',
-      headers: this.adminHeaders(),
+      headers: {
+        apikey: this.config.publishableKey,
+        authorization: `Bearer ${accessToken}`,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({ email: normalised }),
     })
     if (response.ok) return { email: normalised, confirmationSent: true as const }
 
     const detail = await response.text().catch(() => '')
+    if (response.status === 401 || response.status === 403) throw new AccountSelfError('REAUTH_REQUIRED')
     if (response.status === 422 || /already/i.test(detail)) throw new AccountSelfError('EMAIL_TAKEN')
     throw new AccountSelfError('EMAIL_CHANGE_FAILED')
   }
 
   async exportAccountData(userId: string): Promise<AccountExport> {
     const user = await this.getAdminUser(userId)
+    // Export is the whole account in one file: fresh sign-in required,
+    // a live session cookie alone is not enough (Paladin F1).
+    this.assertFreshSignIn(user)
     const [role, memberships] = await Promise.all([this.getRole(userId), this.listMemberships(userId)])
     const workspaces = await this.listWorkspaces(memberships.map(item => item.workspace_id))
     const membershipByWorkspace = new Map(memberships.map(item => [item.workspace_id, item.role]))
@@ -300,7 +340,10 @@ export class SupabaseSelfAccountService {
    * row). The caller must already have the user's typed confirmation.
    */
   async deleteAccount(userId: string): Promise<{ deleted: true }> {
-    await this.getAdminUser(userId)
+    const user = await this.getAdminUser(userId)
+    // Typed-email confirmation is not a secret; deletion also requires
+    // a fresh magic-link sign-in (Paladin F1).
+    this.assertFreshSignIn(user)
 
     const role = await this.getRole(userId)
     if (role === 'admin') {

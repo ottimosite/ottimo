@@ -3,9 +3,11 @@ import { STORAGE_SCHEMA_VERSION, type ServerStorageAdapter } from './persistence
 /**
  * Metering caps (M6, issue #348): agreed with Adrian 2026-12-09.
  *
- * - 10 audits per month per workspace (completed, non-partial audits only —
- *   the M4 rule: a partial run is not a delivered audit, and retrying one
- *   must not be charged as a second audit).
+ * - 10 audit attempts per month per workspace. Paladin F6 (2026-12-11)
+ *   superseded the M4 completed-only rule: a failed or partial run
+ *   still burns up to 300s of worker, so attempts count. Recording is
+ *   idempotent on job id, so retrying the same job is not charged
+ *   twice.
  * - 1 website per workspace. The free tier is one site: the differentiator
  *   between tiers is the expert hands-on work, not the website count
  *   (Adrian, 2026-12-09 13:53). Enforced in websites-add and in
@@ -18,11 +20,11 @@ import { STORAGE_SCHEMA_VERSION, type ServerStorageAdapter } from './persistence
  * are M5, a separate item.
  *
  * Monthly usage is one durable record per tenant per calendar month
- * (UTC): `tenant/<tenantId>/usage/<YYYY-MM>`, holding the ids of the
- * completed, non-partial audits counted in that month. The count is the
- * length of that list, so recording is idempotent on the audit id — a
- * retried worker invocation can never double-count, and a partial audit
- * never lands in the list at all. The record lives in the same durable
+ * (UTC): `tenant/<tenantId>/usage/<YYYY-MM>`, holding the job ids of
+ * the attempts counted in that month. The count is the length of that
+ * list, so recording is idempotent on the job id — audit-start records
+ * at queue time and the worker re-records the same id on completion,
+ * never double-counting. The record lives in the same durable
  * tenant store as audits and jobs (no new SQL migration, no new secrets),
  * so it survives across function instances — the per-IP sliding-window
  * limiter in audit-start is only a burst guard on top of this.
@@ -106,7 +108,7 @@ async function readUsage(
   return data
 }
 
-/** Completed, non-partial audits counted for this tenant in the current month. */
+/** Audit attempts counted for this tenant in the current month. */
 export async function getMonthlyAuditCount(
   adapter: ServerStorageAdapter,
   tenantId: string,
@@ -118,27 +120,26 @@ export async function getMonthlyAuditCount(
 }
 
 /**
- * Count a completed audit against the month it started in — unless it is
- * partial, in which case it is not a delivered audit and never counts
- * (M4 rule). Recording is idempotent on the audit id: calling this twice
- * for the same audit counts it once, so a retried worker invocation can
- * never double-count. Returns whether this call counted the audit and
- * the month's count afterwards.
+ * Count an audit attempt against the month it started in — completed,
+ * partial or failed, it consumed worker time (Paladin F6). Idempotent
+ * on job id: audit-start records at queue time, the worker records the
+ * same id again on completion, and a retry of the same job reuses the
+ * slot. Returns whether this call counted the attempt and the month's
+ * count afterwards.
  */
-export async function recordCompletedAudit(
+export async function recordAuditAttempt(
   adapter: ServerStorageAdapter,
   tenantId: string,
-  audit: { id: string; partial?: boolean },
+  jobId: string,
   startedAt: Date,
   now = new Date(),
 ): Promise<{ counted: boolean; count: number }> {
-  if (!tenantId || !audit?.id) throw new Error('INVALID_USAGE')
+  if (!tenantId || !jobId) throw new Error('INVALID_USAGE')
   const month = monthKey(startedAt)
   const current = await readUsage(adapter, tenantId, month)
   const auditIds = current?.auditIds ?? []
-  if (audit.partial === true) return { counted: false, count: auditIds.length }
-  if (auditIds.includes(audit.id)) return { counted: false, count: auditIds.length }
-  const next: MonthlyUsage = { month, auditIds: [...auditIds, audit.id] }
+  if (auditIds.includes(jobId)) return { counted: false, count: auditIds.length }
+  const next: MonthlyUsage = { month, auditIds: [...auditIds, jobId] }
   await adapter.write(usageKey(tenantId, month), {
     schemaVersion: STORAGE_SCHEMA_VERSION,
     tenantId,

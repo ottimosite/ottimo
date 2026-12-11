@@ -49,7 +49,17 @@ export class SlidingWindowRateLimiter {
   }
 }
 
+/**
+ * The rate-limit identity for a request: Netlify's verified client IP
+ * first. `x-forwarded-for` is client-supplied and spoofable, so it is
+ * only a fallback for non-Netlify environments — the same order
+ * `clientIp` in supabase-email-auth.ts uses (Paladin F3: this function
+ * previously preferred the spoofable header, letting a caller mint a
+ * fresh rate-limit identity per request).
+ */
 export function rateLimitKey(request: Request): string {
+  const netlifyIp = request.headers.get('x-nf-client-connection-ip')?.trim()
+  if (netlifyIp) return netlifyIp
   const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return forwarded || request.headers.get('x-nf-client-connection-ip') || 'anonymous'
+  return forwarded || 'anonymous'
 }

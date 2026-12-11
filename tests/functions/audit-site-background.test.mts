@@ -148,7 +148,7 @@ describe('audit-site-background function (M6 usage recording)', () => {
     expect(mockRunSiteAudit).not.toHaveBeenCalled()
   })
 
-  it('counts a completed non-partial audit against the month the job started in', async () => {
+  it('counts the attempt against the month the job started in', async () => {
     stubEnv()
     mockSupabase()
     mockRunSiteAudit.mockResolvedValue({ run: { status: 'completed', durationMs: 1000 } })
@@ -160,7 +160,7 @@ describe('audit-site-background function (M6 usage recording)', () => {
     expect(readUsage()).toEqual({ month: '2026-12', auditIds: ['job-1'] })
   })
 
-  it('does not count a completed partial audit (M4 rule)', async () => {
+  it('counts a completed partial audit too (Paladin F6 supersedes the M4 rule)', async () => {
     stubEnv()
     mockSupabase()
     mockRunSiteAudit.mockResolvedValue({ run: { status: 'completed', durationMs: 1000 } })
@@ -169,10 +169,10 @@ describe('audit-site-background function (M6 usage recording)', () => {
     const response = await handler(workerRequest())
 
     expect(response.status).toBe(202)
-    expect(readUsage()).toBeUndefined()
+    expect(readUsage()).toEqual({ month: '2026-12', auditIds: ['job-1'] })
   })
 
-  it('does not count a failed run', async () => {
+  it('a failed run was already counted at queue time by audit-start (F6)', async () => {
     stubEnv()
     mockSupabase()
     mockRunSiteAudit.mockResolvedValue({
