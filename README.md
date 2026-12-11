@@ -18,7 +18,7 @@ Ottimo is an open-source website audit engine and the web app around it. Give it
 - **Run it locally on your own machine** for testing and for heavy sites that cannot run under the hosted 1024 MB ceiling — see Run locally below. Local sign-up mail is caught by Mailpit, so nothing leaves your machine.
 - **Share a report** with a revocable link, or export it as standalone HTML and print to PDF.
 - **Use it as a library-shaped engine:** the audit engine is an internal bounded module (`src/audit-engine/`) — collection and analysis stay isolated from UI, persistence, and presentation — so it can be studied, tested, and later extracted without changing the product-facing contract. The engine always has an open-sourced version, and a closed version coexists alongside it for proprietary features — see `docs/adr-002-audit-engine-visibility.md`, reframed for that coexistence in December 2026.
-- **Build on it:** add a website, run audits, read the reports, and extend the lenses, rules, and checks. The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Build on it:** add a website, run audits, read the reports, and extend the lenses, rules, and checks.
 
 ## What an audit measures
 
@@ -36,7 +36,7 @@ An audit runs in Chromium, lab data only — there is no real-user (CrUX / Searc
 - **Accessibility findings are observations, not a WCAG compliance guarantee.** Search and technical signals are not rankings, traffic, or conversion outcomes. AI-readiness signals must not imply guaranteed visibility in AI systems.
 - **Technology detection** matches real library filenames, tokens, and distinctive markers — never bare substrings. Currently detected, live: WordPress, WooCommerce, Shopify, React, Next.js, Vue, Angular, Svelte, Nuxt, jQuery, Tailwind, Bootstrap, Google Analytics / Tag Manager, Cloudflare, Astro, and Netlify.
 
-The engine is documented in [docs/audit-engine.md](docs/audit-engine.md). The product roadmap is [docs/ROADMAP.md](docs/ROADMAP.md).
+The engine is documented in [docs/audit-engine.md](docs/audit-engine.md).
 
 **Not yet built:** scheduled audits or automated monitoring (monitoring on the hosted service is hands-on, by a person), audit alerts, teams, or an API / agent interface. There is no API, no MCP endpoint, and no API keys. Re-audit comparison *is* built: stored audits carry a comparison against the previous audit of the same site, and the report shows what changed.
 
@@ -56,7 +56,7 @@ Email delivery uses custom SMTP configured in the Supabase dashboard. The Confir
 
 ## Websites and audits
 
-Websites belong to exactly one workspace. Any workspace owner can add websites and audit any URL in their own workspace — no platform role is needed for that. The `admin` role only gates the admin console at `/app/admin` (see [docs/admin-access.md](docs/admin-access.md)).
+Websites belong to exactly one workspace. Any workspace owner can add websites and audit any URL in their own workspace — no platform role is needed for that. The `admin` role only gates the admin console at `/app/admin`.
 
 - **Add a website — `/app/websites`:** name and URL. The website is stored in the workspace's `websites` table in Supabase. Websites can also be removed and renamed.
 - **Run an audit — `/app/audits/new`:** pick a website (or enter a URL). A website record is created automatically when you run the audit.
@@ -186,7 +186,7 @@ supabase/
   tests/            pgTAP database contracts
 tests/
   e2e/              rendered browser journeys
-docs/               audit-engine, roadmap, deployment, local Supabase, ADRs
+docs/               audit-engine, architecture, deployment, local Supabase, ADRs
 ```
 
 ## Database
@@ -217,7 +217,7 @@ CI runs the Quality Gate on pull requests to `master` and on pushes to `master` 
 
 **CI is the gate for merging.** A PR is not done until all checks are green. There is no Netlify deploy preview to check — branch deploys and deploy previews are off, so local verification plus GitHub Actions CI are the pre-merge gates and the production deploy after merge is the live check. Do not merge around a failing check, and do not claim green without observing the checks.
 
-Contributing rules (see [docs/engineering-workflow.md](docs/engineering-workflow.md) for the full workflow):
+Contributing rules (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 
 - One item, one PR, one branch from `master` (`feat/…`, `fix/…`, `docs/…`). Never work on two items at once, and do not run parallel work on overlapping files.
 - No merge except by Adrian himself, or under his delegated watcher flow.
