@@ -80,4 +80,19 @@ describe('AIDecisionPanel live guidance and distinct rows', () => {
     expect(screen.getByRole('option', { name: 'Images are missing alternative text — https://example.com/hero.jpg' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Images are missing alternative text — https://example.com/team.jpg +1 more' })).toBeInTheDocument()
   })
+
+  it('keeps dropdown rows distinct when title and detail are identical', () => {
+    const duplicates: Audit = {
+      ...audit,
+      issues: [
+        { ...audit.issues[0], id: 'dup-1', title: 'Missing meta description', affectedResources: [] },
+        { ...audit.issues[0], id: 'dup-2', title: 'Missing meta description', affectedResources: [] },
+        { ...audit.issues[0], id: 'dup-3', title: 'Missing meta description', affectedResources: [] },
+      ],
+    }
+    render(<MemoryRouter><AIDecisionPanel audit={duplicates} /></MemoryRouter>)
+    expect(screen.getByRole('option', { name: 'Missing meta description' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Missing meta description (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Missing meta description (3)' })).toBeInTheDocument()
+  })
 })

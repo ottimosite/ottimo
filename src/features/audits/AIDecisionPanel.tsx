@@ -17,6 +17,24 @@ function findingOptionLabel(issue: Audit['issues'][number]): string {
   return pageCount > 1 ? `${issue.title} — ${pageCount} pages` : issue.title
 }
 
+/**
+ * Labels for every candidate, guaranteed distinct: findings that still
+ * collide after resource/page-count detail (same title, same resource,
+ * or no detail at all) get an occurrence suffix — "(2)", "(3)" — so no
+ * two dropdown rows ever read identically.
+ */
+function findingOptionLabels(issues: Audit['issues']): Map<string, string> {
+  const seen = new Map<string, number>()
+  const labels = new Map<string, string>()
+  for (const issue of issues) {
+    const base = findingOptionLabel(issue)
+    const count = (seen.get(base) ?? 0) + 1
+    seen.set(base, count)
+    labels.set(issue.id, count > 1 ? `${base} (${count})` : base)
+  }
+  return labels
+}
+
 export function AIDecisionPanel({ audit }: { audit: Audit }) {
   const candidates = useMemo(() => audit.issues.filter(issue => issue.status !== 'resolved'), [audit.issues])
   const location = useLocation()
@@ -24,6 +42,7 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
   const [issueId, setIssueId] = useState(() => requestedIssueId && candidates.some(issue => issue.id === requestedIssueId) ? requestedIssueId : (candidates[0]?.id ?? ''))
   const [analysis, setAnalysis] = useState<AIAnalysis>()
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
+  const optionLabels = useMemo(() => findingOptionLabels(candidates), [candidates])
   const selectedIssue = candidates.find(issue => issue.id === issueId)
   const analysisEvidence = useMemo(() => {
     if (!analysis || !selectedIssue) return []
@@ -54,7 +73,7 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
     {candidates.length ? <div className="ai-decision-controls">
       <label htmlFor="ai-finding">Finding to explain</label>
       <select id="ai-finding" value={issueId} onChange={event => { setIssueId(event.target.value); setAnalysis(undefined); setState('idle') }}>
-        {candidates.map(issue => <option value={issue.id} key={issue.id}>{findingOptionLabel(issue)}</option>)}
+        {candidates.map(issue => <option value={issue.id} key={issue.id}>{optionLabels.get(issue.id)}</option>)}
       </select>
       <button className="btn btn-primary" type="button" onClick={requestGuidance} disabled={state === 'loading'}>{state === 'loading' ? 'Preparing guidance…' : 'Explain with evidence'}</button>
     </div> : <p className="muted">There are no unresolved findings available for AI guidance.</p>}

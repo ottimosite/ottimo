@@ -106,7 +106,7 @@ describe('app', () => {
     saveTestWorkspace()
     render(<MemoryRouter initialEntries={['/app/performance?website=site-test-1']}><App /></MemoryRouter>)
     const websiteNavigation = screen.getByRole('navigation', { name: /website navigation/i })
-    expect(screen.getByText('site-test-1')).toBeInTheDocument()
+    expect(screen.getByText('Example site')).toBeInTheDocument()
     expect(within(websiteNavigation).getByRole('link', { name: 'Health' })).toHaveAttribute('href', '/app/websites/site-test-1')
     expect(screen.getByRole('heading', { name: /performance you can feel/i })).toBeInTheDocument()
   })
