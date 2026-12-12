@@ -474,3 +474,29 @@
 }
 
 .lens-planned{margin-top:22px;padding:20px 26px;border:1px dashed var(--line)}.lens-planned p{max-width:900px;margin:8px 0 0;color:var(--ink-soft);line-height:1.6}
+
+/* UI refresh 2026-12-12: colour/magic/motion from design-system tokens.
+   CSS-only, transform/opacity, content visible by default (no JS-gated
+   reveal), reduced-motion kill-switch in quality.css covers all of it. */
+.public-page-hero{position:relative;overflow:hidden;background:var(--ottimo-gradient-deep);border-radius:24px;max-width:none;padding:72px 56px;margin-top:28px}
+.public-page-hero::before{content:"";position:absolute;inset:-40% -10% auto auto;width:520px;height:520px;border-radius:50%;background:var(--ottimo-gradient-rosette);opacity:.5;pointer-events:none;animation:ottimo-rosette-spin 60s linear infinite}
+.public-page-hero>*{position:relative}
+.public-page-hero h1{color:var(--ottimo-on-dark)}
+.public-page-hero>p{color:var(--ottimo-on-dark-muted)}
+.public-page-hero .eyebrow{color:var(--ottimo-lime)}
+.public-page-hero .text-link{color:var(--ottimo-lime)}
+@keyframes ottimo-rosette-spin{to{transform:rotate(360deg)}}
+.lens-grid>article,.coverage-grid>.coverage-item{transition:transform var(--ottimo-motion-standard) var(--ottimo-ease),box-shadow var(--ottimo-motion-standard) var(--ottimo-ease)}
+.lens-grid>article:hover,.coverage-grid>.coverage-item:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgb(7 35 26/.16)}
+.lens-grid>article:nth-child(1),.coverage-grid>.coverage-item:nth-child(1){background:var(--ottimo-mint)}
+.lens-grid>article:nth-child(2),.coverage-grid>.coverage-item:nth-child(2){background:var(--ottimo-gel)}
+.lens-grid>article:nth-child(3),.coverage-grid>.coverage-item:nth-child(3){background:var(--ottimo-cream)}
+.lens-grid>article:nth-child(4),.coverage-grid>.coverage-item:nth-child(4){background:rgb(242 179 61/.18)}
+.lens-grid>article:nth-child(5),.coverage-grid>.coverage-item:nth-child(5){background:var(--ottimo-info-soft)}
+.flow-grid>li>span,.method-steps>li>span{color:var(--ottimo-forest);background:var(--ottimo-gradient-lime);border-radius:999px}
+.local-setup-section p,.local-setup-section li{max-width:760px}
+.local-setup-section h2{color:var(--ottimo-heading)}
+
+@media(max-width:760px){.public-page-hero{padding:48px 24px}}
+.local-code{overflow:auto;border-radius:12px}
+.local-code pre{overflow:visible}

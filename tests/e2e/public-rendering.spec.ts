@@ -4,8 +4,8 @@ import { publicContent } from '../../src/pages/public-content.mjs'
 
 const routes = [
   { path: '/', title: 'Prove the work worked. Performance verification for agencies. — Ottimo', heading: 'Prove the work worked. For your clients, with evidence.' },
-  { path: '/services/', title: 'Verification — Ottimo', heading: 'Independent verification for your clients\' sites.' },
-  { path: '/methodology/', title: 'Methodology — Ottimo', heading: 'Measure first. Explain clearly. Improve progressively.' },
+  { path: '/how-it-works/', title: 'How it works — Ottimo', heading: 'Independent verification for your clients\' sites.' },
+  { path: '/local-setup/', title: 'Run Ottimo locally — Ottimo', heading: 'Audit your live site from your own machine.' },
   { path: '/pricing/', title: 'Pricing — Ottimo', heading: 'Verification for one client site, or across your client list.' },
   { path: '/contact/', title: 'Contact — Ottimo', heading: 'Get help.' },
 ]
@@ -22,7 +22,7 @@ test.describe('generated public rendering', () => {
       expect(html).toContain('<link rel="canonical"')
       expect(html).toMatch(/<meta name="robots" content="index,follow"\/?>/)
       expect(html).toContain('Start with your website')
-      expect(html).toContain('Methodology')
+      expect(html).toContain('How it works')
       expect(html).toContain('Pricing')
       expect(html).not.toContain('Concept lab')
       expect(html).not.toContain('href="/performance"')
@@ -32,8 +32,8 @@ test.describe('generated public rendering', () => {
     })
   }
 
-  test('generated home and services pages distinguish live and planned audit domains', async ({ request }) => {
-    for (const path of ['/', '/services/']) {
+  test('generated home and how-it-works pages distinguish live and planned audit domains', async ({ request }) => {
+    for (const path of ['/', '/how-it-works/']) {
       const response = await request.get(path)
       const html = await response.text()
 
@@ -56,10 +56,10 @@ test.describe('generated public rendering', () => {
       await expect(page.locator('h1')).toHaveText(route.heading)
       await expect(page.getByRole('link', { name: 'Start with your website' }).first()).toHaveAttribute('href', '/start')
       const primaryNav = page.getByRole('navigation', { name: 'Primary' })
-      await expect(primaryNav.getByRole('link', { name: 'Verification' })).toHaveAttribute('href', '/services')
-      await expect(primaryNav.getByRole('link', { name: 'Methodology' })).toHaveAttribute('href', '/methodology')
+      await expect(primaryNav.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/how-it-works')
+      await expect(primaryNav.getByRole('link', { name: 'Local setup' })).toHaveAttribute('href', '/local-setup')
       await expect(primaryNav.getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing')
-      await expect(primaryNav.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+      await expect(primaryNav.getByRole('link', { name: 'Contact' })).toHaveCount(0)
       await expect(primaryNav.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin')
     }
     await context.close()
@@ -112,7 +112,7 @@ test.describe('generated public rendering', () => {
     // footer as the mounted app, because both render from
     // public-content.mjs. These assertions fail if the generator ever
     // hardcodes its own copy again.
-    for (const path of ['/', '/services/', '/methodology/', '/pricing/', '/terms/', '/privacy/', '/contact/']) {
+    for (const path of ['/', '/how-it-works/', '/local-setup/', '/pricing/', '/terms/', '/privacy/', '/contact/']) {
       const response = await request.get(path)
       const html = await response.text()
       for (const [href, label] of publicContent.chrome.primaryNav) {

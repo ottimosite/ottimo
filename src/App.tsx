@@ -22,8 +22,10 @@ export default function App() {
 			<Route path="/" element={<Home />} />
 		</Route>
 		<Route element={<PublicLayout />}>
-			<Route path="/services" element={<InfoPage path="/services" />} />
-			<Route path="/methodology" element={<InfoPage path="/methodology" />} />
+			<Route path="/how-it-works" element={<InfoPage path="/how-it-works" />} />
+			<Route path="/local-setup" element={<InfoPage path="/local-setup" />} />
+			<Route path="/services" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/methodology" element={<Navigate to="/how-it-works#evidence" replace />} />
 			<Route path="/pricing" element={<InfoPage path="/pricing" />} />
 			<Route path="/terms" element={<TermsPage />} />
 			<Route path="/privacy" element={<PrivacyPage />} />
@@ -35,17 +37,17 @@ export default function App() {
 			<Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
 			{/* Legacy public routes stay recoverable without remaining part of the active IA. */}
-			<Route path="/performance" element={<Navigate to="/services" replace />} />
-			<Route path="/seo" element={<Navigate to="/services" replace />} />
-			<Route path="/accessibility" element={<Navigate to="/services" replace />} />
-			<Route path="/ai" element={<Navigate to="/services" replace />} />
-			<Route path="/usability" element={<Navigate to="/services" replace />} />
-			<Route path="/technical" element={<Navigate to="/services" replace />} />
+			<Route path="/performance" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/seo" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/accessibility" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/ai" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/usability" element={<Navigate to="/how-it-works" replace />} />
+			<Route path="/technical" element={<Navigate to="/how-it-works" replace />} />
 			<Route path="/about" element={<Navigate to="/" replace />} />
-			<Route path="/concepts" element={<Navigate to="/methodology" replace />} />
-			<Route path="/concepts/reliability" element={<Navigate to="/methodology" replace />} />
-			<Route path="/concepts/speed" element={<Navigate to="/methodology" replace />} />
-			<Route path="/concepts/friendly" element={<Navigate to="/methodology" replace />} />
+			<Route path="/concepts" element={<Navigate to="/how-it-works#evidence" replace />} />
+			<Route path="/concepts/reliability" element={<Navigate to="/how-it-works#evidence" replace />} />
+			<Route path="/concepts/speed" element={<Navigate to="/how-it-works#evidence" replace />} />
+			<Route path="/concepts/friendly" element={<Navigate to="/how-it-works#evidence" replace />} />
 			<Route path="*" element={<NotFoundPage />} />
 		</Route>
 		<Route path="/app" element={<AuthProvider><ProtectedWorkspace><AppLayout /></ProtectedWorkspace></AuthProvider>}>
