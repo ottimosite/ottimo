@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { installPageObservers, readLoadPhaseMetrics, readVitalEntries } from '../../src/audit-engine/collector'
-import { computeCls } from '../../src/audit-engine/web-vitals'
+import { installPageObservers, readLoadPhaseMetrics, readVitalEntries } from '@ottimo/engine'
+import { computeCls } from '@ottimo/engine/core'
 
 // Regression test for the live breakage of 2026-12-08: every audit
 // failed with "readVitalEntries is not defined". The load-phase

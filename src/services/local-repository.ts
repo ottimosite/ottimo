@@ -1,5 +1,5 @@
 import { storage } from './storage'
-import type { Audit, Website } from '../types/domain'
+import type { Audit, Website } from '@ottimo/contracts'
 
 /**
  * The local repository is the browser-storage fallback used by e2e/test

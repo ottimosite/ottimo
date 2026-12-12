@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { installPageObservers, readVitalEntries } from '../../src/audit-engine/collector'
-import { runInteractionPass } from '../../src/audit-engine/interaction-pass'
-import { computeInp } from '../../src/audit-engine/web-vitals'
+import { installPageObservers, readVitalEntries } from '@ottimo/engine'
+import { runInteractionPass } from '@ottimo/engine/core'
+import { computeInp } from '@ottimo/engine/core'
 
 // Regression test for the live finding of 2026-12-08: a fresh audit of
 // https://adrian-portfolio-2026.netlify.app/ (96/100, 115 checks) still

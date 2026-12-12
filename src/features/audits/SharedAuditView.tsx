@@ -9,7 +9,7 @@ import { Badge, Button, Card, Score } from '../../components/ui'
 import { AuditUrlLink, ChangePanel, EvidenceCoveragePanel, HealthModelPanel, IntelligencePanel, PerformancePanel, StandardsCard } from './AuditOverview'
 import { IssueTable } from './Audits'
 import { ResourcePerformancePanel } from './ResourcePerformancePanel'
-import type { Audit } from '../../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 // The one plain error for every unresolvable link — unknown, expired and
 // revoked are indistinguishable here, exactly as the endpoint answers

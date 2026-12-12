@@ -6,7 +6,7 @@ import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/service
 import { TenantRepository, type AuditJob } from '../../src/services/persistence'
 import { transitionLifecycle } from '../../src/services/account-lifecycle'
 import { auditCategories, auditJobError } from '../../src/services/audit-jobs'
-import type { AuditCategory } from '../../src/audit-engine'
+import type { AuditCategory } from '@ottimo/contracts'
 
 const sameSecret = (provided: string | null, expected: string): boolean => {
   if (!provided || provided.length !== expected.length) return false

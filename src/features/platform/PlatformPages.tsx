@@ -2,7 +2,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
-import type { Category } from '../../types/domain'
+import type { Category } from '@ottimo/contracts'
 import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
 import { formatDate, formatDuration, pluralise, titleCase } from '../../lib/format'
 

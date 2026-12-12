@@ -12,7 +12,7 @@ import {
   shareKey,
   tenantAuditsKey,
 } from './audit-shares'
-import type { Audit } from '../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 class MemoryStore implements DurableObjectStore {
   private readonly values = new Map<string, unknown>()

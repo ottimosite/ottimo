@@ -1,5 +1,5 @@
-import type { Audit, Website } from '../types/domain'
-import type { AuditProgress } from '../audit-engine/types'
+import type { Audit, Website } from '@ottimo/contracts'
+import type { AuditProgress } from '@ottimo/engine/core'
 import { type LifecycleState } from './account-lifecycle'
 
 export const STORAGE_SCHEMA_VERSION = 1 as const

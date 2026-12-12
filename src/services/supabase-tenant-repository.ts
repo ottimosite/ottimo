@@ -1,4 +1,4 @@
-import type { Website } from '../types/domain'
+import type { Website } from '@ottimo/contracts'
 import type { TenantPrincipal, WebsiteSource } from './persistence'
 import { canonicaliseUrl } from '../lib/validation'
 

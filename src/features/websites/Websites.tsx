@@ -4,7 +4,7 @@ import { ServerAuditProvider } from '../../services/server-audit'
 import { localRepository } from '../../services/local-repository'
 import { canonicaliseUrl, isValidUrl } from '../../lib/validation'
 import { Button, Card, PageHeading } from '../../components/ui'
-import type { Audit, Website } from '../../types/domain'
+import type { Audit, Website } from '@ottimo/contracts'
 
 export function Websites() {
   const e2eMode = import.meta.env.MODE === 'e2e'

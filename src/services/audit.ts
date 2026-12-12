@@ -1,4 +1,4 @@
-import type { AuditResult, AuditStandard } from '../types/domain'
+import type { AuditResult, AuditStandard } from '@ottimo/contracts'
 
 export interface AuditProvider { runAudit(url:string): Promise<AuditResult> }
 

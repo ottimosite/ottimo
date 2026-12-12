@@ -1,5 +1,5 @@
-import type { Audit, OptimizationAction } from '../../types/domain'
-import { blockingDependencies } from '../../audit-engine/action-dependencies'
+import type { Audit, OptimizationAction } from '@ottimo/contracts'
+import { blockingDependencies } from '@ottimo/engine/core'
 import { pluralise } from '../../lib/format'
 
 interface Props {

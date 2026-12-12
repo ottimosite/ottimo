@@ -1,9 +1,9 @@
 import chromium from '@sparticuz/chromium'
 import { chromium as playwrightChromium } from 'playwright'
-import { AuditEngine, PlaywrightPageCollector, SiteAuditEngine } from '../audit-engine'
-import type { AuditCategory, AuditProgressCallback } from '../audit-engine'
+import { AuditEngine, PlaywrightPageCollector, SiteAuditEngine } from '@ottimo/engine'
+import type { AuditCategory, AuditProgressCallback } from '@ottimo/engine'
 import { clampAuditLimits } from './audit-safety'
-import type { AuditReport } from '../audit-engine/types'
+import type { AuditReport } from '@ottimo/engine/core'
 
 /**
  * The audit worker runs on the Netlify free plan's 1024 MB default:

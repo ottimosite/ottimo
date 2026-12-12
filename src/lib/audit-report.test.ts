@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildAuditReportHtml, downloadAuditReport } from './audit-report'
-import { buildOptimizationActions } from '../audit-engine/actions'
-import type { Audit, AuditIssue, OptimizationAction } from '../types/domain'
+import { buildOptimizationActions } from '@ottimo/engine/core'
+import type { Audit, AuditIssue, OptimizationAction } from '@ottimo/contracts'
 
 const baseAction: OptimizationAction = {
   id:'action-1', issueId:'issue-1', fingerprint:'performance|slow-page', title:'Improve page performance',

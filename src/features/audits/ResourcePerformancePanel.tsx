@@ -1,5 +1,5 @@
 import { Card } from '../../components/ui'
-import type { Audit } from '../../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 const formatBytes = (value: number) => value < 1024 ? value + ' B' : value < 1024 * 1024 ? (value / 1024).toFixed(1) + ' KB' : (value / (1024 * 1024)).toFixed(2) + ' MB'
 const shortUrl = (value: string) => { try { return new URL(value).pathname || '/' } catch { return value } }

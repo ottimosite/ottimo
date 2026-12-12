@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ServerAuditProvider } from '../../services/server-audit'
 import { localRepository } from '../../services/local-repository'
 import type { AuditJob } from '../../services/persistence'
-import type { Audit, Website } from '../../types/domain'
+import type { Audit, Website } from '@ottimo/contracts'
 
 export interface WorkspaceData {
   audits: Audit[]

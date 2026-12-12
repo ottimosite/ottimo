@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { AIDecisionPanel } from './AIDecisionPanel'
-import type { Audit } from '../../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 const audit: Audit = {
   id: 'audit-ai', websiteId: 'site-ai', url: 'https://example.com', createdAt: '2026-09-20T00:00:00Z',

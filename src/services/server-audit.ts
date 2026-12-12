@@ -1,13 +1,13 @@
-import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats, Effort, AuditCheckSummary, AuditCheckSummaryStatus } from '../types/domain'
+import type { Audit, AuditResult, AuditIssue, Category, Severity, AuditStats, Effort, AuditCheckSummary, AuditCheckSummaryStatus } from '@ottimo/contracts'
 import type { AuditJob } from './persistence'
-import { calculateHealth } from '../audit-engine/scoring'
-import { aggregateFindings } from '../audit-engine/aggregation'
-import { buildOptimizationActions } from '../audit-engine/actions'
-import { compareAudits, fingerprintFor } from '../audit-engine/audit-comparison'
-import type { RegressionRisk } from '../audit-engine/action-prioritisation'
-import { buildWebsiteHealthModel } from '../audit-engine/health-model'
-import { buildSiteIntelligence, summariseSearchVisibility, summariseSocial, summariseTechnology } from '../audit-engine/site-intelligence'
-import type { AuditEvidence, AuditFinding, AuditReport, AuditProgress } from '../audit-engine/types'
+import { calculateHealth } from '@ottimo/engine/core'
+import { aggregateFindings } from '@ottimo/engine/core'
+import { buildOptimizationActions } from '@ottimo/engine/core'
+import { compareAudits, fingerprintFor } from '@ottimo/engine/core'
+import type { RegressionRisk } from '@ottimo/engine/core'
+import { buildWebsiteHealthModel } from '@ottimo/engine/core'
+import { buildSiteIntelligence, summariseSearchVisibility, summariseSocial, summariseTechnology } from '@ottimo/engine/core'
+import type { AuditEvidence, AuditFinding, AuditReport, AuditProgress } from '@ottimo/engine/core'
 
 /**
  * Criteria whose observation comes from a file fetched once per origin,
@@ -532,7 +532,7 @@ export class ServerAuditProvider {
     return payload as T
   }
 
-  async listAudits(): Promise<{ audits: import('../types/domain').Audit[]; websites: import('../types/domain').Website[]; activeJobs: AuditJob[] }> {
+  async listAudits(): Promise<{ audits: import('@ottimo/contracts').Audit[]; websites: import('@ottimo/contracts').Website[]; activeJobs: AuditJob[] }> {
     return this.request('/.netlify/functions/audits-list')
   }
 
@@ -555,7 +555,7 @@ export class ServerAuditProvider {
     })
   }
 
-  async addWebsite(name: string, url: string): Promise<{ website: import('../types/domain').Website }> {
+  async addWebsite(name: string, url: string): Promise<{ website: import('@ottimo/contracts').Website }> {
     return this.request('/.netlify/functions/websites-add', {
       method: 'POST',
       body: JSON.stringify({ name, url }),
@@ -578,7 +578,7 @@ export class ServerAuditProvider {
    * Rename a website (S6). Name-only: the URL is the canonical dedupe key,
    * so a URL change goes through remove + re-add.
    */
-  async renameWebsite(websiteId: string, name: string): Promise<{ website: import('../types/domain').Website }> {
+  async renameWebsite(websiteId: string, name: string): Promise<{ website: import('@ottimo/contracts').Website }> {
     return this.request('/.netlify/functions/websites-rename', {
       method: 'POST',
       body: JSON.stringify({ websiteId, name }),
@@ -589,7 +589,7 @@ export class ServerAuditProvider {
     return this.request('/.netlify/functions/audit-status?jobId=' + encodeURIComponent(jobId))
   }
 
-  async getAudit(auditId: string): Promise<import('../types/domain').Audit> {
+  async getAudit(auditId: string): Promise<import('@ottimo/contracts').Audit> {
     return this.request('/.netlify/functions/audit-get?id=' + encodeURIComponent(auditId))
   }
 
@@ -627,7 +627,7 @@ export class ServerAuditProvider {
     auditId: string,
     actionId: string,
     changes: { lifecycleStatus?: string; owner?: string; implementationNotes?: string },
-  ): Promise<{ audit: import('../types/domain').Audit }> {
+  ): Promise<{ audit: import('@ottimo/contracts').Audit }> {
     return this.request('/.netlify/functions/audit-action-update', {
       method: 'POST',
       body: JSON.stringify({ auditId, actionId, ...changes }),

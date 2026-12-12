@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AuditCommandCentre2 } from './AuditCommandCentre2'
-import type { Audit, OptimizationAction } from '../../types/domain'
+import type { Audit, OptimizationAction } from '@ottimo/contracts'
 
 vi.setConfig({ testTimeout: 15000 })
 

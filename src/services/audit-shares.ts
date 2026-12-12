@@ -1,5 +1,5 @@
 import { STORAGE_SCHEMA_VERSION, type ServerStorageAdapter, type PersistedEnvelope } from './persistence'
-import type { Audit } from '../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 /**
  * Shareable audit reports (S12, issue #372): stored random token, one

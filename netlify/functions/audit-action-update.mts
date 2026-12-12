@@ -2,8 +2,8 @@ import { createSupabaseStorageAdapter } from '../../src/services/supabase-storag
 import { SupabaseRequestAuthenticator } from '../../src/services/supabase-auth'
 import { SupabaseWorkspaceRepository, sqlWebsiteSource } from '../../src/services/supabase-tenant-repository'
 import { TenantRepository } from '../../src/services/persistence'
-import { canTransitionAction } from '../../src/audit-engine/action-dependencies'
-import type { ActionLifecycleStatus } from '../../src/types/domain'
+import { canTransitionAction } from '@ottimo/engine/core'
+import type { ActionLifecycleStatus } from '@ottimo/contracts'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), {
   status,

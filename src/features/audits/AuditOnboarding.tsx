@@ -4,8 +4,8 @@ import { Button, Card } from '../../components/ui'
 import { isValidUrl, normaliseUrl } from '../../lib/validation'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'
-import type { Audit, Website } from '../../types/domain'
-import type { AuditCategory } from '../../audit-engine'
+import type { Audit, Website } from '@ottimo/contracts'
+import type { AuditCategory } from '@ottimo/contracts'
 
 type Goal = AuditCategory | 'everything'
 const goalOptions: { id: Goal; label: string; description: string }[] = [

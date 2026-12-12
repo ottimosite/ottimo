@@ -10,7 +10,7 @@ import { formatDate, formatDuration, pluralise } from '../../lib/format'
 import { plainPageFailureMessage } from '../../lib/page-failures'
 import { downloadAuditReport } from '../../lib/audit-report'
 import { IssueTable } from './Audits'
-import type { Audit, AuditIssue, OptimizationAction } from '../../types/domain'
+import type { Audit, AuditIssue, OptimizationAction } from '@ottimo/contracts'
 import {
   buildCheckSummaryGroups,
   buildExecutiveSummaryText,
@@ -18,8 +18,8 @@ import {
   checkCriterionLabel,
   resourceDetail,
 } from '../../lib/audit-display'
-import { buildOptimizationActions } from '../../audit-engine/actions'
-import { blockingDependencies } from '../../audit-engine/action-dependencies'
+import { buildOptimizationActions } from '@ottimo/engine/core'
+import { blockingDependencies } from '@ottimo/engine/core'
 import { AuditCommandCentre2 } from './AuditCommandCentre2'
 import { AIDecisionPanel } from './AIDecisionPanel'
 import { EvidenceExplorer } from './EvidenceExplorer'

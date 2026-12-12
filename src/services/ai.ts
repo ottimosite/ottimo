@@ -1,4 +1,4 @@
-import type { Audit, AuditEvidence, AuditIssue } from '../types/domain'
+import type { Audit, AuditEvidence, AuditIssue } from '@ottimo/contracts'
 
 export type AIStatementKind = 'evidence-backed' | 'proposal'
 export interface AIStatement { kind: AIStatementKind; text: string; evidenceIds: string[] }

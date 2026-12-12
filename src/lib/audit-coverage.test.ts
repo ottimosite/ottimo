@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { auditCoverage } from './audit-coverage'
-import type { Audit } from '../types/domain'
+import type { Audit } from '@ottimo/contracts'
 
 function audit(overrides: Partial<Audit> = {}): Audit {
   return {

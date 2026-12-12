@@ -1,4 +1,4 @@
-import type { Audit, AuditCheckSummary, AuditIssue, Category } from '../types/domain'
+import type { Audit, AuditCheckSummary, AuditIssue, Category } from '@ottimo/contracts'
 
 /**
  * Shared display builders for the workspace audit page and exported

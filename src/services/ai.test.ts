@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Audit } from '../types/domain'
+import type { Audit } from '@ottimo/contracts'
 import { MockAIProvider, RemoteAIProvider, UnsupportedAIOutputError, analyseWithSafeguards, buildAIContext, validateAIAnalysis } from './ai'
 
 const audit: Audit = {

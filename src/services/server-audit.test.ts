@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyAuditComparison, AuthenticationRequiredError, ServerAuditProvider, toResult } from './server-audit'
-import type { Audit, AuditIssue } from '../types/domain'
+import type { Audit, AuditIssue } from '@ottimo/contracts'
 import type { ServerSiteAuditReport } from './site-audit-runner'
-import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot, ResourceSnapshot } from '../audit-engine/types'
+import type { AuditCheck, AuditCategory, AuditEvidence, AuditFinding, AuditReport, PageSnapshot, ResourceSnapshot } from '@ottimo/engine/core'
 
 const check = (id: string, category: AuditCategory): AuditCheck => ({
   id,

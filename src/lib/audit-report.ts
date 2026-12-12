@@ -1,4 +1,4 @@
-import type { Audit, AuditIssue } from '../types/domain'
+import type { Audit, AuditIssue } from '@ottimo/contracts'
 import { auditCoverage } from './audit-coverage'
 import { formatDateTime, formatDuration } from './format'
 import {

@@ -1,4 +1,4 @@
-import type { Audit, Website } from '../types/domain'
+import type { Audit, Website } from '@ottimo/contracts'
 import { localRepository } from '../services/local-repository'
 
 /**

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import type { Audit } from '../../types/domain'
+import type { Audit } from '@ottimo/contracts'
 import { analyseWithSafeguards, buildAIContext, MockAIProvider, RemoteAIProvider, type AIAnalysis } from '../../services/ai'
 import { resourceDetail } from '../../lib/audit-display'
 import { Card } from '../../components/ui'

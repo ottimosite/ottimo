@@ -1,4 +1,4 @@
-import type { Audit } from '../types/domain'
+import type { Audit } from '@ottimo/contracts'
 import { pluralise } from './format'
 
 /**
