@@ -19,8 +19,11 @@ import { mkdir, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
+const splitRoot = process.env.NETLIFY === 'true'
+  ? process.env.OTTIMO_SPLIT_DIR ?? '/tmp/ottimo-split'
+  : path.join(repoRoot, '..', 'ottimo-split')
 const apiDir = path.resolve(
-  process.env.OTTIMO_API_DIR ?? path.join(repoRoot, '..', 'ottimo-split', 'api'),
+  process.env.OTTIMO_API_DIR ?? path.join(splitRoot, 'api'),
 )
 const pinnedRev = readFileSync(path.join(repoRoot, 'api-rev.txt'), 'utf8').trim()
 function readGitHead(repoDir) {

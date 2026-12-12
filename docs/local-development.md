@@ -189,9 +189,10 @@ Supabase running and a valid local `.env`. It is slower than the unit suite.
 
 Netlify checks out only the app repository. Its `prebuild` runs
 `scripts/prepare-netlify-build.mjs`, which clones the pinned API and shared
-repos into `../ottimo-split`, builds the shared packages, installs API
-dependencies, and assembles the 31 functions into `.netlify/functions` before
-`npm run build` publishes `dist`.
+repos into `/tmp/ottimo-split` (overridable with `OTTIMO_SPLIT_DIR`), builds
+the shared packages, installs API dependencies, repoints the app's `@ottimo/*`
+symlinks at that checkout, and assembles the 31 functions into
+`.netlify/functions` before `npm run build` publishes `dist`.
 
 The split repos are public, so the Netlify prep clones them without a token.
 If you restrict any of them to private again, set `API_REPO_TOKEN` in Netlify →
@@ -204,8 +205,11 @@ To simulate the clean Netlify build locally:
 ```bash
 # In a temporary directory containing only the app checkout
 npm ci
-NETLIFY=true npm run build
+NETLIFY=true OTTIMO_SPLIT_DIR="${TMPDIR:-/tmp}/ottimo-split" npm run build
 ```
+
+On Netlify the default is `/tmp/ottimo-split`; the variable is only there so
+the simulation can use a writable temp directory on Windows too.
 
 This is the same path Netlify uses: no sibling checkouts are present, so the
 prep script fetches and builds everything at the pinned revisions. A successful
