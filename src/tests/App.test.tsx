@@ -32,8 +32,8 @@ describe('app', () => {
   })
 
   it.each([
-    ['/services', /independent verification for your clients' sites/i, /five lenses, measured on every audit/i],
-    ['/methodology', /measure first\. explain clearly\. improve progressively/i, /evidence has a state/i],
+    ['/how-it-works', /independent verification for your clients' sites/i, /evidence has a state/i],
+    ['/local-setup', /audit your live site from your own machine/i, /why run it locally/i],
     ['/pricing', /verification for one client site, or across your client list/i, /explore/i],
     ['/terms', /the terms for using ottimo/i, /an audit is a measurement, not a guarantee/i],
     ['/privacy', /what we collect, and why/i, /no analytics, no tracking cookies/i],
@@ -48,12 +48,14 @@ describe('app', () => {
     render(<MemoryRouter initialEntries={['/']}><App /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
-    // Contact is in the primary nav as well as the footer (N8).
+    // Contact is footer-only since the lean-nav refresh.
     const contactLinks = screen.getAllByRole('link', { name: 'Contact' })
-    expect(contactLinks).toHaveLength(2)
-    for (const link of contactLinks) expect(link).toHaveAttribute('href', '/contact')
+    expect(contactLinks).toHaveLength(1)
+    expect(contactLinks[0]).toHaveAttribute('href', '/contact')
     const primaryNav = screen.getByRole('navigation', { name: 'Primary' })
-    expect(within(primaryNav).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact')
+    expect(within(primaryNav).queryByRole('link', { name: 'Contact' })).not.toBeInTheDocument()
+    expect(within(primaryNav).getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/how-it-works')
+    expect(within(primaryNav).getByRole('link', { name: 'Local setup' })).toHaveAttribute('href', '/local-setup')
   })
 
   it('renders a useful 404 page that does not send signed-out visitors to the workspace', () => {

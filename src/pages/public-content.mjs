@@ -22,19 +22,18 @@ export const publicContent = {
     brand: 'OTTIMO',
     cta: { label: 'Start with your website', href: '/start' },
     primaryNav: [
-      ['/services', 'Verification'],
-      ['/methodology', 'Methodology'],
+      ['/how-it-works', 'How it works'],
+      ['/local-setup', 'Local setup'],
       ['/pricing', 'Pricing'],
-      ['/contact', 'Contact'],
       ['/signin', 'Sign in'],
     ],
     footerLinks: [
-      ['/services', 'Verification'],
-      ['/methodology', 'Methodology'],
+      ['/how-it-works', 'How it works'],
+      ['/local-setup', 'Local setup'],
       ['/pricing', 'Pricing'],
+      ['/contact', 'Contact'],
       ['/terms', 'Terms'],
       ['/privacy', 'Privacy'],
-      ['/contact', 'Contact'],
     ],
     footerLines: [
       'Ottimo Performance Verification — for agencies.',
@@ -70,7 +69,7 @@ export const publicContent = {
     headingEmphasis: 'For your clients, with evidence.',
     heroKicker: 'Live audits: performance · search · accessibility · AI readiness · technical quality',
     heroCopy: 'Ottimo is a done-for-you verification service for small agencies. We audit your client\'s site in a real browser, prioritise what to fix, then a re-audit after the work, within your audit allowance, can show the client what actually changed — performance, search, accessibility, AI readiness and technical quality, with measured, inferred and unavailable kept distinct.',
-    secondaryCta: { label: 'See how verification works →', href: '#method' },
+    secondaryCta: { label: 'See how it works →', href: '/how-it-works' },
     ethos: ['Baseline the site.', 'Prioritise the fixes.', 'You do the work.', 'Verify the change.'],
     preview: {
       eyebrow: 'Illustrative finding',
@@ -85,7 +84,7 @@ export const publicContent = {
       action: 'Inspect the blocking resource →',
       note: 'Findings are labelled as measured, inferred or unavailable. Unavailable is a valid result.',
       linkLabel: 'See how Ottimo explains findings →',
-      linkHref: '/methodology',
+      linkHref: '/how-it-works#evidence',
     },
     trust: [
       { title: 'Evidence-led', body: 'Observed, inferred and unavailable stay distinct.' },
@@ -154,9 +153,9 @@ export const publicContent = {
     },
   },
 
-  services: {
+  howItWorks: {
     eyebrow: 'Ottimo Performance Verification',
-    metaTitle: 'Verification',
+    metaTitle: 'How it works',
     heading: 'Independent verification for your clients\' sites.',
     intro: 'A regular, done-for-you service for small agencies: we baseline your client\'s site, prioritise the fixes, and support verifying the result after your work, within your audit allowance. Live audits measure performance, search visibility, accessibility, AI readiness and technical quality; experience is planned and is not included in live results yet.',
     coverageSection: {
@@ -182,9 +181,9 @@ export const publicContent = {
     },
   },
 
-  methodology: {
-    eyebrow: 'Methodology',
-    metaTitle: 'Methodology',
+  evidenceModel: {
+    eyebrow: 'The evidence model',
+    metaTitle: 'How it works',
     heading: 'Measure first. Explain clearly. Improve progressively.',
     intro: 'Ottimo follows an evidence loop: discover what exists, understand what matters, prioritise the useful next action and verify what changed. That loop is what an agency is buying: proof, not a score.',
     evidence: {
@@ -222,6 +221,67 @@ export const publicContent = {
       heading: 'We would rather say “unknown” than give you a made-up number.',
       body: 'That principle applies to measurements, rankings, traffic, conversions, user behaviour and any other conclusion the audit cannot support.',
     },
+  },
+
+  localSetup: {
+    eyebrow: 'Local setup',
+    metaTitle: 'Run Ottimo locally',
+    description: 'Clone Ottimo, run it on your own machine, and audit your live website with your computer\'s full memory. No hosted 1 GB ceiling, no production credentials, sign-in mail caught locally.',
+    heading: 'Audit your live site from your own machine.',
+    intro: 'The hosted Ottimo runs under a 1 GB memory limit, and heavy pages can fail there. Run Ottimo locally instead and the audit uses your computer\'s full memory: same engine, same report, pointed at your live website. This page takes you from clone to a finished audit of a real site.',
+    sections: [
+      { heading: 'Why run it locally?', paragraphs: [
+        'Hosted audits run in a serverless function capped at 1024 MB of memory, and that cap cannot be raised on the current plan. Most sites audit fine under it. Heavy ones do not: the browser runs out of memory, retries die the same way, and the report says plainly that pages could not be measured.',
+        'A local audit has no such ceiling. It runs stock Chromium on your machine, through the same server path and the same five lenses — performance, search visibility, accessibility, technical quality and AI readiness — so a site that cannot be measured hosted can still be audited, evidenced and verified. Experience is planned and is not measured yet, locally or hosted.',
+        'Local Ottimo is a tool you point at a live website; it is not a different product, and running it locally does not change what the hosted service can measure.',
+      ] },
+      { heading: 'What you need', list: [
+        'Git, to clone the repositories. They are public; no token is needed.',
+        'Node 24 (>=24 <25) with npm. Node 26 currently runs locally but prints an EBADENGINE warning; use 24 for reproducible builds, as CI and the hosted build do.',
+        'Docker, running. The local database, sign-in and mail catcher run as containers. On Windows, start Docker Desktop first.',
+        'A few gigabytes of disk and some patience for the first start: the first local stack start downloads container images and can take 15–20 minutes. After that it starts in moments.',
+        'You do not need a Supabase account, a Netlify account, or any production credential. Everything below runs on your machine, and sign-in mail never leaves it.',
+      ] },
+      { heading: '1. Clone the repositories', paragraphs: [
+        'Ottimo is split into public repositories that expect a specific layout: the app, and a sibling folder holding the backend and shared packages. Clone them exactly like this and the relative paths resolve on their own. The backend checkout is then pinned to the commit the app expects, so a fresh clone cannot drift ahead of it.',
+      ], code: 'mkdir ottimo-local\ncd ottimo-local\ngit clone https://github.com/ottimosite/ottimo.git\nmkdir ottimo-split\ncd ottimo-split\ngit clone https://github.com/ottimosite/api.git\ngit clone https://github.com/ottimosite/contracts.git\ngit clone https://github.com/ottimosite/engine.git\ngit clone https://github.com/ottimosite/components.git\ncd api\ngit checkout $(cat ../../ottimo/api-rev.txt)\ncd ../..' },
+      { heading: '2. Install and build the shared packages', paragraphs: [
+        'The app consumes the shared packages as local files, so build them once, in dependency order, then install the backend and the app. The last command installs the Chromium browser the audits run in; it is a one-time download.',
+      ], code: 'cd ottimo-split/contracts\nnpm install\nnpm run build\n\ncd ../engine\nnpm install\nnpm run build\n\ncd ../components\nnpm install\nnpm run build\n\ncd ../api\nnpm install\n\ncd ../../ottimo\nnpm install\nnpx playwright install chromium' },
+      { heading: '3. Start the local stack and write local settings', paragraphs: [
+        'Still in the ottimo folder, start the full local stack — database, sign-in, API, mail catcher and admin studio. Start the full stack: starting only the database (db start) leaves sign-in and mail out, and the next step cannot read what it needs.',
+        'setup:local then writes a local .env file from that stack: local addresses, local keys, and a generated secret for the audit worker. It only ever writes localhost values and refuses anything else, so it cannot point your copy at the hosted service.',
+        'Two rules, stated whole: never put production credentials in .env, and never commit .env. Local development uses the local stack\'s values only. The file is ignored by Git; keep it that way.',
+      ], code: 'npm run supabase -- start\nnpm run setup:local' },
+      { heading: '4. Run Ottimo', paragraphs: [
+        'Open http://127.0.0.1:5173 — your local Ottimo, with its backend functions running beside it. Sign-in mail (Mailpit) is at http://127.0.0.1:54324, database studio at http://127.0.0.1:54323, local API at http://127.0.0.1:54321, and the database itself at 127.0.0.1:54322 (Postgres, not a web page).',
+        'Leave the terminal running while you audit. Local audits run inside that process, so stopping it, or letting the laptop sleep, stops an audit in flight. Closing the browser tab is fine; the audit stays listed when you come back.',
+      ], code: 'npm run dev' },
+      { heading: '5. Create your local account', list: [
+        'Open http://127.0.0.1:5173/start and enter your website and your email address.',
+        'Open Mailpit at http://127.0.0.1:54324. The verification email is there — local mail is caught on your machine, so there is no inbox or spam folder to check.',
+        'Follow the link in that email, then press Sign me in on the confirmation page.',
+        'You land on your dashboard, with a workspace in your local database. The email address only ever exists there; nothing is sent anywhere.',
+      ] },
+      { heading: '6. Audit your live site', paragraphs: [
+        'From the dashboard, add the live website you want to audit — your own, or a client\'s you are allowed to audit — and start the audit. Ottimo opens the site in a real browser on your machine, measures up to 10 pages one at a time, and builds the same report the hosted service builds. It is lab data from your machine, not real-user field data, and the report says so.',
+        'Because the audit runs with your computer\'s full memory, heavy pages that fail under the hosted 1 GB ceiling complete here. Fix something on the live site, re-audit, and the report shows what actually changed — a finding is only marked verified when the re-audit proves it.',
+      ] },
+      { heading: 'Stopping and starting again', paragraphs: [
+        'Stop the app with Ctrl+C in its terminal, and the local stack with the command below. Next time, from the ottimo folder: npm run supabase -- start, then npm run dev. Your local workspace and audits are still there. The local database is disposable by design — npm run supabase -- db reset rebuilds it from scratch and destroys local data, so use it deliberately.',
+      ], code: 'npm run supabase -- stop' },
+      { heading: 'Troubleshooting', list: [
+        'Node version warning (EBADENGINE): you are not on Node 24. Switch to Node 24 and reinstall.',
+        'The stack will not start: Docker is not running, or is paused. Start Docker Desktop, wait for it to be ready, then run npm run supabase -- start again.',
+        '"Authentication is not configured", or sign-in errors: the local stack is not running, or setup:local has not written .env yet. Start the stack, run npm run setup:local, restart npm run dev.',
+        'No verification email: check Mailpit at http://127.0.0.1:54324. If Mailpit is empty, rerun npm run setup:local and restart.',
+        'A port is already in use: an earlier npm run dev is still running. Stop it first; do not run two copies at once.',
+        'A heavy site still struggles: local removes the hosted memory ceiling, not physics. If pages cannot be measured, the report says which ones and why, rather than guessing.',
+      ] },
+      { heading: 'Prefer not to run it yourself?', paragraphs: [
+        'You do not have to. The hosted Ottimo audits most sites without any of this, and the verification service is done for you: we baseline your client\'s site, prioritise the fixes, and verify the result after your work. Run it locally when a site is too heavy for the hosted ceiling, or when you want the engine on your own machine. Either way, it is the same evidence.',
+      ] },
+    ],
   },
 
   pricing: {
@@ -389,7 +449,7 @@ export const publicContent = {
           [{ strong: 'Sign-in problems:' }, ' sign-in links last one hour and can only be used once; request a new link from the ', { text: 'sign-in page', href: '/signin' }, '.'],
         ] },
         { title: 'What Ottimo does', paragraphs: [
-          ['The ', { text: 'methodology', href: '/methodology' }, ' explains how audits work, and the ', { text: 'terms', href: '/terms' }, ' and ', { text: 'privacy notice', href: '/privacy' }, ' cover accounts and data.'],
+          ['', { text: 'How it works', href: '/how-it-works' }, ' explains how audits work, and the ', { text: 'terms', href: '/terms' }, ' and ', { text: 'privacy notice', href: '/privacy' }, ' cover accounts and data.'],
         ] },
       ],
     },

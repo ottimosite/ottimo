@@ -23,6 +23,7 @@ const expectedStyles = [
   'standards',
   'performance-metrics',
   'onboarding',
+  'site',
   'quality',
   'forms',
   'feedback',
@@ -50,6 +51,8 @@ const allowedDuplicateSelectors = new Map([
   ['.btn', new Set(['components/base.css', 'components/shared-components.css'])],
   ['.site-header .brand', new Set(['components/base.css', 'shell.css'])],
   ['.progress span', new Set(['components/base.css', 'components/components.css'])],
+  // components 0.3.0 defines .page-heading in both layers (site-layer pin bump).
+  ['.page-heading', new Set(['components/components.css', 'components/shared-components.css'])],
 ]);
 
 function stripComments(source) {
@@ -83,7 +86,7 @@ function selectors(source) {
   const clean = stripComments(source);
   return [...clean.matchAll(/([^{}]+)\{/g)]
     .map(match => match[1].trim())
-    .filter(selector => selector && !selector.startsWith('@'))
+    .filter(selector => selector && !selector.startsWith('@') && !/^(from|to|\d+%)$/.test(selector))
     .flatMap(splitTopLevelSelectors)
     .filter(Boolean)
     .map(normaliseSelector);
@@ -100,7 +103,7 @@ function metrics(source) {
 }
 
 const main = readFileSync(mainPath, 'utf8');
-const imports = [...main.matchAll(/import ['"](?:\.\/styles\/([^'"]+)|@ottimo\/components\/(tokens|base|shared|components|forms|feedback|navigation|data))['"];?/g)]
+const imports = [...main.matchAll(/import ['"](?:\.\/styles\/([^'"]+)|@ottimo\/components\/(tokens|base|shared|components|forms|feedback|navigation|data|site))['"];?/g)]
   .map(match => match[1]?.replace(/\.css$/, '') ?? ({
       tokens: 'tokens',
       base: 'base',
@@ -110,6 +113,7 @@ const imports = [...main.matchAll(/import ['"](?:\.\/styles\/([^'"]+)|@ottimo\/c
       feedback: 'feedback',
       navigation: 'navigation',
       data: 'data',
+      site: 'site',
     }[match[2]]));
 const failures = [];
 
@@ -122,8 +126,12 @@ for (const file of retiredStyles) {
 }
 
 const appFiles = readdirSync(stylesDir).filter(file => file.endsWith('.css')).sort();
+// Only stylesheets the app actually imports (main.tsx contract above):
+// components also ships scope.css/full.css/index.css for standalone
+// consumers, whose scoped duplicates are intentional there.
+const importedComponentStyles = new Set(['tokens.css', 'base.css', 'shared-components.css', 'components.css', 'forms.css', 'feedback.css', 'navigation.css', 'data.css', 'site.css']);
 const componentFiles = readdirSync(componentStylesDir)
-  .filter(file => file.endsWith('.css'))
+  .filter(file => importedComponentStyles.has(file))
   .map(file => `components/${file}`);
 const files = [...appFiles, ...componentFiles].sort();
 const owners = new Map();

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SESSION_CACHE_KEY } from '../features/auth/AuthBoundary'
 import { PLANS, type PlanId } from '../services/billing-plans'
+import { CodeBlock, OttimoScope } from '@ottimo/components'
 import { publicContent } from './public-content.mjs'
 import { usePublicMetadata } from './use-public-metadata'
 
@@ -11,9 +12,9 @@ import { usePublicMetadata } from './use-public-metadata'
 // the mounted app and the pre-rendered shell cannot drift (S5). Plan
 // names/prices/inclusions stay canonical in billing-plans.ts; the
 // public-rendering e2e spec asserts the shell carries them.
-const { coverage, home, methodology, pageCta, plannedCoverage, pricing, services } = publicContent
+const { coverage, evidenceModel, home, howItWorks, localSetup, pageCta, plannedCoverage, pricing } = publicContent
 
-type PublicPath = '/services' | '/methodology' | '/pricing'
+type PublicPath = '/how-it-works' | '/local-setup' | '/pricing'
 
 function TrustRow() {
   return <section className="public-trust-row" aria-label="Ottimo product principles">
@@ -130,21 +131,32 @@ function PublicPageCta({ label = publicContent.chrome.cta.label }: { label?: str
   </section>
 }
 
-function ServicesPage() {
-  usePublicMetadata(services.metaTitle, services.intro)
+function HowItWorksPage() {
+  usePublicMetadata(howItWorks.metaTitle, howItWorks.intro)
 
-  return <div className="public-focused-page services-page">
-    <PublicPageHero eyebrow={services.eyebrow} title={services.heading} intro={services.intro}>
+  return <div className="public-focused-page how-it-works-page">
+    <PublicPageHero eyebrow={howItWorks.eyebrow} title={howItWorks.heading} intro={howItWorks.intro}>
       <div className="hero-actions">
         <Link className="btn btn-primary" to="/start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
+        <Link className="text-link" to="/local-setup">Run it locally →</Link>
       </div>
     </PublicPageHero>
 
+    <section className="focused-section services-flow">
+      <div className="focused-section-heading">
+        <span className="eyebrow">{howItWorks.flow.eyebrow}</span>
+        <h2>{howItWorks.flow.heading}</h2>
+      </div>
+      <ol className="flow-grid">
+        {howItWorks.flow.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><div><h3>{title}</h3><p>{body}</p></div></li>)}
+      </ol>
+    </section>
+
     <section className="focused-section">
       <div className="focused-section-heading">
-        <span className="eyebrow">{services.coverageSection.eyebrow}</span>
-        <h2>{services.coverageSection.heading}</h2>
-        <p>{services.coverageSection.body}</p>
+        <span className="eyebrow">{howItWorks.coverageSection.eyebrow}</span>
+        <h2>{howItWorks.coverageSection.heading}</h2>
+        <p>{howItWorks.coverageSection.body}</p>
       </div>
       <div className="lens-grid">
         {coverage.map(({ title, body, status }, index) => <article key={title}>
@@ -157,81 +169,69 @@ function ServicesPage() {
       <div className="lens-planned"><span className="eyebrow">{plannedCoverage.label}</span><p>{plannedCoverage.body}</p></div>
     </section>
 
-    <section className="focused-section services-flow">
-      <div className="focused-section-heading">
-        <span className="eyebrow">{services.flow.eyebrow}</span>
-        <h2>{services.flow.heading}</h2>
-      </div>
-      <ol className="flow-grid">
-        {services.flow.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><div><h3>{title}</h3><p>{body}</p></div></li>)}
-      </ol>
-    </section>
-
     <section className="services-evidence-band">
       <div>
-        <span className="eyebrow">{services.output.eyebrow}</span>
-        <h2>{services.output.heading}</h2>
-        <p>{services.output.body}</p>
+        <span className="eyebrow">{howItWorks.output.eyebrow}</span>
+        <h2>{howItWorks.output.heading}</h2>
+        <p>{howItWorks.output.body}</p>
       </div>
       <div className="evidence-output-list">
-        {services.output.items.map(item => <span key={item}>{item}</span>)}
+        {howItWorks.output.items.map(item => <span key={item}>{item}</span>)}
       </div>
+    </section>
+
+    <section className="focused-section" id="evidence">
+      <div className="focused-section-heading">
+        <span className="eyebrow">{evidenceModel.evidence.eyebrow}</span>
+        <h2>{evidenceModel.evidence.heading}</h2>
+        <p>{evidenceModel.evidence.body}</p>
+      </div>
+      <div className="evidence-state-grid">
+        {evidenceModel.evidence.items.map(({ label, title, body }) => <article key={label}><span>{label}</span><h3>{title}</h3><p>{body}</p></article>)}
+      </div>
+    </section>
+
+    <section className="focused-section finding-contract">
+      <div className="focused-section-heading">
+        <span className="eyebrow">{evidenceModel.finding.eyebrow}</span>
+        <h2>{evidenceModel.finding.heading}</h2>
+      </div>
+      <div className="finding-contract-grid">
+        {evidenceModel.finding.items.map(({ title, body }, index) => <article key={title}><span>0{index + 1}</span><strong>{title}</strong><p>{body}</p></article>)}
+      </div>
+    </section>
+
+    <section className="methodology-trust">
+      <div>
+        <span className="eyebrow">{evidenceModel.trust.eyebrow}</span>
+        <h2>{evidenceModel.trust.heading}</h2>
+      </div>
+      <p>{evidenceModel.trust.body}</p>
     </section>
 
     <PublicPageCta />
   </div>
 }
 
-function MethodologyPage() {
-  usePublicMetadata(methodology.metaTitle, methodology.intro)
+function LocalSetupPage() {
+  usePublicMetadata(localSetup.metaTitle, localSetup.description)
 
-  return <div className="public-focused-page methodology-page">
-    <PublicPageHero eyebrow={methodology.eyebrow} title={methodology.heading} intro={methodology.intro}>
+  return <div className="public-focused-page local-setup-page">
+    <PublicPageHero eyebrow={localSetup.eyebrow} title={localSetup.heading} intro={localSetup.intro}>
       <div className="hero-actions">
-        <Link className="text-link" to="/start">{publicContent.chrome.cta.label} →</Link>
+        <Link className="btn btn-primary" to="/start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
+        <Link className="text-link" to="/how-it-works">How it works →</Link>
       </div>
     </PublicPageHero>
-
-    <section className="focused-section">
-      <div className="focused-section-heading">
-        <span className="eyebrow">{methodology.evidence.eyebrow}</span>
-        <h2>{methodology.evidence.heading}</h2>
-        <p>{methodology.evidence.body}</p>
-      </div>
-      <div className="evidence-state-grid">
-        {methodology.evidence.items.map(({ label, title, body }) => <article key={label}><span>{label}</span><h3>{title}</h3><p>{body}</p></article>)}
-      </div>
-    </section>
-
-    <section className="focused-section methodology-loop">
-      <div className="focused-section-heading">
-        <span className="eyebrow">{methodology.loop.eyebrow}</span>
-        <h2>{methodology.loop.heading}</h2>
-      </div>
-      <ol className="methodology-steps">
-        {methodology.loop.steps.map(({ title, body }, index) => <li key={title}><span>0{index + 1}</span><h3>{title}</h3><p>{body}</p></li>)}
-      </ol>
-    </section>
-
-    <section className="focused-section finding-contract">
-      <div className="focused-section-heading">
-        <span className="eyebrow">{methodology.finding.eyebrow}</span>
-        <h2>{methodology.finding.heading}</h2>
-      </div>
-      <div className="finding-contract-grid">
-        {methodology.finding.items.map(({ title, body }, index) => <article key={title}><span>0{index + 1}</span><strong>{title}</strong><p>{body}</p></article>)}
-      </div>
-    </section>
-
-    <section className="methodology-trust">
-      <div>
-        <span className="eyebrow">{methodology.trust.eyebrow}</span>
-        <h2>{methodology.trust.heading}</h2>
-      </div>
-      <p>{methodology.trust.body}</p>
-    </section>
-
-    <PublicPageCta label={publicContent.chrome.cta.label} />
+    <OttimoScope>
+      {localSetup.sections.map(section => <section className="focused-section local-setup-section" key={section.heading}>
+        <h2>{section.heading}</h2>
+        {section.paragraphs?.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        {section.list && <ul>{section.list.map(item => <li key={item}>{item}</li>)}</ul>}
+        {section.code && <CodeBlock>{section.code}</CodeBlock>}
+      </section>)}
+    </OttimoScope>
+    <PublicPageCta />
   </div>
 }
 
@@ -302,7 +302,7 @@ function PlansPage() {
     <PublicPageHero eyebrow={pricing.eyebrow} title={pricing.heading} intro={pricing.intro}>
       <div className="hero-actions">
         <Link className="btn btn-primary" to="/start">{publicContent.chrome.cta.label} <span aria-hidden="true">↗</span></Link>
-        <Link className="text-link" to="/methodology">How the evidence works →</Link>
+        <Link className="text-link" to="/how-it-works#evidence">How the evidence works →</Link>
       </div>
     </PublicPageHero>
 
@@ -357,7 +357,7 @@ function PlansPage() {
 }
 
 export function InfoPage({ path }: { path: PublicPath }) {
-  if (path === '/services') return <ServicesPage />
-  if (path === '/methodology') return <MethodologyPage />
+  if (path === '/how-it-works') return <HowItWorksPage />
+  if (path === '/local-setup') return <LocalSetupPage />
   return <PlansPage />
 }

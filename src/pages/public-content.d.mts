@@ -72,7 +72,7 @@ export interface PublicContent {
     principles: { eyebrow: string; heading: string; items: PublicItem[] }
     faq: { eyebrow: string; heading: string; items: { question: string; answer: string }[] }
   }
-  services: {
+  howItWorks: {
     eyebrow: string
     metaTitle: string
     heading: string
@@ -81,7 +81,7 @@ export interface PublicContent {
     flow: { eyebrow: string; heading: string; steps: PublicItem[] }
     output: { eyebrow: string; heading: string; body: string; items: string[] }
   }
-  methodology: {
+  evidenceModel: {
     eyebrow: string
     metaTitle: string
     heading: string
@@ -95,6 +95,14 @@ export interface PublicContent {
     loop: { eyebrow: string; heading: string; steps: PublicItem[] }
     finding: { eyebrow: string; heading: string; items: PublicItem[] }
     trust: { eyebrow: string; heading: string; body: string }
+  }
+  localSetup: {
+    eyebrow: string
+    metaTitle: string
+    description: string
+    heading: string
+    intro: string
+    sections: { heading: string; paragraphs?: string[]; list?: string[]; code?: string }[]
   }
   pricing: {
     eyebrow: string

@@ -20,6 +20,16 @@
   to = "/contact"
   status = 301
 
+[[redirects]]
+  from = "/services"
+  to = "/how-it-works"
+  status = 301
+
+[[redirects]]
+  from = "/methodology"
+  to = "/how-it-works#evidence"
+  status = 301
+
 # Legacy public paths that the React router used to redirect client-side.
 # With no catch-all SPA fallback they need real redirects here, or direct
 # visits would 404 instead of landing where they always have.
@@ -30,42 +40,42 @@
 
 [[redirects]]
   from = "/performance"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/seo"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/accessibility"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/ai"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/usability"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/technical"
-  to = "/services"
+  to = "/how-it-works"
   status = 301
 
 [[redirects]]
   from = "/concepts"
-  to = "/methodology"
+  to = "/how-it-works#evidence"
   status = 301
 
 [[redirects]]
   from = "/concepts/*"
-  to = "/methodology"
+  to = "/how-it-works#evidence"
   status = 301
 
 # SPA fallback, scoped to the client routes only: the authenticated app,

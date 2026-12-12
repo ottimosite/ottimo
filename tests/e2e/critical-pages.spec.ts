@@ -59,7 +59,7 @@ function accessibilitySummary(
   }))
 }
 
-const publicRoutes = ['/', '/services', '/methodology', '/pricing']
+const publicRoutes = ['/', '/how-it-works', '/local-setup', '/pricing']
 
 test.describe('public landing page', () => {
   test('keeps the hero responsive without overflow or cramped columns', async ({ browser }) => {

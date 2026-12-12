@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
 const shell = await readFile(join(dist, 'index.html'), 'utf8')
 const site = process.env.SITE_URL ?? 'https://ottimo-site.netlify.app'
-const { chrome, coverage, home, legal, methodology, notFound, pageCta, plannedCoverage, plans, pricing, services } = publicContent
+const { chrome, coverage, evidenceModel, home, howItWorks, legal, localSetup, notFound, pageCta, plannedCoverage, plans, pricing } = publicContent
 
 const escapeHtml = value => String(value)
   .replaceAll('&', '&amp;')
@@ -86,25 +86,30 @@ function homeBody() {
     })
 }
 
-function servicesBody() {
-  return sectionHtml({ ...services.coverageSection, inner: coverageHtml() })
-    + sectionHtml({ ...services.flow, inner: stepsHtml(services.flow.steps) })
+function howItWorksBody() {
+  return sectionHtml({ ...howItWorks.flow, inner: stepsHtml(howItWorks.flow.steps) })
+    + sectionHtml({ ...howItWorks.coverageSection, inner: coverageHtml() })
     + sectionHtml({
-      ...services.output,
-      inner: '<ul>' + services.output.items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>',
+      ...howItWorks.output,
+      inner: '<ul>' + howItWorks.output.items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>',
     })
+    + sectionHtml({
+      ...evidenceModel.evidence,
+      id: 'evidence',
+      inner: evidenceModel.evidence.items.map(({ label, title, body }) => '<article><p class="eyebrow">' + esc(label) + '</p><h3>' + esc(title) + '</h3><p>' + esc(body) + '</p></article>').join(''),
+    })
+    + sectionHtml({ ...evidenceModel.finding, inner: itemsHtml(evidenceModel.finding.items) })
+    + sectionHtml({ ...evidenceModel.trust })
     + pageCtaHtml(chrome.cta.label)
 }
 
-function methodologyBody() {
-  return sectionHtml({
-    ...methodology.evidence,
-    inner: methodology.evidence.items.map(({ label, title, body }) => '<article><p class="eyebrow">' + esc(label) + '</p><h3>' + esc(title) + '</h3><p>' + esc(body) + '</p></article>').join(''),
-  })
-    + sectionHtml({ ...methodology.loop, inner: stepsHtml(methodology.loop.steps) })
-    + sectionHtml({ ...methodology.finding, inner: itemsHtml(methodology.finding.items) })
-    + sectionHtml({ ...methodology.trust })
-    + pageCtaHtml(chrome.cta.label)
+function localSetupBody() {
+  return localSetup.sections.map(section => sectionHtml({
+    heading: section.heading,
+    inner: (section.paragraphs ?? []).map(paragraph => '<p>' + esc(paragraph) + '</p>').join('')
+      + (section.list ? '<ul>' + section.list.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul>' : '')
+      + (section.code ? '<pre><code>' + esc(section.code) + '</code></pre>' : ''),
+  })).join('') + pageCtaHtml(chrome.cta.label)
 }
 
 function pricingBody() {
@@ -154,21 +159,21 @@ const routes = {
     intro: home.heroCopy,
     body: homeBody,
   },
-  '/services': {
-    eyebrow: services.eyebrow,
-    metaTitle: services.metaTitle,
-    description: services.intro,
-    heading: services.heading,
-    intro: services.intro,
-    body: servicesBody,
+  '/how-it-works': {
+    eyebrow: howItWorks.eyebrow,
+    metaTitle: howItWorks.metaTitle,
+    description: howItWorks.intro,
+    heading: howItWorks.heading,
+    intro: howItWorks.intro,
+    body: howItWorksBody,
   },
-  '/methodology': {
-    eyebrow: methodology.eyebrow,
-    metaTitle: methodology.metaTitle,
-    description: methodology.intro,
-    heading: methodology.heading,
-    intro: methodology.intro,
-    body: methodologyBody,
+  '/local-setup': {
+    eyebrow: localSetup.eyebrow,
+    metaTitle: localSetup.metaTitle,
+    description: localSetup.description,
+    heading: localSetup.heading,
+    intro: localSetup.intro,
+    body: localSetupBody,
   },
   '/pricing': {
     eyebrow: pricing.eyebrow,
@@ -218,7 +223,7 @@ const footer = '<footer><strong>' + esc(chrome.brand) + '.</strong>'
 // unscoped `h1{...6.5rem}` sized the auth error headline at 104px. The body
 // keeps only its margin reset here; font, colour and background come from
 // the bundled stylesheet, which is render-blocking for the shell as well.
-const critical = '<style>body{margin:0}.static-shell header,.static-shell main,.static-shell footer{max-width:1220px;margin:auto;padding:24px 30px}.static-shell header{display:flex;justify-content:space-between;gap:24px;align-items:center;border-bottom:1px solid rgba(18,61,46,.16)}.static-shell nav{display:flex;flex-wrap:wrap;gap:18px}.static-shell a{color:#1f5a43;font-weight:800}.static-shell header>a:first-child{color:#123d2e;text-decoration:none;letter-spacing:.12em}.static-shell main{padding-top:82px;padding-bottom:100px}.static-shell article{max-width:920px}.static-shell h1{max-width:900px;font-size:clamp(3.2rem,7vw,6.5rem);line-height:.92;letter-spacing:-.065em;margin:0 0 28px;color:#123d2e}.static-shell h2{font-size:clamp(2rem,4vw,3.6rem);line-height:.98;letter-spacing:-.05em;margin:0 0 14px;color:#123d2e}.static-shell h3{font-size:1.25rem;margin:24px 0 6px;color:#123d2e}.static-shell p,.static-shell li{max-width:760px;font-size:1.05rem}.static-shell .eyebrow{margin:0 0 12px;color:#1f5a43;font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}.static-shell section{margin-top:72px;padding-top:28px;border-top:1px solid rgba(18,61,46,.16)}.static-shell section:first-of-type{margin-top:56px}.static-shell .cta{display:inline-block;padding:13px 18px;border-radius:9px;background:#123d2e;color:#fff;text-decoration:none}.static-shell label{display:block;font-weight:700;margin-bottom:6px}.static-shell input,.static-shell textarea{display:block;width:100%;max-width:560px;padding:12px;border:1px solid rgba(18,61,46,.35);border-radius:9px;font:inherit}.static-shell button{padding:13px 18px;border:0;border-radius:9px;background:#123d2e;color:#fff;font:inherit;font-weight:800;cursor:pointer}.static-shell summary{font-weight:800;cursor:pointer;margin-top:18px}.static-shell footer{margin-top:0;padding-top:52px;padding-bottom:48px;border-top:1px solid rgba(18,61,46,.16);background:#123d2e;color:#d9e7d6}.static-shell footer strong{color:#d8f36b;letter-spacing:.12em}.static-shell footer a{color:#d9e7d6}@media(max-width:760px){.static-shell header{align-items:flex-start;flex-direction:column}.static-shell header nav{order:3}.static-shell header .cta{order:2}.static-shell main{padding-top:56px}.static-shell h1{font-size:clamp(3rem,14vw,5rem)}} </style>'
+const critical = '<style>body{margin:0}.static-shell header,.static-shell main,.static-shell footer{max-width:1220px;margin:auto;padding:24px 30px}.static-shell header{display:flex;justify-content:space-between;gap:24px;align-items:center;border-bottom:1px solid rgba(18,61,46,.16)}.static-shell nav{display:flex;flex-wrap:wrap;gap:18px}.static-shell a{color:#1f5a43;font-weight:800}.static-shell header>a:first-child{color:#123d2e;text-decoration:none;letter-spacing:.12em}.static-shell main{padding-top:82px;padding-bottom:100px}.static-shell article{max-width:920px}.static-shell h1{max-width:900px;font-size:clamp(3.2rem,7vw,6.5rem);line-height:.92;letter-spacing:-.065em;margin:0 0 28px;color:#123d2e}.static-shell h2{font-size:clamp(2rem,4vw,3.6rem);line-height:.98;letter-spacing:-.05em;margin:0 0 14px;color:#123d2e}.static-shell h3{font-size:1.25rem;margin:24px 0 6px;color:#123d2e}.static-shell p,.static-shell li{max-width:760px;font-size:1.05rem}.static-shell .eyebrow{margin:0 0 12px;color:#1f5a43;font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}.static-shell section{margin-top:72px;padding-top:28px;border-top:1px solid rgba(18,61,46,.16)}.static-shell section:first-of-type{margin-top:56px}.static-shell .cta{display:inline-block;padding:13px 18px;border-radius:9px;background:#07231a;color:#d7f36b;text-decoration:none}.static-shell label{display:block;font-weight:700;margin-bottom:6px}.static-shell input,.static-shell textarea{display:block;width:100%;max-width:560px;padding:12px;border:1px solid rgba(18,61,46,.35);border-radius:9px;font:inherit}.static-shell button{padding:13px 18px;border:0;border-radius:9px;background:#123d2e;color:#fff;font:inherit;font-weight:800;cursor:pointer}.static-shell summary{font-weight:800;cursor:pointer;margin-top:18px}.static-shell footer{margin-top:0;padding-top:52px;padding-bottom:48px;border-top:1px solid rgba(18,61,46,.16);background:#123d2e;color:#d9e7d6}.static-shell pre{overflow:auto;padding:18px;border-radius:12px;background:#07231a;color:#d9e7d6}.static-shell footer strong{color:#d7f36b;letter-spacing:.12em}.static-shell footer a{color:#d9e7d6}@media(max-width:760px){.static-shell header{align-items:flex-start;flex-direction:column}.static-shell header nav{order:3}.static-shell header .cta{order:2}.static-shell main{padding-top:56px}.static-shell h1{font-size:clamp(3rem,14vw,5rem)}} </style>'
 
 function stripSocialMeta(html) {
   return html
@@ -258,13 +263,13 @@ function renderNotFound() {
   const og = '<meta property="og:title" content="' + escapeHtml(title) + '"><meta property="og:description" content="' + escapeHtml(notFound.description) + '"><meta property="og:type" content="website"><meta property="og:image" content="' + ogImage + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + ogImage + '">'
   html = html.replace('</head>', og + critical + '</head>')
   // Copy and links are shared with the app 404 (NotFoundPage); the shell
-  // adds one extra Verification link for no-JS visitors (Batch G).
+  // adds one extra How it works link for no-JS visitors (Batch G).
   const links = notFound.links
     .map((link, index) => index === 0
       ? '<a class="cta" href="' + esc(link.href) + '">' + esc(link.label) + '</a>'
       : '<a href="' + esc(link.href) + '">' + esc(link.label) + '</a>')
     .join(' · ')
-  html = html.replace('<div id="root"></div>', '<div id="root"><div class="static-shell">' + nav + '<main id="main" tabindex="-1"><article><p class="eyebrow">' + esc(notFound.eyebrow) + '</p><h1>' + esc(notFound.heading) + '</h1><p>' + esc(notFound.description) + '</p><section><p class="eyebrow">' + esc(notFound.cardEyebrow) + '</p><h2>' + esc(notFound.cardHeading) + '</h2><p>' + esc(notFound.cardBody) + '</p><p>' + links + ' · <a href="/services">Verification</a></p></section></article></main>' + footer + '</div></div>')
+  html = html.replace('<div id="root"></div>', '<div id="root"><div class="static-shell">' + nav + '<main id="main" tabindex="-1"><article><p class="eyebrow">' + esc(notFound.eyebrow) + '</p><h1>' + esc(notFound.heading) + '</h1><p>' + esc(notFound.description) + '</p><section><p class="eyebrow">' + esc(notFound.cardEyebrow) + '</p><h2>' + esc(notFound.cardHeading) + '</h2><p>' + esc(notFound.cardBody) + '</p><p>' + links + ' · <a href="/how-it-works">How it works</a></p></section></article></main>' + footer + '</div></div>')
   return html
 }
 

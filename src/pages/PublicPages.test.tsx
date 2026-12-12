@@ -111,17 +111,23 @@ describe('Public page document titles', () => {
     localStorage.clear()
   })
 
-  it('sets the browser tab title to Verification — Ottimo while keeping the heading', () => {
-    render(<MemoryRouter initialEntries={['/services']}><App /></MemoryRouter>)
+  it('sets the browser tab title to How it works — Ottimo while keeping the heading', () => {
+    render(<MemoryRouter initialEntries={['/how-it-works']}><App /></MemoryRouter>)
 
-    expect(document.title).toBe('Verification — Ottimo')
+    expect(document.title).toBe('How it works — Ottimo')
     expect(screen.getByRole('heading', { name: "Independent verification for your clients' sites." })).toBeInTheDocument()
   })
 
-  it('sets the browser tab title to Methodology — Ottimo while keeping the heading', () => {
-    render(<MemoryRouter initialEntries={['/methodology']}><App /></MemoryRouter>)
+  it('renders the local setup page with the pinned backend checkout step', () => {
+    render(<MemoryRouter initialEntries={['/local-setup']}><App /></MemoryRouter>)
 
-    expect(document.title).toBe('Methodology — Ottimo')
-    expect(screen.getByRole('heading', { name: 'Measure first. Explain clearly. Improve progressively.' })).toBeInTheDocument()
+    expect(document.title).toBe('Run Ottimo locally — Ottimo')
+    expect(screen.getByRole('heading', { name: 'Audit your live site from your own machine.' })).toBeInTheDocument()
+    expect(screen.getByText(/git checkout \$\(cat \.\.\/\.\.\/ottimo\/api-rev\.txt\)/)).toBeInTheDocument()
+  })
+
+  it('redirects legacy services and methodology routes to how it works', () => {
+    render(<MemoryRouter initialEntries={['/services']}><App /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: "Independent verification for your clients' sites." })).toBeInTheDocument()
   })
 })
