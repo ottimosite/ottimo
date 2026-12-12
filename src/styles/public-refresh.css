@@ -496,9 +496,8 @@
 .flow-grid>li>span,.method-steps>li>span{color:var(--ottimo-forest);background:var(--ottimo-gradient-lime);border-radius:999px}
 .local-setup-section p,.local-setup-section li{max-width:760px}
 .local-setup-section h2{color:var(--ottimo-heading)}
-@supports (animation-timeline: view()){
-  .focused-section,.public-home .coverage-section,.public-home .method-section,.public-home .faq-section{animation:ottimo-rise linear both;animation-timeline:view();animation-range:entry 0% entry 40%}
-  @keyframes ottimo-rise{from{opacity:.35;transform:translateY(14px)}to{opacity:1;transform:none}}
-}
 
 @media(max-width:760px){.public-page-hero{padding:48px 24px}}
+.audit-preview .eyebrow,.principles-section .eyebrow{color:var(--ottimo-lime);background:rgb(215 243 107/.16)}
+.local-code{overflow:auto;border-radius:12px}
+.local-code pre{overflow:visible}

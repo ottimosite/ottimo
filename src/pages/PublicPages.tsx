@@ -228,7 +228,7 @@ function LocalSetupPage() {
         <h2>{section.heading}</h2>
         {section.paragraphs?.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
         {section.list && <ul>{section.list.map(item => <li key={item}>{item}</li>)}</ul>}
-        {section.code && <CodeBlock>{section.code}</CodeBlock>}
+        {section.code && <div className="local-code" tabIndex={0} aria-label={section.heading + ' commands'}><CodeBlock>{section.code}</CodeBlock></div>}
       </section>)}
     </OttimoScope>
     <PublicPageCta />
