@@ -89,7 +89,7 @@ jobs:
 
       - name: Check public clones need no token
         run: |
-          if grep -R "API_REPO_TOKEN" scripts .github/workflows; then
+          if grep -R -E "secrets\.API_REPO_TOKEN|x-access-token" scripts .github/workflows; then
             echo "Unexpected API_REPO_TOKEN reference"
             exit 1
           fi
