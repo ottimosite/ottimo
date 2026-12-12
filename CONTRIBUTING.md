@@ -28,9 +28,7 @@ source/
     components/
 ```
 
-No token is needed for public clones or CI. If you restrict any repository to
-private again, set `API_REPO_TOKEN` with read access to all four repos for
-Netlify/CI.
+No token is needed for public clones or CI.
 
 ## Local setup
 

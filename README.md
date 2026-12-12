@@ -165,10 +165,8 @@ split repos at pinned revisions — `api-rev.txt` and `shared-rev.txt` — by cl
 them into `/tmp/ottimo-split` (overridable with `OTTIMO_SPLIT_DIR`), building
 the shared packages, installing API dependencies, repointing the app's
 `@ottimo/*` symlinks, and assembling the 31 functions. The split repos are
-public, so cloning needs no token. If you restrict any of them to private
-again, set `API_REPO_TOKEN` in Netlify Site settings → Environment variables
-with read access to all four repos; without it the build fails clearly. Local
-builds use the existing sibling checkouts and skip this step.
+public, so cloning needs no token. Local builds use the existing sibling
+checkouts and skip this step.
 
 ### Environment variables
 
@@ -265,8 +263,7 @@ Auditing means the platform fetches URLs users submit. Treat this as first-class
 ## Testing and CI — the gate
 
 CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): it checks out `@ottimo/api`, `@ottimo/contracts`, `@ottimo/engine` and `@ottimo/components`, builds the shared packages, installs both app and API dependencies, and runs unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. The build enforces `api-rev.txt` against the API checkout, so a moved API revision fails CI. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path. The split repos are public, so Actions
-checks them out without a token; if you restrict visibility again, set
-`API_REPO_TOKEN` with read access to all four repos.
+checks them out without a token.
 
 **CI is the gate for merging.** A PR is not done until all checks are green. There is no Netlify deploy preview to check — branch deploys and deploy previews are off, so local verification plus GitHub Actions CI are the pre-merge gates and the production deploy after merge is the live check. Do not merge around a failing check, and do not claim green without observing the checks.
 

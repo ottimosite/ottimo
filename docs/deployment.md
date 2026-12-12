@@ -23,18 +23,14 @@ revisions:
 
 - `prebuild` runs `scripts/prepare-netlify-build.mjs`, which clones the
   repositories into `/tmp/ottimo-split` (overridable with
-  `OTTIMO_SPLIT_DIR`; using `API_REPO_TOKEN` only when set), builds the shared
-  packages, installs API dependencies, and then assembles the 31 functions into
-  `.netlify/functions`. The directory is writable because Netlify does not
-  allow creating entries beside `/opt/build/repo`; the prep also repoints the
-  app's `@ottimo/*` symlinks at the checkout.
+  `OTTIMO_SPLIT_DIR`), builds the shared packages, installs API dependencies,
+  and then assembles the 31 functions into `.netlify/functions`. The directory
+  is writable because Netlify does not allow creating entries beside
+  `/opt/build/repo`; the prep also repoints the app's `@ottimo/*` symlinks at
+  the checkout.
 - `api-rev.txt` pins the API commit; `shared-rev.txt` pins the three shared
   packages. A moved or missing revision fails the build.
-- The split repos are public, so cloning works without a token. If you restrict
-  any of them to private again, set `API_REPO_TOKEN` in Netlify → Site settings
-  → Environment variables with read access to all four repositories. Do not
-  commit it; Netlify masks it in logs. Without it and with a private repo, the
-  build stops with a clear error instead of producing a broken deploy.
+- The split repos are public, so cloning works without a token.
 - Local builds skip this step when the sibling checkouts already exist.
 
 ## Routing

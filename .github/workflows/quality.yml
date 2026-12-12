@@ -28,37 +28,33 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: ottimosite/api
-          token: ${{ secrets.API_REPO_TOKEN }}
+          ref: ${{ steps.pins.outputs.api }}
           path: api
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.api }}
+          fetch-depth: 0
 
       - name: Checkout contracts
         uses: actions/checkout@v5
         with:
           repository: ottimosite/contracts
-          token: ${{ secrets.API_REPO_TOKEN }}
+          ref: ${{ steps.pins.outputs.contracts }}
           path: ottimo-split/contracts
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.contracts }}
+          fetch-depth: 0
 
       - name: Checkout engine
         uses: actions/checkout@v5
         with:
           repository: ottimosite/engine
-          token: ${{ secrets.API_REPO_TOKEN }}
+          ref: ${{ steps.pins.outputs.engine }}
           path: ottimo-split/engine
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.engine }}
+          fetch-depth: 0
 
       - name: Checkout components
         uses: actions/checkout@v5
         with:
           repository: ottimosite/components
-          token: ${{ secrets.API_REPO_TOKEN }}
+          ref: ${{ steps.pins.outputs.components }}
           path: ottimo-split/components
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.components }}
+          fetch-depth: 0
 
       - name: Place sibling checkouts
         run: |
@@ -90,6 +86,13 @@ jobs:
           npm run build --prefix ../ottimo-split/engine
           npm ci --prefix ../ottimo-split/components
           npm run build --prefix ../ottimo-split/components
+
+      - name: Check public clones need no token
+        run: |
+          if grep -R -E "secrets[.]API_REPO_TOKEN|x[-]access-token" scripts .github/workflows; then
+            echo "Unexpected API_REPO_TOKEN reference"
+            exit 1
+          fi
 
       - name: Test
         run: npm test
@@ -133,6 +136,7 @@ jobs:
       - name: Build with the Netlify prep path
         env:
           OTTIMO_API_DIR: /tmp/ottimo-split/api
+          API_REPO_TOKEN: ''
         run: NETLIFY=true OTTIMO_SPLIT_DIR=/tmp/ottimo-split npm run build
 
       - name: Check assembled function count
