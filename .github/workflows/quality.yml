@@ -33,21 +33,30 @@ jobs:
         with:
           repository: ottimosite/contracts
           token: ${{ secrets.API_REPO_TOKEN }}
-          path: ../ottimo-split/contracts
+          path: ottimo-split/contracts
 
       - name: Checkout engine
         uses: actions/checkout@v5
         with:
           repository: ottimosite/engine
           token: ${{ secrets.API_REPO_TOKEN }}
-          path: ../ottimo-split/engine
+          path: ottimo-split/engine
 
       - name: Checkout components
         uses: actions/checkout@v5
         with:
           repository: ottimosite/components
           token: ${{ secrets.API_REPO_TOKEN }}
-          path: ../ottimo-split/components
+          path: ottimo-split/components
+
+      - name: Place sibling checkouts
+        run: |
+          mkdir -p ..
+          mkdir -p ../ottimo-split
+          mv ottimo-split/contracts ../ottimo-split/contracts
+          mv ottimo-split/engine ../ottimo-split/engine
+          mv ottimo-split/components ../ottimo-split/components
+          rmdir ottimo-split
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
