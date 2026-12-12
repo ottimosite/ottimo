@@ -28,33 +28,33 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: ottimosite/api
+          ref: ${{ steps.pins.outputs.api }}
           path: api
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.api }}
+          fetch-depth: 0
 
       - name: Checkout contracts
         uses: actions/checkout@v5
         with:
           repository: ottimosite/contracts
+          ref: ${{ steps.pins.outputs.contracts }}
           path: ottimo-split/contracts
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.contracts }}
+          fetch-depth: 0
 
       - name: Checkout engine
         uses: actions/checkout@v5
         with:
           repository: ottimosite/engine
+          ref: ${{ steps.pins.outputs.engine }}
           path: ottimo-split/engine
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.engine }}
+          fetch-depth: 0
 
       - name: Checkout components
         uses: actions/checkout@v5
         with:
           repository: ottimosite/components
+          ref: ${{ steps.pins.outputs.components }}
           path: ottimo-split/components
-          fetch-depth: 1
-          sha: ${{ steps.pins.outputs.components }}
+          fetch-depth: 0
 
       - name: Place sibling checkouts
         run: |
