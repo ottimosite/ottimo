@@ -498,6 +498,5 @@
 .local-setup-section h2{color:var(--ottimo-heading)}
 
 @media(max-width:760px){.public-page-hero{padding:48px 24px}}
-.audit-preview .eyebrow,.principles-section .eyebrow{color:var(--ottimo-lime);background:rgb(215 243 107/.16)}
 .local-code{overflow:auto;border-radius:12px}
 .local-code pre{overflow:visible}
