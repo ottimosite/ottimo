@@ -14,6 +14,25 @@ static output.
 - Publish directory: `dist`
 - Production deploys are created from the `master` branch.
 
+### Netlify build with the split repos
+
+Netlify checks out only this app repository. The app imports private
+`@ottimo/contracts`, `@ottimo/engine`, `@ottimo/components` and `@ottimo/api`
+packages from sibling checkouts, so the Netlify build prepares them at pinned
+revisions:
+
+- `prebuild` runs `scripts/prepare-netlify-build.mjs`, which clones the
+  repositories into `../ottimo-split` using the `API_REPO_TOKEN` environment
+  variable, builds the shared packages, installs API dependencies, and then
+  assembles the 31 functions into `.netlify/functions`.
+- `api-rev.txt` pins the API commit; `shared-rev.txt` pins the three shared
+  packages. A moved or missing revision fails the build.
+- Set `API_REPO_TOKEN` in Netlify → Site settings → Environment variables. It
+  must be a token with read access to all four private repositories. Do not
+  commit it; Netlify masks it in logs. Without it the build stops with a clear
+  error instead of producing a broken deploy.
+- Local builds skip this step when the sibling checkouts already exist.
+
 ## Routing
 
 Ottimo uses client-side routing. `netlify.toml` configures rewrites to
