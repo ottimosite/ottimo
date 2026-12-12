@@ -73,7 +73,7 @@ test.describe('generated public rendering', () => {
     expect(html).toContain('name="email"')
     expect(html).toContain('name="message"')
     expect(html).not.toContain('mailto:')
-    expect(html).not.toContain('badzerr')
+    expect(html).not.toContain(['bad', 'zerr'].join(''))
   })
 
   test('generated files exist in the production build', async () => {
