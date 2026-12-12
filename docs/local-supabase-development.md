@@ -4,7 +4,7 @@
 
 Ottimo uses a disposable local Supabase stack for database development and testing. Git-controlled migrations are the source of truth; the hosted Supabase project is deployed deliberately and is not the normal development database.
 
-The app checkout intentionally has no `supabase/` directory. The private `@ottimo/api` repo owns `supabase/config.toml`, `supabase/migrations/`, `supabase/templates/` and `supabase/tests/`. Run Supabase commands from the app checkout through `npm run supabase -- <command>`; the wrapper resolves the API project (default sibling `../ottimo-split/api`, override with `OTTIMO_API_DIR`) and passes Supabase's `--workdir`. `npm run setup:local` uses the same project, so a fresh app clone never has a second, stale schema.
+The app checkout intentionally has no `supabase/` directory. The public `@ottimo/api` repo owns `supabase/config.toml`, `supabase/migrations/`, `supabase/templates/` and `supabase/tests/`. Run Supabase commands from the app checkout through `npm run supabase -- <command>`; the wrapper resolves the API project (default sibling `../ottimo-split/api`, override with `OTTIMO_API_DIR`) and passes Supabase's `--workdir`. `npm run setup:local` uses the same project, so a fresh app clone never has a second, stale schema.
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ The app checkout intentionally has no `supabase/` directory. The private `@ottim
 - Node.js 24 (`>=24 <25`)
 - npm
 - Docker Desktop (on Windows it needs its WSL2 backend) or another Docker-compatible runtime
-- A checkout of the Ottimo app repo and a checkout of the private `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR` to the API checkout)
+- A checkout of the Ottimo app repo and a checkout of the public `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR` to the API checkout)
 
 Check the tools:
 

@@ -2,7 +2,7 @@
 
 This is the one workflow for developing Ottimo across the split repositories.
 The app is the frontend and the piece users normally run; the API is the
-private backend; contracts, engine and components are shared packages.
+public backend; contracts, engine and components are shared packages.
 
 ## Repository map
 
@@ -12,7 +12,7 @@ Keep the five checkouts in this layout so the `file:` dependencies resolve:
 source/
   ottimo/                 app frontend (ottimosite/ottimo)
   ottimo-split/
-    api/                  private backend (ottimosite/api)
+    api/                  public backend (ottimosite/api)
     contracts/            @ottimo/contracts
     engine/               @ottimo/engine
     components/           @ottimo/components
@@ -20,8 +20,8 @@ source/
 
 | Repo | Package | Owns | Depends on |
 |---|---|---|---|
-| `ottimo` | `ottimo` (private app) | React app, pages, features, client services | contracts, engine/core, components, API functions |
-| `api` | `@ottimo/api` (private) | Netlify functions, server services, Supabase migrations/tests | contracts, engine |
+| `ottimo` | `ottimo` (public app) | React app, pages, features, client services | contracts, engine/core, components, API functions |
+| `api` | `@ottimo/api` (public) | Netlify functions, server services, Supabase migrations/tests | contracts, engine |
 | `contracts` | `@ottimo/contracts` | Domain types, categories, plans, URL helpers | nothing |
 | `engine` | `@ottimo/engine` | Pure core (`core`) and browser/runtime entry (root) | contracts |
 | `components` | `@ottimo/components` | Design system, primitives, styles | nothing |
@@ -193,17 +193,18 @@ repos into `../ottimo-split`, builds the shared packages, installs API
 dependencies, and assembles the 31 functions into `.netlify/functions` before
 `npm run build` publishes `dist`.
 
-Set `API_REPO_TOKEN` in Netlify → Site settings → Environment variables with
-read access to all four private repositories. Without it the build stops with a
-clear error. `api-rev.txt` pins the API; `shared-rev.txt` pins contracts,
-engine and components.
+The split repos are public, so the Netlify prep clones them without a token.
+If you restrict any of them to private again, set `API_REPO_TOKEN` in Netlify →
+Site settings → Environment variables with read access to all four repos; the
+prep uses it when present and otherwise clones publicly. `api-rev.txt` pins the
+API; `shared-rev.txt` pins contracts, engine and components.
 
 To simulate the clean Netlify build locally:
 
 ```bash
 # In a temporary directory containing only the app checkout
 npm ci
-NETLIFY=true API_REPO_TOKEN=<token-with-read-access> npm run build
+NETLIFY=true npm run build
 ```
 
 This is the same path Netlify uses: no sibling checkouts are present, so the

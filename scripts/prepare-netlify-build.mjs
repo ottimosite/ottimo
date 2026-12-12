@@ -1,7 +1,7 @@
 /**
  * Prepare the split repositories for a Netlify build.
  *
- * Netlify checks out only this app repository. The app consumes private
+ * Netlify checks out only this app repository. The app consumes the public
  * `@ottimo/contracts`, `@ottimo/engine`, `@ottimo/components` and `@ottimo/api`
  * packages from sibling checkouts, so a clean Netlify build has to fetch and
  * build them at the pinned revisions before the app build runs.
@@ -26,10 +26,7 @@ if (!isNetlify) {
 
 const token = process.env.API_REPO_TOKEN
 if (!token) {
-  throw new Error(
-    'Netlify build needs API_REPO_TOKEN with read access to ottimosite/api, ' +
-      'ottimosite/contracts, ottimosite/engine and ottimosite/components.',
-  )
+  console.log('Netlify build prep: API_REPO_TOKEN not set; cloning the public split repos.')
 }
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
@@ -65,7 +62,9 @@ function ensureRepo(name, repo, sha) {
 
   if (!existsSync(gitDir)) {
     mkdirSync(splitRoot, { recursive: true })
-    const url = `https://x-access-token:${encodeURIComponent(token)}@github.com/${repo}.git`
+    const url = token
+      ? `https://x-access-token:${encodeURIComponent(token)}@github.com/${repo}.git`
+      : `https://github.com/${repo}.git`
     execFileSync(git, ['clone', '--quiet', url, target], { stdio: 'inherit' })
   } else {
     const current = gitOutput(target, ['rev-parse', 'HEAD'])

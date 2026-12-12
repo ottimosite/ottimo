@@ -2,9 +2,9 @@
   command = "npm run build"
   publish = "dist"
 
-# prebuild prepares the private contracts/engine/components/API checkouts at
-# api-rev.txt and shared-rev.txt using API_REPO_TOKEN, then assembles functions.
-# Local builds skip that when the sibling checkouts already exist.
+# prebuild prepares the public contracts/engine/components/API checkouts at
+# api-rev.txt and shared-rev.txt, building them with or without API_REPO_TOKEN,
+# then assembles functions. Local builds skip that when sibling checkouts exist.
 
 [build.environment]
   NODE_VERSION = "24"
@@ -110,7 +110,7 @@
 # page in the mounted app; only the status and the no-JS view changed.
 
 [functions]
-  # The app repo is frontend-only. `prebuild` bundles the private API repo's
+  # The app repo is frontend-only. `prebuild` bundles the public API repo's
   # functions (and server services) into .netlify/functions, so this directory
   # is generated and gitignored.
   directory = ".netlify/functions"

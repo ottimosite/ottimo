@@ -21,9 +21,16 @@ Ottimo is an open-source website audit engine and the web app around it. Give it
 - [Audit engine](docs/audit-engine.md) and
   [architecture](docs/architecture.md) — how measurement and analysis fit together.
 
+## Contributing and license
+
+Ottimo is an open-source project. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+the split-repo setup, pull-request and audit-engine rules. The app is MIT
+licensed; see [LICENSE](LICENSE). The shared packages are also MIT licensed
+(their repositories include a `LICENSE` file).
+
 ## Repository split
 
-This app repository is frontend-only. The private `@ottimo/api` repo owns
+This app repository is frontend-only. The public `@ottimo/api` repo owns
 Netlify functions, server services and Supabase; `@ottimo/contracts`,
 `@ottimo/engine` and `@ottimo/components` are shared packages consumed through
 local `file:` dependencies.
@@ -34,7 +41,7 @@ components -> app
 ```
 
 The app pins the API in `api-rev.txt` and the shared packages in
-`shared-rev.txt`. Netlify checks out only this repo and prepares the private
+`shared-rev.txt`. Netlify checks out only this repo and prepares the public
 pinned checkouts during `prebuild`. See the local development workflow for the
 one-time setup and the clean-build simulation.
 
@@ -125,7 +132,7 @@ Read these before proposing a change to the audit worker. They are not preferenc
 
 ## Run locally
 
-Prerequisites: Git, Node 24, npm, Docker Desktop (on Windows, start it first — it needs its WSL2 backend), a checkout of this app repo, and a checkout of the private `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR`). The Supabase CLI is pinned as a devDependency (`supabase` 2.117.0) and installed by `npm install` — do not install it separately or globally.
+Prerequisites: Git, Node 24, npm, Docker Desktop (on Windows, start it first — it needs its WSL2 backend), a checkout of this app repo, and a checkout of the public `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR`). The Supabase CLI is pinned as a devDependency (`supabase` 2.117.0) and installed by `npm install` — do not install it separately or globally.
 
 ```bash
 npm install
@@ -153,13 +160,14 @@ full local Supabase guide is [docs/local-supabase-development.md](docs/local-sup
 
 ### Netlify build
 
-Netlify checks out only this app repository. Its `prebuild` prepares the private
+Netlify checks out only this app repository. Its `prebuild` prepares the public
 split repos at pinned revisions — `api-rev.txt` and `shared-rev.txt` — by cloning
 them into `../ottimo-split`, building the shared packages, installing API
-dependencies and assembling the 31 functions. Set `API_REPO_TOKEN` in Netlify
-Site settings → Environment variables with read access to all four private
-repos; without it the build fails clearly. Local builds use the existing sibling
-checkouts and skip this step.
+dependencies and assembling the 31 functions. The split repos are public, so
+cloning needs no token. If you restrict any of them to private again, set
+`API_REPO_TOKEN` in Netlify Site settings → Environment variables with read
+access to all four repos; without it the build fails clearly. Local builds use
+the existing sibling checkouts and skip this step.
 
 ### Environment variables
 
@@ -226,7 +234,7 @@ tests/
   e2e/              rendered browser journeys
 docs/               architecture, deployment, local Supabase, ADRs
 
-The private `@ottimo/api` repo owns `netlify/functions/**`, `src/services/**`
+The public `@ottimo/api` repo owns `netlify/functions/**`, `src/services/**`
 (server-side) and `supabase/**`. This app repo is frontend-only; `prebuild`
 bundles the API functions into `.netlify/functions` for the single Netlify site.
 
@@ -254,7 +262,9 @@ Auditing means the platform fetches URLs users submit. Treat this as first-class
 
 ## Testing and CI — the gate
 
-CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): it checks out `@ottimo/api`, `@ottimo/contracts`, `@ottimo/engine` and `@ottimo/components`, builds the shared packages, installs both app and API dependencies, and runs unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. The build enforces `api-rev.txt` against the API checkout, so a moved API revision fails CI. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path. The `API_REPO_TOKEN` repository secret grants Actions access to the private shared/API repos.
+CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): it checks out `@ottimo/api`, `@ottimo/contracts`, `@ottimo/engine` and `@ottimo/components`, builds the shared packages, installs both app and API dependencies, and runs unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. The build enforces `api-rev.txt` against the API checkout, so a moved API revision fails CI. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path. The split repos are public, so Actions
+checks them out without a token; if you restrict visibility again, set
+`API_REPO_TOKEN` with read access to all four repos.
 
 **CI is the gate for merging.** A PR is not done until all checks are green. There is no Netlify deploy preview to check — branch deploys and deploy previews are off, so local verification plus GitHub Actions CI are the pre-merge gates and the production deploy after merge is the live check. Do not merge around a failing check, and do not claim green without observing the checks.
 
