@@ -10,6 +10,34 @@ Ottimo is an open-source website audit engine and the web app around it. Give it
 
 **Discover. Measure. Understand. Improve.**
 
+## Documentation
+
+- [Local development workflow](docs/local-development.md) — cross-repo setup,
+  daily work, tests, Supabase, Netlify build and troubleshooting.
+- [Deployment](docs/deployment.md) — Netlify configuration, environment
+  variables, Supabase setup and post-deploy checks.
+- [Local Supabase development](docs/local-supabase-development.md) — database
+  contracts, migrations and the local Supabase CLI.
+- [Audit engine](docs/audit-engine.md) and
+  [architecture](docs/architecture.md) — how measurement and analysis fit together.
+
+## Repository split
+
+This app repository is frontend-only. The private `@ottimo/api` repo owns
+Netlify functions, server services and Supabase; `@ottimo/contracts`,
+`@ottimo/engine` and `@ottimo/components` are shared packages consumed through
+local `file:` dependencies.
+
+```text
+contracts -> engine -> api/app
+components -> app
+```
+
+The app pins the API in `api-rev.txt` and the shared packages in
+`shared-rev.txt`. Netlify checks out only this repo and prepares the private
+pinned checkouts during `prebuild`. See the local development workflow for the
+one-time setup and the clean-build simulation.
+
 ## What you can do with this code
 
 - **Run a real-browser audit of any website you point it at** — up to 10 pages per audit, one page at a time, across five lenses: Performance, Search / SEO, Accessibility, Technical, and AI readiness. Every number is labelled measured, inferred, or unavailable, and unavailable evidence stays unavailable rather than being invented.
@@ -116,7 +144,12 @@ npm run dev
 - Local Supabase is disposable and separate from the hosted project. Rebuild it with `npm run supabase -- db reset` (destroys local state and reapplies the migrations in order). Stop it with `npm run supabase -- stop`.
 - **Never put production credentials in `.env`, and never commit `.env`.** The file is gitignored. Local development must use the local Supabase URL and local keys, never production values.
 
-Other modes: `npm run dev:vite` is frontend only (no serverless audit endpoints); `npm run dev:functions` is functions only. For normal development, prefer `npm run dev`. The full local Supabase guide is [docs/local-supabase-development.md](docs/local-supabase-development.md).
+Other modes: `npm run dev:vite` is frontend only (no serverless audit
+endpoints); `npm run dev:functions` is functions only. For normal development,
+prefer `npm run dev`. The full cross-repo workflow — shared-package rebuild
+order, API revision pinning, the full test matrix and the clean Netlify-build
+simulation — is in [docs/local-development.md](docs/local-development.md). The
+full local Supabase guide is [docs/local-supabase-development.md](docs/local-supabase-development.md).
 
 ### Netlify build
 
