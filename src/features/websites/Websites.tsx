@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ServerAuditProvider } from '../../services/server-audit'
 import { localRepository } from '../../services/local-repository'
 import { canonicaliseUrl, isValidUrl } from '../../lib/validation'
-import { Button, Card, PageHeading } from '../../components/ui'
+import { Button, Card, PageHeading } from '@ottimo/components'
 import type { Audit, Website } from '@ottimo/contracts'
 
 export function Websites() {

@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { Card } from '../components/ui'
+import { Card } from '@ottimo/components'
 import { isValidUrl, normaliseUrl } from '../lib/validation'
 import { usePublicMetadata } from './use-public-metadata'
 

@@ -24,7 +24,8 @@
   "dependencies": {
       "@ottimo/contracts": "file:../ottimo-split/contracts",
       "@ottimo/engine": "file:../ottimo-split/engine",
-      "@sparticuz/chromium": "^149.0.0",
+            "@ottimo/components": "file:../ottimo-split/components",
+            "@sparticuz/chromium": "^149.0.0",
     "axe-core": "^4.10.3",
     "playwright": "^1.55.0",
     "react": "^19.1.1",

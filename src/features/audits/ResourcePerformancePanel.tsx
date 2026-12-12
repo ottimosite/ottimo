@@ -1,4 +1,4 @@
-import { Card } from '../../components/ui'
+import { Card } from '@ottimo/components'
 import type { Audit } from '@ottimo/contracts'
 
 const formatBytes = (value: number) => value < 1024 ? value + ' B' : value < 1024 * 1024 ? (value / 1024).toFixed(1) + ' KB' : (value / (1024 * 1024)).toFixed(2) + ' MB'

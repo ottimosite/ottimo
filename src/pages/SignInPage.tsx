@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Card } from '../components/ui'
+import { Card } from '@ottimo/components'
 import { clearReturnTo } from '../features/auth/return-to'
 import { usePublicMetadata } from './use-public-metadata'
 

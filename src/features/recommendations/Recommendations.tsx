@@ -9,7 +9,7 @@ import { buildOptimizationActions } from '@ottimo/engine/core'
 import { prioritiseAction, type RegressionRisk } from '@ottimo/engine/core'
 import { buildInitialActionLifecycle } from '@ottimo/engine/core'
 import { blockingDependencies, canTransitionAction, normaliseActionDependencies } from '@ottimo/engine/core'
-import { Badge, Card, PageHeading } from '../../components/ui'
+import { Badge, Card, PageHeading } from '@ottimo/components'
 
 const lifecycleOrder: ActionLifecycleStatus[] = ['planned', 'in_progress', 'verification', 'resolved', 'failed', 'inconclusive']
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Button, Card } from '../../components/ui'
+import { Button, Card } from '@ottimo/components'
 import { isValidUrl, normaliseUrl } from '../../lib/validation'
 import { localRepository } from '../../services/local-repository'
 import { ServerAuditProvider } from '../../services/server-audit'

@@ -1,4 +1,37 @@
-import { StrictMode } from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter } from 'react-router-dom'; import App from './App'; import { AppErrorBoundary } from './components/AppErrorBoundary'; import './styles/tokens.css';
-import './styles/base.css'; import './styles/shell.css'; import './styles/shared-components.css'; import './styles/public-site.css'; import './styles/components.css'; import './styles/recommendations.css'; import './styles/dashboard.css'; import './styles/platform-pages.css'; import './styles/lead-home.css'; import './styles/public-refresh.css'; import './styles/public-services.css'; import './styles/audit.css'; import './styles/standards.css'; import './styles/performance-metrics.css'; import './styles/onboarding.css'; import './styles/quality.css';
-createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><BrowserRouter><App/></BrowserRouter></AppErrorBoundary></StrictMode>)
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import App from './App'
+import { AppErrorBoundary } from '@ottimo/components'
 
+import '@ottimo/components/tokens'
+import '@ottimo/components/base'
+import './styles/shell.css'
+import '@ottimo/components/shared'
+import './styles/public-site.css'
+import '@ottimo/components/components'
+import './styles/recommendations.css'
+import './styles/dashboard.css'
+import './styles/platform-pages.css'
+import './styles/lead-home.css'
+import './styles/public-refresh.css'
+import './styles/public-services.css'
+import './styles/audit.css'
+import './styles/standards.css'
+import './styles/performance-metrics.css'
+import './styles/onboarding.css'
+import './styles/quality.css'
+import '@ottimo/components/forms'
+import '@ottimo/components/feedback'
+import '@ottimo/components/navigation'
+import '@ottimo/components/data'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <AppErrorBoundary>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </AppErrorBoundary>
+  </StrictMode>,
+)

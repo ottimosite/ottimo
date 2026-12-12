@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import type { Audit } from '@ottimo/contracts'
 import { analyseWithSafeguards, buildAIContext, MockAIProvider, RemoteAIProvider, type AIAnalysis } from '../../services/ai'
 import { resourceDetail } from '../../lib/audit-display'
-import { Card } from '../../components/ui'
+import { Card } from '@ottimo/components'
 
 /**
  * Distinct dropdown label: identical finding titles (e.g. one image-alt

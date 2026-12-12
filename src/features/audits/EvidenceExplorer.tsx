@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { categoryLabels } from '../../data/mock'
-import { Card, Badge } from '../../components/ui'
+import { Card, Badge } from '@ottimo/components'
 import type { Audit, AuditIssue } from '@ottimo/contracts'
 import { truncateEvidenceDetails } from '../../lib/audit-display'
 

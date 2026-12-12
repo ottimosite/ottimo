@@ -3,7 +3,7 @@ import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
 import type { Category } from '@ottimo/contracts'
-import { Badge, Button, Card, PageHeading, Progress, Score } from '../../components/ui'
+import { Badge, Button, Card, PageHeading, Progress, Score } from '@ottimo/components'
 import { formatDate, formatDuration, pluralise, titleCase } from '../../lib/format'
 
 const categoryCopy: Record<Category, { title: string; body: string; next: string }> = {

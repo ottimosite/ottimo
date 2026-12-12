@@ -3,48 +3,53 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const stylesDir = join(root, 'src', 'styles');
+const componentStylesDir = join(root, '..', 'ottimo-split', 'components', 'src', 'styles');
 const mainPath = join(root, 'src', 'main.tsx');
 
 const expectedStyles = [
-  'tokens.css',
-  'base.css',
-  'shell.css',
-  'shared-components.css',
-  'public-site.css',
-  'components.css',
-  'recommendations.css',
-  'dashboard.css',
-  'platform-pages.css',
-  'lead-home.css',
-  'public-refresh.css',
-  'public-services.css',
-  'audit.css',
-  'standards.css',
-  'performance-metrics.css',
-  'onboarding.css',
-  'quality.css',
+  'tokens',
+  'base',
+  'shell',
+  'shared',
+  'public-site',
+  'components',
+  'recommendations',
+  'dashboard',
+  'platform-pages',
+  'lead-home',
+  'public-refresh',
+  'public-services',
+  'audit',
+  'standards',
+  'performance-metrics',
+  'onboarding',
+  'quality',
+  'forms',
+  'feedback',
+  'navigation',
+  'data',
 ];
 
 const retiredStyles = ['global.css', 'platform.css', 'overrides.css', 'menu-overrides.css'];
 const authoritativePrimitives = new Map([
-  ['.btn', 'shared-components.css'],
-  ['.card', 'shared-components.css'],
-  ['.eyebrow', 'shared-components.css'],
-  ['.muted', 'shared-components.css'],
-  ['.section-head', 'shared-components.css'],
+  ['.btn', 'components/shared-components.css'],
+  ['.card', 'components/shared-components.css'],
+  ['.eyebrow', 'components/shared-components.css'],
+  ['.muted', 'components/shared-components.css'],
+  ['.section-head', 'components/shared-components.css'],
 ]);
 const maxImportant = 4;
-const allowedPrimitiveExtensions = new Map([['.btn', new Set(['base.css'])]]);
+const allowedPrimitiveExtensions = new Map([['.btn', new Set(['components/base.css'])]]);
 const allowedDuplicateSelectors = new Map([
-  ['*', new Set(['base.css', 'quality.css'])],
-  ['*::before', new Set(['base.css', 'quality.css'])],
-  ['*::after', new Set(['base.css', 'quality.css'])],
-  ['input', new Set(['base.css', 'shared-components.css'])],
-  ['select', new Set(['base.css', 'shared-components.css'])],
-  ['textarea', new Set(['base.css', 'shared-components.css'])],
-  ['.btn', new Set(['base.css', 'shared-components.css'])],
-  ['.site-header .brand', new Set(['base.css', 'shell.css'])],
-  ['.progress span', new Set(['base.css', 'components.css'])],
+  ['*', new Set(['components/base.css', 'quality.css'])],
+  ['*::before', new Set(['components/base.css', 'quality.css'])],
+  ['*::after', new Set(['components/base.css', 'quality.css'])],
+  ['input', new Set(['components/base.css', 'components/shared-components.css'])],
+  ['select', new Set(['components/base.css', 'components/shared-components.css'])],
+  ['textarea', new Set(['components/base.css', 'components/shared-components.css'])],
+  ['.btn', new Set(['components/base.css', 'components/shared-components.css'])],
+  ['.site-header .brand', new Set(['components/base.css', 'shell.css'])],
+  ['.progress span', new Set(['components/base.css', 'components/components.css'])],
 ]);
 
 function stripComments(source) {
@@ -95,7 +100,17 @@ function metrics(source) {
 }
 
 const main = readFileSync(mainPath, 'utf8');
-const imports = [...main.matchAll(/import ['"]\.\/styles\/([^'"]+)['"];?/g)].map(match => match[1]);
+const imports = [...main.matchAll(/import ['"](?:\.\/styles\/([^'"]+)|@ottimo\/components\/(tokens|base|shared|components|forms|feedback|navigation|data))['"];?/g)]
+  .map(match => match[1]?.replace(/\.css$/, '') ?? ({
+      tokens: 'tokens',
+      base: 'base',
+      shared: 'shared',
+      components: 'components',
+      forms: 'forms',
+      feedback: 'feedback',
+      navigation: 'navigation',
+      data: 'data',
+    }[match[2]]));
 const failures = [];
 
 if (JSON.stringify(imports) !== JSON.stringify(expectedStyles)) {
@@ -106,13 +121,22 @@ for (const file of retiredStyles) {
   if (existsSync(join(stylesDir, file))) failures.push(`Retired stylesheet still exists: src/styles/${file}`);
 }
 
-const files = readdirSync(stylesDir).filter(file => file.endsWith('.css')).sort();
+const appFiles = readdirSync(stylesDir).filter(file => file.endsWith('.css')).sort();
+const componentFiles = readdirSync(componentStylesDir)
+  .filter(file => file.endsWith('.css'))
+  .map(file => `components/${file}`);
+const files = [...appFiles, ...componentFiles].sort();
 const owners = new Map();
 const duplicateOwners = new Map();
 let total = { bytes: 0, rules: 0, mediaQueries: 0, important: 0 };
 
 for (const file of files) {
-  const source = readFileSync(join(stylesDir, file), 'utf8');
+  const source = readFileSync(
+    file.startsWith('components/')
+      ? join(componentStylesDir, file.slice('components/'.length))
+      : join(stylesDir, file),
+    'utf8',
+  );
   const current = metrics(source);
   total = {
     bytes: total.bytes + current.bytes,

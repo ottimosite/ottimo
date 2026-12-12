@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Card, PageHeading } from '../../components/ui'
+import { Button, Card, PageHeading } from '@ottimo/components'
 import { SESSION_CACHE_KEY } from '../auth/AuthBoundary'
 import { planDetailsFor, type PlanId } from '../../services/billing-plans'
 

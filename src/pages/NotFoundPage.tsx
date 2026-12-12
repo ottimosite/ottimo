@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Card, PageHeading } from '../components/ui'
+import { Card, PageHeading } from '@ottimo/components'
 import { publicContent } from './public-content.mjs'
 
 // Copy shared with the generated dist/404.html shell via public-content.mjs

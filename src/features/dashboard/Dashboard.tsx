@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { categoryLabels } from '../../data/mock'
 import { useWorkspaceData } from '../workspace/useWorkspaceData'
 import { ActiveAuditJobs } from '../audits/Audits'
-import { Card, PageHeading, Score, Progress } from '../../components/ui'
+import { Card, PageHeading, Score, Progress } from '@ottimo/components'
 import { formatDate, formatDuration } from '../../lib/format'
 
 export function Dashboard() {
