@@ -10,12 +10,12 @@
 
 Ottimo is a single public repository (`ottimosite/ottimo`) containing the React frontend, the Netlify Functions backend, and the audit engine under `src/audit-engine/`. The live site is deployed on Netlify at `ottimo-site.netlify.app`.
 
-The commercial positioning has moved: Ottimo is now a verification-as-a-service business selling to small Shopify-focused agencies, not a generic audit SaaS for individual site owners (see `POSITIONING.md` in the private `abadiu/ottimo-marketing-ops` repository). The product is the verification loop — diagnose, prioritise, intervene, verify, demonstrate, monitor — and the audit engine is the technology that powers it.
+The commercial positioning has moved: Ottimo is now a verification-as-a-service business selling to small agencies with clients of their own, not a generic audit SaaS for individual site owners (see `POSITIONING.md` in the private `abadiu/ottimo-marketing-ops` repository). Adrian's scope decision of 2026-12-11 is agencies in general; Shopify is named once in the public copy, in the FAQ, and is not the positioning. The product is the verification loop — diagnose, prioritise, intervene, verify, demonstrate, monitor — and the audit engine is the technology that powers it.
 
 That raises the question of how the engine, as the product's intellectual property, should be split between an open version and a closed version while the frontend stays public:
 
 - The engine is the IP. Its scoring, prioritisation, verification logic and any future per-app fingerprinting are what has to stay ahead of competitors. Store Auditor and LayerKick already do per-app performance attribution, so attribution alone is not a moat — the engine's quality and the verification it enables are.
-- The engine is not yet the differentiator. It has known measurement problems: CLS and INP are not computed to the Core Web Vitals definitions (#352), and re-audit verification can mark an action fixed without proving it (#353, including a fingerprint-comparison bug). The subresource SSRF fix (#339, M3) is in flight. Until those are fixed, the service and the verification loop around the engine are the differentiator, not the engine code itself.
+- The engine's known measurement problems have since been fixed in the open engine, and shipped publicly. CLS is computed per the web-vitals session-window definition, over the full page lifetime. INP is measured in lab audits by a bounded synthetic interaction pass (up to 16 safe scripted interactions in a 5-second budget) and is labelled synthetic lab data everywhere it is shown, not real-user data; a page with nothing to interact with still reports INP as not measured, and real-user INP from the CrUX API remains a separate, unbuilt follow-up. Re-audit verification requires proof: a finding that merely disappears is `inconclusive` unless every affected page was measured in the re-audit, and actions are matched to findings by fingerprint, never by action id. Subresource and WebSocket SSRF validation has also shipped. Those fixes do not by themselves make the engine the differentiator — the service and the verification loop around the engine still carry the sale — but they are no longer a reason to describe the engine as broken, and none of them is withheld from the open version.
 - Building a closed version is a real refactor, not a rename. The Netlify Functions import the engine directly from `src/` today. A closed version means a private package with its own versioning, the Netlify build needing access to a private repository, and new secrets/configuration to manage — the category of change that has caused the most painful incidents in this project (see the service-role key history in the sign-in work).
 - For a verification business, a public engine is also a trust asset. Agencies buy proof they can show their clients; an engine whose methodology can be inspected ("audit our auditor") supports that sale, while a closed engine asks buyers to trust a black box.
 
@@ -30,7 +30,7 @@ Open-core. The engine will always have an open-sourced version, and a closed ver
 The closed version is created only when one of the triggers below is met, whichever comes first:
 
 1. **First paying agency pilot.** A paying customer makes proprietary capability commercially valuable in a way it is not today, and makes the cost of maintaining two versions worth paying.
-2. **The engine gains proprietary bits.** Specifically per-app fingerprinting, or working verification (correct CLS/INP measurement and verification that actually proves a fix) in a form that becomes the differentiator and belongs in the paid tier rather than the open engine.
+2. **The engine gains proprietary bits.** Specifically capability that is new, proprietary and worth charging for — per-app fingerprinting is the standing example — built for the closed version from the start. Working verification is explicitly not such a trigger: correct CLS/INP measurement and verification that actually proves a fix have shipped in the open engine, in public, and stay there. A capability already given to the open engine's users is not later taken back into the closed version.
 
 Until a trigger is met, there is one version and it is public: the engine stays in this repository, in the open, and transparency is the default.
 
@@ -42,7 +42,7 @@ The frontend's status changes only if it gains proprietary bits of its own (for 
 
 ### A. Create the closed version now
 
-Rejected. It would slow the engine fixes mid-flight by forcing the private-package refactor and the package/versioning overhead onto work that is already in progress, and it would cost more than it protects while the engine is not yet the moat. The closed version waits for a trigger.
+Rejected. It would force the private-package refactor and the package/versioning overhead before there is proprietary capability to put in it, and it would cost more than it protects while the engine is not yet the moat. The closed version waits for a trigger.
 
 ### B. Keep only the open engine forever, with no closed version
 
@@ -87,7 +87,7 @@ No code changes in this decision. When a trigger is met:
 - Agency positioning: `POSITIONING.md` in `abadiu/ottimo-marketing-ops` (private)
 - Executive verdict: `EXECUTIVE-VERDICT.md` in `abadiu/ottimo-marketing-ops` (private)
 - Claims register, M-4 (per-app attribution): `CLAIMS-REGISTER.md` in `abadiu/ottimo-marketing-ops` (private)
-- Issue #339 (M3): audit worker validates only navigation documents, not subresources
-- Issue #352: CLS and INP are not measured correctly, yet labelled Core Web Vitals
-- Issue #353: verification can mark an action fixed without proving it
+- Issue #339 (M3): audit worker validated only navigation documents, not subresources — fixed; subresource and WebSocket handshakes are validated against the same SSRF guard.
+- Issue #352: CLS and INP were not measured correctly, yet labelled Core Web Vitals — fixed; see the measurement policy in `docs/audit-engine.md` for the shipped definitions and their limits.
+- Issue #353: verification could mark an action fixed without proving it — fixed; verification now requires proof, and a disappeared finding is `inconclusive` unless every affected page was measured.
 - Issue #154: missing ADRs (this record is one of the ADRs it tracks)

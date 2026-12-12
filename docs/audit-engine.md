@@ -55,4 +55,4 @@ User-controlled targets are validated before navigation. Credentials, non-HTTP(S
 
 ## Growth path
 
-The module can later be extracted into `@ottimo/audit-engine` without changing the product-facing contract if independent deployment becomes useful. That decision is recorded in `docs/adr-002-audit-engine-visibility.md`: the engine stays in the public repo for now and is extracted to a private repo only when a trigger is met (first paying agency pilot, or proprietary engine bits).
+The module boundary is kept clean so the engine could later be packaged as `@ottimo/audit-engine` without changing the product-facing contract, if independent deployment becomes useful. Visibility is decided in `docs/adr-002-audit-engine-visibility.md`, on open-core terms: the engine always has an open-sourced version in this repository, and a closed version may coexist alongside it for proprietary features when a trigger is met (first paying agency pilot, or new proprietary capability). The open engine is not extracted away or closed.

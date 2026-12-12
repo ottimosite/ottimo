@@ -11,7 +11,7 @@ URL submission → website discovery → audit → evidence → prioritised find
 ## Architectural principles
 
 1. Audit evidence must be separated from presentation.
-2. Providers must be replaceable: browser/local providers today, server-side crawler and rendered-browser providers later.
+2. The audit boundary must stay replaceable (`AuditProvider`), but there is one live path today: the server-side Chromium engine behind the Netlify functions. There is no local mock or deterministic provider; local audits run through the same server path as production, with stock Playwright Chromium.
 3. Never manufacture measured performance data. Unknown metrics remain unknown.
 4. Findings contain evidence, impact, remediation and scope.
 5. Site-level and page-level findings are distinct.
@@ -25,13 +25,11 @@ Audit request → validation → discovery → page inventory → collection →
 
 ## Current implementation boundary
 
-The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an AuditProvider abstraction, a deterministic local provider, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace/website/audit tables), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard, websites and audit pages are server-backed (since PR #336, M1): no page renders local demo data in production, and there is no seed data — an empty workspace is empty.
-
-The next stages replace the remaining local/demo surface incrementally rather than discarding the working product shell.
+The app provides React 19 + TypeScript + Vite, React Router, typed domain models, an `AuditProvider` abstraction, and an audit results UI. Authentication and durable tenant state are Supabase-backed (Supabase Auth plus the `public.tenant_state` table and the relational workspace and website tables; audit reports themselves live in `tenant_state`, not in a relational audits table — see the README's Database section), and live audits run through the server-side Chromium engine behind the Netlify functions. The dashboard, websites and audit pages are server-backed: there is no demo data, no sample audit, no fixture and no seed fallback — every report shown is a real audit, and an empty workspace is empty. The public `/example-audit` page and the deterministic Wikipedia fixture behind it were removed in PR #427.
 
 ## Provider boundary
 
-The audit service should remain behind a small provider contract. Browser execution is useful for development and constrained environments, but production crawling and rendered performance measurement belong behind server-side services.
+The audit service should remain behind a small provider contract. Crawling and rendered performance measurement belong behind server-side services, in production and in local development alike: local audits run through the same functions and engine as production, with stock Playwright Chromium instead of the hosted Chromium build. That sameness is deliberate — a local result should mean the same thing as a production result, apart from the hosted memory ceiling.
 
 No UI component should directly own crawling, parsing or scoring logic.
 
@@ -43,9 +41,9 @@ The durable account/audit lifecycle is a small state machine (`src/services/acco
 
 Transitions: `queue_audit` (from `none` or `audit_ready`), `start_audit` (`audit_queued → audit_running`), `complete_audit` (`audit_running → audit_ready`), `fail_audit_retryable` (`audit_queued`/`audit_running → audit_failed_retryable`), `retry_audit` (`audit_failed_retryable → audit_queued`).
 
-A completed audit may still be partial. Partial coverage must be explicit in result metadata: the report says how many of the discovered pages were measured, failed pages are mapped to plain language, and a retry does not count as a second audit against any future quota.
+A completed audit may still be partial. Partial coverage must be explicit in result metadata: the report says how many of the discovered pages were measured, and failed pages are mapped to plain language. Audit attempts count against the monthly cap — including failed and partial runs, and including a retry started as a new audit. Attempt metering is deliberate: it is what stops repeated heavy or failing audits from being free to run and expensive to serve. Do not 'fix' the metering to match any older wording that says a retry is free; that wording was wrong.
 
-The audit job itself (queued/running/ready/failed, with a 10-minute stale-job recovery) is a separate concern from this lifecycle state; see `src/services/audit-jobs.ts`.
+The audit job itself (queued/running/ready/failed) is a separate concern from this lifecycle state, with two stale thresholds in `src/services/audit-jobs.ts`: starting a new audit recovers a job with no progress for 10 minutes so it cannot block the user, and a run with no progress for over an hour resolves to a terminal failed state when it is next read. The README's over-an-hour wording is the read-path threshold; the 10-minute bound applies only at audit-start.
 
 ## Evidence model
 
@@ -91,7 +89,7 @@ Provider failures produce a failed `AuditRun` with an explicit error; they do no
 
 Overall and category scores come from rendered measurement by the server-side Chromium engine (see `docs/audit-engine.md`): browser timings and resource evidence for performance, axe-core plus language/alt checks for accessibility, technical SEO signals for search, main-document/resource HTTP behaviour for technical quality, and structured-data/llms.txt/robots.txt signals for AI readiness. Unsupported live scores are represented as unavailable, never invented. CLS is computed per the web-vitals session-window definition; INP is measured in lab audits by the bounded synthetic interaction pass and labelled as synthetic lab data, not real-user data. Usability has no live collector yet and is not scored.
 
-Saved demo fixtures may still contain illustrative scores, but those are fixture data and must not be presented as measured live results.
+There are no saved demo fixtures and no illustrative scores anywhere in the product: every score shown comes from a real audit, or is shown as unavailable.
 
 ### Next step
 
