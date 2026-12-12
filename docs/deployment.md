@@ -47,8 +47,8 @@ values only in the hosting environment. Never commit secrets.
 
 ## Supabase setup
 
-1. Create a Supabase project and apply the schema: `npx supabase link` then
-   `npx supabase db push` (preview first with `--dry-run`). Never run
+1. Create a Supabase project and apply the schema: `npm run supabase -- link` then
+   `npm run supabase -- db push` (preview first with `--dry-run`). Never run
    `db reset --linked` against a hosted project.
 2. In the Supabase dashboard, set the Auth Site URL to your deployed site URL
    and add the redirect URLs for `/.netlify/functions/auth-verify`, `/app/**`

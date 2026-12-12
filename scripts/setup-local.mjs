@@ -23,6 +23,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ENV_PATH = path.join(REPO_ROOT, '.env')
+const API_DIR = path.resolve(
+  process.env.OTTIMO_API_DIR ?? path.join(REPO_ROOT, '..', 'ottimo-split', 'api'),
+)
+const SUPABASE_PROJECT_DIR = API_DIR
 
 const LOCAL_API_URL = 'http://127.0.0.1:54321'
 const APP_URL = 'http://127.0.0.1:5173'
@@ -177,17 +181,25 @@ function checkPrerequisites() {
 }
 
 function readLocalStatus() {
-  const result = run('npx', ['--no-install', 'supabase', 'status'], { allowFailure: true })
-  if (result.status !== 0) {
-    throw new Error(
-      "The local Supabase stack is not running ('supabase status' failed). " +
-        "Start it with 'npx supabase start' — the first start downloads the container images and takes about 15–20 minutes — then run 'npm run setup:local' again.",
-    )
-  }
-  return parseSupabaseStatus(result.stdout)
+  const result = run('npx', ['--no-install', 'supabase', '--workdir', SUPABASE_PROJECT_DIR, 'status'], {
+      allowFailure: true,
+    })
+    if (result.status !== 0) {
+      throw new Error(
+        "The local Supabase stack is not running ('supabase status' failed). " +
+          `Start it with 'npm run supabase -- start' against ${SUPABASE_PROJECT_DIR} — the first start downloads the container images and takes about 15–20 minutes — then run 'npm run setup:local' again.`,
+      )
+    }
+    return parseSupabaseStatus(result.stdout)
 }
 
 function main() {
+  if (!existsSync(path.join(SUPABASE_PROJECT_DIR, 'supabase', 'config.toml'))) {
+    throw new Error(
+      `Could not find a Supabase project at ${path.join(SUPABASE_PROJECT_DIR, 'supabase')}. ` +
+        'Check out the @ottimo/api repo, or point OTTIMO_API_DIR at it.',
+    )
+  }
   checkPrerequisites()
   const status = readLocalStatus()
   assertLocalApiUrl(status.apiUrl)

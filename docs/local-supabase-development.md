@@ -4,13 +4,15 @@
 
 Ottimo uses a disposable local Supabase stack for database development and testing. Git-controlled migrations are the source of truth; the hosted Supabase project is deployed deliberately and is not the normal development database.
 
+The app checkout intentionally has no `supabase/` directory. The private `@ottimo/api` repo owns `supabase/config.toml`, `supabase/migrations/`, `supabase/templates/` and `supabase/tests/`. Run Supabase commands from the app checkout through `npm run supabase -- <command>`; the wrapper resolves the API project (default sibling `../ottimo-split/api`, override with `OTTIMO_API_DIR`) and passes Supabase's `--workdir`. `npm run setup:local` uses the same project, so a fresh app clone never has a second, stale schema.
+
 ## Prerequisites
 
 - Git
 - Node.js 24 (`>=24 <25`)
 - npm
 - Docker Desktop (on Windows it needs its WSL2 backend) or another Docker-compatible runtime
-- A checkout of the Ottimo repository
+- A checkout of the Ottimo app repo and a checkout of the private `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR` to the API checkout)
 
 Check the tools:
 
@@ -27,7 +29,7 @@ On Windows, start Docker Desktop before starting Supabase.
 The CLI is pinned as a devDependency (`supabase` 2.117.0 in `package.json`) and installed by `npm install` — do not install it separately or globally. Check it with:
 
 ```bash
-npx supabase --version
+npm run supabase -- --version
 ```
 
 Use the repository's CLI version rather than relying on an unrelated global installation.
@@ -38,7 +40,7 @@ From the repository root:
 
 ```bash
 npm install
-npx supabase start
+npm run supabase -- start
 npm run setup:local
 npm run dev
 ```
@@ -48,7 +50,7 @@ The first `supabase start` downloads the required container images and takes abo
 Inspect the local services:
 
 ```bash
-npx supabase status
+npm run supabase -- status
 ```
 
 The local stack is separate from the hosted Ottimo project.
@@ -69,24 +71,24 @@ The script only writes localhost values: a non-localhost API URL is refused, so 
 
 ## Build the database from Git
 
-The canonical database definition is in `supabase/migrations/`.
+The canonical database definition is in `@ottimo/api/supabase/migrations/`. The app checkout has no copy of it.
 
 Rebuild the local database from scratch with:
 
 ```bash
-npx supabase db reset
+npm run supabase -- db reset
 ```
 
-This destroys local database state and reapplies the repository migrations in order. Local data is disposable.
+This destroys local database state and reapplies the API migrations in order. Local data is disposable.
 
 If Git and a local database disagree, rebuild the local database rather than manually repairing it.
 
 ## Database tests
 
-Ottimo uses pgTAP database contracts:
+Ottimo uses pgTAP database contracts in `@ottimo/api/supabase/tests/`:
 
 ```bash
-npx supabase test db
+npm run supabase -- test db
 ```
 
 These tests verify the current schema contract, including required tables, indexes, primary/foreign keys and security helper functions.
@@ -98,10 +100,10 @@ A schema change must update the migration and its database contract together. Do
 Start Supabase:
 
 ```bash
-npx supabase start
+npm run supabase -- start
 ```
 
-On first setup, run `npm run setup:local` after `npx supabase start` and before `npm run dev`, so `.env` has the local values (see [First-time setup](#first-time-setup)).
+On first setup, run `npm run setup:local` after `npm run supabase -- start` and before `npm run dev`, so `.env` has the local values (see [First-time setup](#first-time-setup)).
 
 Then start the application in another terminal:
 
@@ -113,7 +115,7 @@ Local audits run in-process in the functions server, so they only live as long a
 
 Authentication and durable tenant state are Supabase-backed in production. The dashboard and websites pages are server-backed; do not assume a UI operation is local-only — website adds and action edits are persisted to Supabase.
 
-When an application feature is wired to Supabase, its development configuration must point at the local Supabase URL shown by `npx supabase status`, not the hosted project.
+When an application feature is wired to Supabase, its development configuration must point at the local Supabase URL shown by `npm run supabase -- status`, not the hosted project.
 
 ## Demo mode vs real local mode
 
@@ -136,7 +138,7 @@ Never use production credentials for local testing.
 
 Sign-up mail never leaves the machine: the local stack's Mailpit catches it at http://127.0.0.1:54324. Sign up in the app, open Mailpit, find the "Your sign-in link" email and click the link. It points at the local app's auth-verify function, which redirects to /auth/confirm — press **Sign me in** there (the token is only spent by that explicit submit) and you land on /app/dashboard with a workspace in the local database.
 
-The link works because the local Auth service is configured for the app: `supabase/config.toml` sets `site_url` to `http://127.0.0.1:5173` and the magic-link template (`supabase/templates/magic_link.html`) points straight at `/.netlify/functions/auth-verify?token_hash=…&type=magiclink`, mirroring the production template. After editing `config.toml` or the template, restart the stack (`npx supabase stop && npx supabase start`) for Auth to pick it up.
+The link works because the local Auth service is configured for the app: `api/supabase/config.toml` sets `site_url` to `http://127.0.0.1:5173` and the magic-link template (`api/supabase/templates/magic_link.html`) points straight at `/.netlify/functions/auth-verify?token_hash=…&type=magiclink`, mirroring the production template. After editing the API `config.toml` or template, restart the stack (`npm run supabase -- stop && npm run supabase -- start`) for Auth to pick it up.
 
 Authentication changes should cover unauthenticated access, authenticated access, invalid/expired sessions, workspace membership, role boundaries, sign-out and cross-workspace access attempts.
 
@@ -148,7 +150,7 @@ Browser-facing Supabase configuration must use a public/publishable credential a
 
 Server-only credentials stay in server environment configuration.
 
-Use `npx supabase status` to obtain local connection information when needed.
+Use `npm run supabase -- status` to obtain local connection information when needed.
 
 ## Schema development workflow
 
@@ -157,9 +159,9 @@ For active Ottimo development, breaking internal schema changes are acceptable. 
 Use this workflow:
 
 1. Define the intended canonical schema.
-2. Add or modify one coherent migration in `supabase/migrations/`.
-3. Rebuild locally: `npx supabase db reset`.
-4. Run database contracts: `npx supabase test db`.
+2. Add or modify one coherent migration in `api/supabase/migrations/`.
+3. Rebuild locally: `npm run supabase -- db reset`.
+4. Run database contracts: `npm run supabase -- test db`.
 5. Update repositories, domain types, generated types, functions, UI and tests as required.
 6. Run application checks:
 
@@ -199,8 +201,8 @@ Hosted migration deployment
 The most useful local database check is:
 
 ```bash
-npx supabase db reset
-npx supabase test db
+npm run supabase -- db reset
+npm run supabase -- test db
 ```
 
 This catches missing migrations, wrong ordering, stale references to deleted objects, missing indexes/foreign keys and incorrect database tests.
@@ -210,19 +212,19 @@ This catches missing migrations, wrong ordering, stale references to deleted obj
 Inspect:
 
 ```bash
-npx supabase status
+npm run supabase -- status
 ```
 
 Stop when finished:
 
 ```bash
-npx supabase stop
+npm run supabase -- stop
 ```
 
 Restart later with:
 
 ```bash
-npx supabase start
+npm run supabase -- start
 ```
 
 ## Troubleshooting
@@ -232,7 +234,7 @@ npx supabase start
 Make sure Docker Desktop is running, then retry:
 
 ```bash
-npx supabase start
+npm run supabase -- start
 ```
 
 ### Wrong CLI version
@@ -240,7 +242,7 @@ npx supabase start
 Check:
 
 ```bash
-npx supabase --version
+npm run supabase -- --version
 ```
 
 Use the repository's pinned/documented version.
@@ -250,8 +252,8 @@ Use the repository's pinned/documented version.
 First run:
 
 ```bash
-npx supabase db reset
-npx supabase test db
+npm run supabase -- db reset
+npm run supabase -- test db
 ```
 
 Fix the first real mismatch. If the intended schema changed, update the test; do not create compatibility tables just to satisfy a stale test.
@@ -261,7 +263,7 @@ Fix the first real mismatch. If the intended schema changed, update the test; do
 Reset it:
 
 ```bash
-npx supabase db reset
+npm run supabase -- db reset
 ```
 
 Local state is disposable by design.
@@ -271,7 +273,7 @@ Local state is disposable by design.
 The app has no local Supabase credentials — `.env` is missing or was never written. Run:
 
 ```bash
-npx supabase start
+npm run supabase -- start
 npm run setup:local
 npm run dev
 ```
@@ -293,19 +295,19 @@ Hosted Supabase is persistent and follows a stricter workflow.
 Preview changes first:
 
 ```bash
-npx supabase db push --dry-run
+npm run supabase -- db push --dry-run
 ```
 
 After the migration has been reviewed and merged, apply the versioned migrations:
 
 ```bash
-npx supabase db push
+npm run supabase -- db push
 ```
 
 Never use:
 
 ```bash
-npx supabase db reset --linked
+npm run supabase -- db reset --linked
 ```
 
 against the hosted project.
@@ -314,11 +316,11 @@ A hosted change should correspond to a migration committed in Git. Do not manual
 
 ## CI
 
-The database workflow creates a fresh local Supabase environment, applies the repository migrations and runs the pgTAP tests. CI therefore verifies that the database can be reconstructed from source control rather than relying on production state.
+The database workflow lives in `@ottimo/api` and creates a fresh local Supabase environment in the API project, applies the API migrations and runs the pgTAP tests through `supabase db start` and `supabase test db`. CI therefore verifies that the database can be reconstructed from source control rather than relying on production state.
 
 ## What belongs in Git
 
-Commit:
+Commit (in `@ottimo/api`, not this app checkout):
 
 - `supabase/config.toml`
 - `supabase/migrations/*.sql`
@@ -333,17 +335,17 @@ Never commit database passwords, access tokens, secret/service-role keys, produc
 For ordinary development:
 
 ```bash
-npx supabase start
+npm run supabase -- start
 npm run dev
 ```
 
-On first setup, run `npm run setup:local` once after `npx supabase start` so `.env` has the local values.
+On first setup, run `npm run setup:local` once after `npm run supabase -- start` so `.env` has the local values.
 
 For database work:
 
 ```bash
-npx supabase db reset
-npx supabase test db
+npm run supabase -- db reset
+npm run supabase -- test db
 npm test
 npm run lint
 npm run build

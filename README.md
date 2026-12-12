@@ -97,23 +97,23 @@ Read these before proposing a change to the audit worker. They are not preferenc
 
 ## Run locally
 
-Prerequisites: Git, Node 24, npm, Docker Desktop (on Windows, start it first — it needs its WSL2 backend), and a checkout of this repo. The Supabase CLI is pinned as a devDependency (`supabase` 2.117.0) and installed by `npm install` — do not install it separately or globally.
+Prerequisites: Git, Node 24, npm, Docker Desktop (on Windows, start it first — it needs its WSL2 backend), a checkout of this app repo, and a checkout of the private `@ottimo/api` repo as a sibling `../ottimo-split/api` (or set `OTTIMO_API_DIR`). The Supabase CLI is pinned as a devDependency (`supabase` 2.117.0) and installed by `npm install` — do not install it separately or globally.
 
 ```bash
 npm install
-npx supabase start
+npm run supabase -- start
 npm run setup:local
 npm run dev
 ```
 
-- The first `supabase start` downloads the container images and takes about 15–20 minutes. It starts the full local stack — Postgres, Auth, API, Mailpit, Studio. Note: `npx supabase db start` only starts Postgres, which is not enough — `npm run setup:local` reads the API URL, keys, and Mailpit URL from `supabase status`, and with only Postgres running the app shows "Authentication is not configured".
-- `npm run setup:local` writes the local values into `.env` from `npx supabase status` (local API `http://127.0.0.1:54321`, local Publishable and Secret keys, a generated `OTTIMO_AUDIT_WORKER_SECRET`, and `VITE_AUTH_REQUIRED=true`). It only writes localhost values, so it can never point the app at the hosted project. Run it again after a `supabase stop` / `start` if the local keys ever change.
+- The first `supabase start` downloads the container images and takes about 15–20 minutes. It starts the full local stack — Postgres, Auth, API, Mailpit, Studio. Note: `npm run supabase -- db start` only starts Postgres, which is not enough — `npm run setup:local` reads the API URL, keys, and Mailpit URL from `supabase status`, and with only Postgres running the app shows "Authentication is not configured".
+- `npm run setup:local` writes the local values into `.env` from `npm run supabase -- status` (local API `http://127.0.0.1:54321`, local Publishable and Secret keys, a generated `OTTIMO_AUDIT_WORKER_SECRET`, and `VITE_AUTH_REQUIRED=true`). It only writes localhost values, so it can never point the app at the hosted project. Run it again after a `supabase stop` / `start` if the local keys ever change.
 - `npm run dev` starts Vite and a standalone Netlify Functions server together. The functions are assembled from the API commit recorded in `api-rev.txt` by `scripts/assemble-api-functions.mjs` into `.netlify/functions`; the build fails if the API checkout is at a different revision. Set `OTTIMO_API_DIR` to point at another API checkout. Vite proxies `/.netlify/functions/*` to the local Functions server. Open `http://127.0.0.1:5173`.
 - Install Playwright's Chromium browser on first setup: `npx playwright install chromium`
 - Sign-up mail never leaves the machine: the local stack's Mailpit catches it at **http://127.0.0.1:54324**. Sign up in the app, open Mailpit, find the sign-in email, click the link, then press **Sign me in** on `/auth/confirm` — you land on `/app/dashboard` with a real workspace in the local database.
 - Without `.env`, the app says "Authentication is not configured" and auth endpoints answer 503. That is the symptom of a fresh clone with no `.env` — run the setup above, do not go looking for the old file.
 - Local audits run in-process in the functions server, so they only live as long as it does: stopping `npm run dev` or the laptop sleeping kills any audit in flight. Closing the browser page is fine — the job stays listed in Audits — but the terminal must stay running.
-- Local Supabase is disposable and separate from the hosted project. Rebuild it with `npx supabase db reset` (destroys local state and reapplies the migrations in order). Stop it with `npx supabase stop`.
+- Local Supabase is disposable and separate from the hosted project. Rebuild it with `npm run supabase -- db reset` (destroys local state and reapplies the migrations in order). Stop it with `npm run supabase -- stop`.
 - **Never put production credentials in `.env`, and never commit `.env`.** The file is gitignored. Local development must use the local Supabase URL and local keys, never production values.
 
 Other modes: `npm run dev:vite` is frontend only (no serverless audit endpoints); `npm run dev:functions` is functions only. For normal development, prefer `npm run dev`. The full local Supabase guide is [docs/local-supabase-development.md](docs/local-supabase-development.md).
@@ -153,7 +153,7 @@ npm run test:e2e       # playwright test (starts the full local environment)
 npm run test:security  # security regression suite
 npm run test:performance  # public performance budget check
 npm run test:css-architecture  # CSS architecture check
-npm run test:db           # sync Supabase mirror from API and run pgTAP
+npm run test:db           # run pgTAP contracts against the API project
 npm run lint              # eslint .
 ```
 
@@ -189,12 +189,12 @@ bundles the API functions into `.netlify/functions` for the single Netlify site.
 
 ## Database
 
-The canonical database definition is in `@ottimo/api/supabase/migrations/`; this app repo keeps a local-dev mirror under `supabase/migrations/`, and database contracts live in `@ottimo/api/supabase/tests/` (pgTAP). Run `npm run sync:api-supabase` after pulling API schema changes, or use `npm run test:db` to sync and run the pgTAP contracts. A schema change must update the API migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npx supabase db reset --linked` against it.
+The canonical database definition is in `@ottimo/api/supabase/migrations/`; this app checkout intentionally has no `supabase/` directory. Database contracts live in `@ottimo/api/supabase/tests/` (pgTAP). Run `npm run test:db` to run them against the local stack; `npm run supabase -- db reset` rebuilds from the API migrations. A schema change must update the API migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npm run supabase -- db reset --linked` against it.
 
-- **Durable tenant state** lives in Supabase, in `public.tenant_state` (`supabase/migrations/20261207190000_tenant_state.sql`) — one row per storage key (lifecycle, audits, audit jobs, usage), written by the Netlify functions with the service-role key. Netlify Blobs was removed in PR #330 and is no longer used anywhere.
+- **Durable tenant state** lives in Supabase, in `public.tenant_state` (`api/supabase/migrations/20261207190000_tenant_state.sql`) — one row per storage key (lifecycle, audits, audit jobs, usage), written by the Netlify functions with the service-role key. Netlify Blobs was removed in PR #330 and is no longer used anywhere.
 - **Live relational tables** — `workspaces`, `workspace_members`, `websites`, `audits`, `account_roles`, `contact_messages`, `rate_limit_buckets`. A user belongs to a workspace through membership; the earliest-created workspace is the tenant a sign-in resolves to. One website belongs to exactly one workspace.
 - **Dead tables — do not call these the source of truth.** `profiles`, `audit_findings`, `optimization_actions`, and `reports` exist in the initial migration, but no live code reads or writes them. They have not been dropped yet — that needs a live database check first.
-- `service_role` bypasses row-level security, but PostgreSQL still requires table-level grants: without them every PostgREST call from the functions fails with 42501 "permission denied for table …". A grants migration exists (`supabase/migrations/20261207195000_grant_service_role_data_access.sql`, PR #331), but do not treat the repo migrations as the whole truth about live grants — repo/live grant drift is an open unverified item, and a live database check is still needed.
+- `service_role` bypasses row-level security, but PostgreSQL still requires table-level grants: without them every PostgREST call from the functions fails with 42501 "permission denied for table …". A grants migration exists (`api/supabase/migrations/20261207195000_grant_service_role_data_access.sql`, PR #331), but do not treat the repo migrations as the whole truth about live grants — repo/live grant drift is an open unverified item, and a live database check is still needed.
 
 Production secrets and storage credentials are managed through the deployment environment and are never committed.
 
@@ -211,7 +211,7 @@ Auditing means the platform fetches URLs users submit. Treat this as first-class
 
 ## Testing and CI — the gate
 
-CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. Pull requests touching `supabase/**` also run the pgTAP database tests (`.github/workflows/database-tests.yml`) against a fresh local Supabase.
+CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path.
 
 **CI is the gate for merging.** A PR is not done until all checks are green. There is no Netlify deploy preview to check — branch deploys and deploy previews are off, so local verification plus GitHub Actions CI are the pre-merge gates and the production deploy after merge is the live check. Do not merge around a failing check, and do not claim green without observing the checks.
 
@@ -223,5 +223,5 @@ Contributing rules (see [CONTRIBUTING.md](CONTRIBUTING.md)):
 - Do not remove, weaken, or bypass tests to make a build pass. Do not claim a feature is complete because it compiles. A fix does not count until the end-to-end result lands.
 - For every completed task, report what changed, why it matters, what was tested, what passed, what failed, what remains incomplete, and any decisions requiring Adrian's input. Never claim something is deployed without verifying the deployment.
 
-Deployment is documented in [docs/deployment.md](docs/deployment.md). Database work is documented in [docs/local-supabase-development.md](docs/local-supabase-development.md) and [supabase/README.md](supabase/README.md). Accessibility is a baseline, not an add-on: semantic HTML, keyboard support, visible focus, sufficient contrast, reduced-motion support, and automated axe-core checks.
+Deployment is documented in [docs/deployment.md](docs/deployment.md). Database work is documented in [docs/local-supabase-development.md](docs/local-supabase-development.md) and the API repo's [supabase README](../ottimo-split/api/supabase/README.md). Accessibility is a baseline, not an add-on: semantic HTML, keyboard support, visible focus, sufficient contrast, reduced-motion support, and automated axe-core checks.
 
