@@ -28,6 +28,27 @@ jobs:
           path: api
           fetch-depth: 1
 
+      - name: Checkout contracts
+        uses: actions/checkout@v5
+        with:
+          repository: ottimosite/contracts
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: ../ottimo-split/contracts
+
+      - name: Checkout engine
+        uses: actions/checkout@v5
+        with:
+          repository: ottimosite/engine
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: ../ottimo-split/engine
+
+      - name: Checkout components
+        uses: actions/checkout@v5
+        with:
+          repository: ottimosite/components
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: ../ottimo-split/components
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
@@ -40,6 +61,15 @@ jobs:
       - name: Install API dependencies
         working-directory: api
         run: npm ci
+
+      - name: Build shared packages
+        run: |
+          npm ci --prefix ../ottimo-split/contracts
+          npm run build --prefix ../ottimo-split/contracts
+          npm ci --prefix ../ottimo-split/engine
+          npm run build --prefix ../ottimo-split/engine
+          npm ci --prefix ../ottimo-split/components
+          npm run build --prefix ../ottimo-split/components
 
       - name: Test
         run: npm test
