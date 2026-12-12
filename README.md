@@ -80,7 +80,7 @@ These shape what the code's user can do, hosted or local:
 No Next.js. No Tailwind. The stack is:
 
 - **Frontend:** React 19 + TypeScript + Vite, React Router 7 (7.18.7), a lightweight CSS design system
-- **Hosting:** Netlify, free/dev plan — static site plus serverless functions, `netlify/functions/*.mts` (esbuild)
+- **Hosting:** Netlify, free/dev plan — static site plus serverless functions assembled from `@ottimo/api` into `.netlify/functions` at build time
 - **Audit engine:** Playwright 1.55 + Chromium (`@sparticuz/chromium` 149) + axe-core 4.10, in the background function `audit-site-background`
 - **Identity and data:** Supabase, project `ottimo`, `eu-west-1`, Nano — Supabase Auth plus PostgreSQL
 - **Tests:** Vitest 5 + Testing Library, Playwright end-to-end, pgTAP database contracts
@@ -90,7 +90,7 @@ No Next.js. No Tailwind. The stack is:
 
 Read these before proposing a change to the audit worker. They are not preferences.
 
-- **Netlify function memory is 1024 MB, and cannot be raised on the free plan.** A deploy asking for `memory = 2048` fails ("Configuring function memory requires a Pro plan or higher", deploy `6b172861`). The worker must therefore stay light enough for 1024 MB — see the low-memory Chromium launch in `src/services/site-audit-runner.ts`. The background function timeout is 300 seconds.
+- **Netlify function memory is 1024 MB, and cannot be raised on the free plan.** A deploy asking for `memory = 2048` fails ("Configuring function memory requires a Pro plan or higher", deploy `6b172861`). The worker must therefore stay light enough for 1024 MB — see the low-memory Chromium launch in the API repo's `src/services/site-audit-runner.ts`. The background function timeout is 300 seconds.
 - **Concurrency 1.** One page at a time, one Chromium at a time.
 - **Heavy pages fail in production.** Gymshark fails deterministically at first navigation — the renderer runs out of memory under the 1024 MB ceiling, and the M4 retry (3 attempts) dies the same way each time. This is page weight, not a Shopify block: Bleame, also a heavy Shopify store, completed. A lighter worker or a bigger host is the only real fix for this class; retrying harder cannot fix a resource ceiling.
 - **Local dev is the key path for heavy audits.** A laptop runs stock Playwright Chromium with the machine's full RAM, no Netlify ceiling. Local is for testing and proof only — production stays as it is, and the VPS question stays open until the service needs it. Proven locally on 10 Dec 2026: Gymshark, which fails in production under the ceiling, completes locally.
@@ -108,7 +108,7 @@ npm run dev
 
 - The first `supabase start` downloads the container images and takes about 15–20 minutes. It starts the full local stack — Postgres, Auth, API, Mailpit, Studio. Note: `npx supabase db start` only starts Postgres, which is not enough — `npm run setup:local` reads the API URL, keys, and Mailpit URL from `supabase status`, and with only Postgres running the app shows "Authentication is not configured".
 - `npm run setup:local` writes the local values into `.env` from `npx supabase status` (local API `http://127.0.0.1:54321`, local Publishable and Secret keys, a generated `OTTIMO_AUDIT_WORKER_SECRET`, and `VITE_AUTH_REQUIRED=true`). It only writes localhost values, so it can never point the app at the hosted project. Run it again after a `supabase stop` / `start` if the local keys ever change.
-- `npm run dev` starts Vite and a standalone Netlify Functions server together. Vite proxies `/.netlify/functions/*` to the local Functions server. Open `http://127.0.0.1:5173`.
+- `npm run dev` starts Vite and a standalone Netlify Functions server together. The functions are assembled from `@ottimo/api` by `scripts/assemble-api-functions.mjs` into `.netlify/functions`; Vite proxies `/.netlify/functions/*` to the local Functions server. Open `http://127.0.0.1:5173`.
 - Install Playwright's Chromium browser on first setup: `npx playwright install chromium`
 - Sign-up mail never leaves the machine: the local stack's Mailpit catches it at **http://127.0.0.1:54324**. Sign up in the app, open Mailpit, find the sign-in email, click the link, then press **Sign me in** on `/auth/confirm` — you land on `/app/dashboard` with a real workspace in the local database.
 - Without `.env`, the app says "Authentication is not configured" and auth endpoints answer 503. That is the symptom of a fresh clone with no `.env` — run the setup above, do not go looking for the old file.
@@ -170,28 +170,25 @@ npm run lint           # eslint .
 
 ```text
 src/
-  components/       shared UI + layouts
+  components/       shared UI + layouts (now @ottimo/components)
   features/         dashboard, websites, audits, recommendations, platform views
   lib/              validation and formatting utilities
   pages/            public website pages
-  services/         audit, authentication, persistence and runtime integrations
+  services/         client-side audit, auth and persistence integrations
   styles/           global responsive design system
   types/            domain models
   tests/            unit / component tests
-  audit-engine/     collection, rules, evidence — no UI, no persistence
-netlify/
-  functions/        serverless functions (auth, onboarding, audits, admin)
-supabase/
-  migrations/       canonical database schema changes
-  tests/            pgTAP database contracts
 tests/
   e2e/              rendered browser journeys
-docs/               audit-engine, architecture, deployment, local Supabase, ADRs
-```
+docs/               architecture, deployment, local Supabase, ADRs
+
+The private `@ottimo/api` repo owns `netlify/functions/**`, `src/services/**`
+(server-side) and `supabase/**`. This app repo is frontend-only; `prebuild`
+bundles the API functions into `.netlify/functions` for the single Netlify site.
 
 ## Database
 
-The canonical database definition is in `supabase/migrations/`, and database contracts live in `supabase/tests/` (pgTAP). A schema change must update the migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npx supabase db reset --linked` against it.
+The canonical database definition is in `@ottimo/api/supabase/migrations/`; this app repo keeps a local-dev mirror under `supabase/migrations/`, and database contracts live in `@ottimo/api/supabase/tests/` (pgTAP). A schema change must update the API migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npx supabase db reset --linked` against it.
 
 - **Durable tenant state** lives in Supabase, in `public.tenant_state` (`supabase/migrations/20261207190000_tenant_state.sql`) — one row per storage key (lifecycle, audits, audit jobs, usage), written by the Netlify functions with the service-role key. Netlify Blobs was removed in PR #330 and is no longer used anywhere.
 - **Live relational tables** — `workspaces`, `workspace_members`, `websites`, `audits`, `account_roles`, `contact_messages`, `rate_limit_buckets`. A user belongs to a workspace through membership; the earliest-created workspace is the tenant a sign-in resolves to. One website belongs to exactly one workspace.

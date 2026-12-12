@@ -106,7 +106,10 @@
 # page in the mounted app; only the status and the no-JS view changed.
 
 [functions]
-  directory = "netlify/functions"
+  # The app repo is frontend-only. `prebuild` bundles the private API repo's
+  # functions (and server services) into .netlify/functions, so this directory
+  # is generated and gitignored.
+  directory = ".netlify/functions"
   node_bundler = "esbuild"
   external_node_modules = ["playwright", "@sparticuz/chromium"]
 
@@ -119,7 +122,7 @@
   # low-memory Chromium launch in src/services/site-audit-runner.ts.
   # The timeout covers a cold start plus a full multi-page audit;
   # background functions allow up to 900 s on all plans. The function
-  # name must match netlify/functions/audit-site-background.mts.
+    # name must match the assembled .netlify/functions/audit-site-background.mjs.
   timeout = 300
 
 # HSTS value matches the header Netlify already serves by default on this

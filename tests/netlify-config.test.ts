@@ -7,8 +7,8 @@ import { join } from 'node:path'
  * Netlify free plan, where configuring function memory needs a Pro plan:
  * deploy 6b172861 failed on `memory = 2048` with "Configuring function
  * memory requires a Pro plan or higher". The worker therefore runs on the
- * 1024 MB default and must stay light — see the low-memory Chromium
- * launch in src/services/site-audit-runner.ts.
+  * 1024 MB default and must stay light — see the low-memory Chromium launch
+  * in the API repo's `src/services/site-audit-runner.ts`.
  */
 function functionSection(config: string, name: string): Record<string, string> | undefined {
   const lines = config.split('\n')
