@@ -3,7 +3,7 @@
   publish = "dist"
 
 # prebuild prepares the public contracts/engine/components/API checkouts at
-# api-rev.txt and shared-rev.txt, building them with or without API_REPO_TOKEN,
+# api-rev.txt and shared-rev.txt, building them without API_REPO_TOKEN,
 # then assembles functions. Local builds skip that when sibling checkouts exist.
 
 [build.environment]

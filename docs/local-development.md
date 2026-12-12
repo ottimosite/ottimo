@@ -195,10 +195,7 @@ symlinks at that checkout, and assembles the 31 functions into
 `.netlify/functions` before `npm run build` publishes `dist`.
 
 The split repos are public, so the Netlify prep clones them without a token.
-If you restrict any of them to private again, set `API_REPO_TOKEN` in Netlify →
-Site settings → Environment variables with read access to all four repos; the
-prep uses it when present and otherwise clones publicly. `api-rev.txt` pins the
-API; `shared-rev.txt` pins contracts, engine and components.
+`api-rev.txt` pins the API; `shared-rev.txt` pins contracts, engine and components.
 
 To simulate the clean Netlify build locally:
 

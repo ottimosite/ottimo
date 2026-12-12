@@ -4,7 +4,8 @@
  * Netlify checks out only this app repository. The app consumes the public
  * `@ottimo/contracts`, `@ottimo/engine`, `@ottimo/components` and `@ottimo/api`
  * packages from sibling checkouts, so a clean Netlify build has to fetch and
- * build them at the pinned revisions before the app build runs.
+ * build them at the pinned revisions before the app build runs. All four
+ * repositories are public, so no repository token is required.
  *
  * Locally, the sibling checkouts already exist and this script is a no-op.
  * On Netlify it clones the pinned commits into a writable directory
@@ -27,15 +28,12 @@ if (!isNetlify) {
   process.exit(0)
 }
 
-const token = process.env.API_REPO_TOKEN
-if (!token) {
-  console.log('Netlify build prep: API_REPO_TOKEN not set; cloning the public split repos.')
-}
-
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const git = process.platform === 'win32' && existsSync('C:/Program Files/Git/cmd/git.exe')
   ? 'C:/Program Files/Git/cmd/git.exe'
   : 'git'
+
+console.log('Netlify build prep: cloning the public split repos without a token.')
 
 function readRevisions(file) {
   return readFileSync(file, 'utf8')
@@ -56,7 +54,8 @@ function gitOutput(cwd, args) {
 }
 
 function run(cwd, command, args) {
-  execFileSync(command, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
+  const shell = process.platform === 'win32' && command.endsWith('.cmd')
+  execFileSync(command, args, { cwd, stdio: 'inherit', shell })
 }
 
 function ensureRepo(name, repo, sha) {
@@ -65,10 +64,9 @@ function ensureRepo(name, repo, sha) {
 
   if (!existsSync(gitDir)) {
     mkdirSync(splitRoot, { recursive: true })
-    const url = token
-      ? `https://x-access-token:${encodeURIComponent(token)}@github.com/${repo}.git`
-      : `https://github.com/${repo}.git`
+    const url = `https://github.com/${repo}.git`
     execFileSync(git, ['clone', '--quiet', url, target], { stdio: 'inherit' })
+    run(target, git, ['checkout', '--quiet', sha])
   } else {
     const current = gitOutput(target, ['rev-parse', 'HEAD'])
     if (current !== sha) {
