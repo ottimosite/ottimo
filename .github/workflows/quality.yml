@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  OTTIMO_API_DIR: ${{ github.workspace }}/api
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -17,13 +20,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Checkout API
+        uses: actions/checkout@v5
+        with:
+          repository: ottimosite/api
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: api
+          fetch-depth: 1
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Install API dependencies
+        working-directory: api
         run: npm ci
 
       - name: Test

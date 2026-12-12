@@ -211,7 +211,7 @@ Auditing means the platform fetches URLs users submit. Treat this as first-class
 
 ## Testing and CI — the gate
 
-CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path.
+CI runs the Quality Gate on pull requests to `master` and on pushes to `master` (`.github/workflows/quality.yml`): it checks out `@ottimo/api` into `api/`, installs both checkouts, and runs unit tests, the security regression suite, lint, CSS architecture, build, the public performance budget, and rendered-page end-to-end tests. The build enforces `api-rev.txt` against the API checkout, so a moved API revision fails CI. Database migrations and pgTAP contracts are validated by the `@ottimo/api` repo's Database tests workflow on changes under `supabase/**`; this app checkout has no `supabase/` path. The `API_REPO_TOKEN` repository secret grants Actions access to the private API repo.
 
 **CI is the gate for merging.** A PR is not done until all checks are green. There is no Netlify deploy preview to check — branch deploys and deploy previews are off, so local verification plus GitHub Actions CI are the pre-merge gates and the production deploy after merge is the live check. Do not merge around a failing check, and do not claim green without observing the checks.
 
