@@ -108,7 +108,7 @@ npm run dev
 
 - The first `supabase start` downloads the container images and takes about 15–20 minutes. It starts the full local stack — Postgres, Auth, API, Mailpit, Studio. Note: `npx supabase db start` only starts Postgres, which is not enough — `npm run setup:local` reads the API URL, keys, and Mailpit URL from `supabase status`, and with only Postgres running the app shows "Authentication is not configured".
 - `npm run setup:local` writes the local values into `.env` from `npx supabase status` (local API `http://127.0.0.1:54321`, local Publishable and Secret keys, a generated `OTTIMO_AUDIT_WORKER_SECRET`, and `VITE_AUTH_REQUIRED=true`). It only writes localhost values, so it can never point the app at the hosted project. Run it again after a `supabase stop` / `start` if the local keys ever change.
-- `npm run dev` starts Vite and a standalone Netlify Functions server together. The functions are assembled from `@ottimo/api` by `scripts/assemble-api-functions.mjs` into `.netlify/functions`; Vite proxies `/.netlify/functions/*` to the local Functions server. Open `http://127.0.0.1:5173`.
+- `npm run dev` starts Vite and a standalone Netlify Functions server together. The functions are assembled from the API commit recorded in `api-rev.txt` by `scripts/assemble-api-functions.mjs` into `.netlify/functions`; the build fails if the API checkout is at a different revision. Set `OTTIMO_API_DIR` to point at another API checkout. Vite proxies `/.netlify/functions/*` to the local Functions server. Open `http://127.0.0.1:5173`.
 - Install Playwright's Chromium browser on first setup: `npx playwright install chromium`
 - Sign-up mail never leaves the machine: the local stack's Mailpit catches it at **http://127.0.0.1:54324**. Sign up in the app, open Mailpit, find the sign-in email, click the link, then press **Sign me in** on `/auth/confirm` — you land on `/app/dashboard` with a real workspace in the local database.
 - Without `.env`, the app says "Authentication is not configured" and auth endpoints answer 503. That is the symptom of a fresh clone with no `.env` — run the setup above, do not go looking for the old file.
@@ -153,7 +153,8 @@ npm run test:e2e       # playwright test (starts the full local environment)
 npm run test:security  # security regression suite
 npm run test:performance  # public performance budget check
 npm run test:css-architecture  # CSS architecture check
-npm run lint           # eslint .
+npm run test:db           # sync Supabase mirror from API and run pgTAP
+npm run lint              # eslint .
 ```
 
 `npm run test:e2e` starts the full local Vite + Netlify Functions environment and runs Chromium against representative rendered journeys.
@@ -188,7 +189,7 @@ bundles the API functions into `.netlify/functions` for the single Netlify site.
 
 ## Database
 
-The canonical database definition is in `@ottimo/api/supabase/migrations/`; this app repo keeps a local-dev mirror under `supabase/migrations/`, and database contracts live in `@ottimo/api/supabase/tests/` (pgTAP). A schema change must update the API migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npx supabase db reset --linked` against it.
+The canonical database definition is in `@ottimo/api/supabase/migrations/`; this app repo keeps a local-dev mirror under `supabase/migrations/`, and database contracts live in `@ottimo/api/supabase/tests/` (pgTAP). Run `npm run sync:api-supabase` after pulling API schema changes, or use `npm run test:db` to sync and run the pgTAP contracts. A schema change must update the API migration and its database contract together. Do not add obsolete tables merely to make an old test pass. Hosted migrations are deployed deliberately after review and merge — do not use the hosted database as the normal development database, and never run `npx supabase db reset --linked` against it.
 
 - **Durable tenant state** lives in Supabase, in `public.tenant_state` (`supabase/migrations/20261207190000_tenant_state.sql`) — one row per storage key (lifecycle, audits, audit jobs, usage), written by the Netlify functions with the service-role key. Netlify Blobs was removed in PR #330 and is no longer used anywhere.
 - **Live relational tables** — `workspaces`, `workspace_members`, `websites`, `audits`, `account_roles`, `contact_messages`, `rate_limit_buckets`. A user belongs to a workspace through membership; the earliest-created workspace is the tenant a sign-in resolves to. One website belongs to exactly one workspace.

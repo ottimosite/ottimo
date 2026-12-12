@@ -14,6 +14,7 @@
  * commit, not a moving branch.
  */
 import { build } from 'esbuild'
+import { readFileSync } from 'node:fs'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -21,6 +22,39 @@ const repoRoot = path.resolve(import.meta.dirname, '..')
 const apiDir = path.resolve(
   process.env.OTTIMO_API_DIR ?? path.join(repoRoot, '..', 'ottimo-split', 'api'),
 )
+const pinnedRev = readFileSync(path.join(repoRoot, 'api-rev.txt'), 'utf8').trim()
+function readGitHead(repoDir) {
+  const headPath = path.join(repoDir, '.git', 'HEAD')
+  let head
+  try {
+    head = readFileSync(headPath, 'utf8').trim()
+  } catch {
+    throw new Error(`${repoDir} is not a git checkout (missing .git/HEAD). Point OTTIMO_API_DIR at a git checkout of @ottimo/api.`)
+  }
+  if (!head.startsWith('ref:')) return head
+  const ref = head.replace(/^ref:\s*/, '')
+  try {
+    return readFileSync(path.join(repoDir, '.git', ref), 'utf8').trim()
+  } catch {
+    const packed = path.join(repoDir, '.git', 'packed-refs')
+    try {
+      const line = readFileSync(packed, 'utf8')
+        .split('\n')
+        .find((entry) => entry.trim().endsWith(` ${ref}`))
+      if (line) return line.trim().split(/\s+/)[0]
+    } catch {
+      // Fall through to the error below.
+    }
+    throw new Error(`Could not resolve ${ref} in ${repoDir}.`)
+  }
+}
+const apiHead = readGitHead(apiDir)
+if (apiHead !== pinnedRev) {
+  throw new Error(
+    `API revision mismatch: app pins ${pinnedRev}, but ${apiDir} is at ${apiHead}.\n` +
+      `Check out the pinned commit, set OTTIMO_API_DIR to that checkout, or update api-rev.txt intentionally.`,
+  )
+}
 const sourceDir = path.join(apiDir, 'netlify', 'functions')
 const targetDir = path.join(repoRoot, '.netlify', 'functions')
 
