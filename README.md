@@ -162,12 +162,13 @@ full local Supabase guide is [docs/local-supabase-development.md](docs/local-sup
 
 Netlify checks out only this app repository. Its `prebuild` prepares the public
 split repos at pinned revisions — `api-rev.txt` and `shared-rev.txt` — by cloning
-them into `../ottimo-split`, building the shared packages, installing API
-dependencies and assembling the 31 functions. The split repos are public, so
-cloning needs no token. If you restrict any of them to private again, set
-`API_REPO_TOKEN` in Netlify Site settings → Environment variables with read
-access to all four repos; without it the build fails clearly. Local builds use
-the existing sibling checkouts and skip this step.
+them into `/tmp/ottimo-split` (overridable with `OTTIMO_SPLIT_DIR`), building
+the shared packages, installing API dependencies, repointing the app's
+`@ottimo/*` symlinks, and assembling the 31 functions. The split repos are
+public, so cloning needs no token. If you restrict any of them to private
+again, set `API_REPO_TOKEN` in Netlify Site settings → Environment variables
+with read access to all four repos; without it the build fails clearly. Local
+builds use the existing sibling checkouts and skip this step.
 
 ### Environment variables
 

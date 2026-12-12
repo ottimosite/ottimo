@@ -7,17 +7,20 @@
  * build them at the pinned revisions before the app build runs.
  *
  * Locally, the sibling checkouts already exist and this script is a no-op.
- * On Netlify it clones the pinned commits into `../ottimo-split` (the same
- * path the `file:` dependencies in package.json point at), builds the shared
- * packages, and installs the API dependencies needed by the function bundler.
+ * On Netlify it clones the pinned commits into a writable directory
+ * (`/tmp/ottimo-split` by default) and repoints the app's `@ottimo/*`
+ * symlinks at that checkout, because Netlify does not allow creating a
+ * sibling directory beside `/opt/build/repo`.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, cpSync } from 'node:fs'
 import path from 'node:path'
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
-const splitRoot = path.resolve(repoRoot, '..', 'ottimo-split')
 const isNetlify = process.env.NETLIFY === 'true'
+const splitRoot = isNetlify
+  ? process.env.OTTIMO_SPLIT_DIR ?? '/tmp/ottimo-split'
+  : path.resolve(repoRoot, '..', 'ottimo-split')
 
 if (!isNetlify) {
   console.log('Netlify build prep: skipped (local checkout).')
@@ -89,6 +92,31 @@ function installAndBuild(dir, buildScript = 'build') {
   run(dir, npm, ['run', buildScript])
 }
 
+function repointSharedPackages() {
+  const modulesDir = path.join(repoRoot, 'node_modules', '@ottimo')
+  for (const name of ['contracts', 'engine', 'components']) {
+    const target = path.join(splitRoot, name)
+    if (!existsSync(target)) continue
+    const link = path.join(modulesDir, name)
+    rmSync(link, { recursive: true, force: true })
+    try {
+      symlinkSync(target, link, 'dir')
+    } catch (error) {
+      // Windows may refuse symlink creation without developer mode. Copy the
+      // built package and its CSS entry instead; Netlify runs on Linux and
+      // takes the symlink path.
+      if (!['EPERM', 'EACCES', 'EXDEV'].includes(error.code)) throw error
+      mkdirSync(link, { recursive: true })
+      cpSync(path.join(target, 'package.json'), path.join(link, 'package.json'))
+      cpSync(path.join(target, 'dist'), path.join(link, 'dist'), { recursive: true })
+      const styles = path.join(target, 'src', 'styles')
+      if (existsSync(styles)) {
+        cpSync(styles, path.join(link, 'src', 'styles'), { recursive: true })
+      }
+    }
+  }
+}
+
 mkdirSync(splitRoot, { recursive: true })
 
 const shared = readRevisions(path.join(repoRoot, 'shared-rev.txt'))
@@ -117,4 +145,5 @@ const apiDir = ensureRepo('api', 'ottimosite/api', apiSha)
 if (!existsSync(path.join(apiDir, 'node_modules'))) {
   run(apiDir, npm, ['ci', '--no-audit', '--no-fund'])
 }
+repointSharedPackages()
 console.log(`Prepared @ottimo/api at ${apiSha.slice(0, 7)}`)

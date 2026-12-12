@@ -20,6 +20,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Read pinned revisions
+        id: pins
+        run: node scripts/read-pins.mjs >> "$GITHUB_OUTPUT"
+
       - name: Checkout API
         uses: actions/checkout@v5
         with:
@@ -27,6 +31,7 @@ jobs:
           token: ${{ secrets.API_REPO_TOKEN }}
           path: api
           fetch-depth: 1
+          sha: ${{ steps.pins.outputs.api }}
 
       - name: Checkout contracts
         uses: actions/checkout@v5
@@ -34,6 +39,8 @@ jobs:
           repository: ottimosite/contracts
           token: ${{ secrets.API_REPO_TOKEN }}
           path: ottimo-split/contracts
+          fetch-depth: 1
+          sha: ${{ steps.pins.outputs.contracts }}
 
       - name: Checkout engine
         uses: actions/checkout@v5
@@ -41,6 +48,8 @@ jobs:
           repository: ottimosite/engine
           token: ${{ secrets.API_REPO_TOKEN }}
           path: ottimo-split/engine
+          fetch-depth: 1
+          sha: ${{ steps.pins.outputs.engine }}
 
       - name: Checkout components
         uses: actions/checkout@v5
@@ -48,6 +57,8 @@ jobs:
           repository: ottimosite/components
           token: ${{ secrets.API_REPO_TOKEN }}
           path: ottimo-split/components
+          fetch-depth: 1
+          sha: ${{ steps.pins.outputs.components }}
 
       - name: Place sibling checkouts
         run: |
@@ -103,3 +114,26 @@ jobs:
 
       - name: Rendered page QA
         run: npm run test:e2e
+
+  netlify-build-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app only
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Build with the Netlify prep path
+        env:
+          OTTIMO_API_DIR: /tmp/ottimo-split/api
+        run: NETLIFY=true OTTIMO_SPLIT_DIR=/tmp/ottimo-split npm run build
+
+      - name: Check assembled function count
+        run: test "$(find .netlify/functions -maxdepth 1 -name '*.mjs' | wc -l)" -eq 31
