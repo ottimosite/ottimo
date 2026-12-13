@@ -27,6 +27,11 @@ import '@ottimo/components/feedback'
 import '@ottimo/components/navigation'
 import '@ottimo/components/data'
 
+// The static shell ships its own skip link for no-JS/prerender; once
+// React mounts, the layout provides one — remove the shell copy so
+// keyboard users get exactly one skip stop (Bundle A).
+document.getElementById('shell-skip-link')?.remove()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>

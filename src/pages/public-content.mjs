@@ -63,12 +63,12 @@ export const publicContent = {
 
   home: {
     metaTitle: 'Prove the work worked. Performance verification for agencies.',
-    description: 'Ottimo Performance Verification is a done-for-you service for small agencies: baseline audits of client sites, prioritised fixes, and re-audit proof of what changed.',
+    description: 'Ottimo Performance Verification is a done-for-you service for agencies: baseline audits of client sites, prioritised fixes, and re-audit proof of what changed.',
     eyebrow: 'Ottimo Performance Verification — for agencies',
     headingLead: 'Prove the work worked.',
     headingEmphasis: 'For your clients, with evidence.',
     heroKicker: 'Live audits: performance · search · accessibility · AI readiness · technical quality',
-    heroCopy: 'Ottimo is a done-for-you verification service for small agencies. We audit your client\'s site in a real browser, prioritise what to fix, then a re-audit after the work, within your audit allowance, can show the client what actually changed — performance, search, accessibility, AI readiness and technical quality, with measured, inferred and unavailable kept distinct.',
+    heroCopy: 'Ottimo is a done-for-you verification service for agencies. We audit your client\'s site in a real browser, prioritise what to fix, then a re-audit after the work, within your audit allowance, can show the client what actually changed — performance, search, accessibility, AI readiness and technical quality, with measured, inferred and unavailable kept distinct.',
     secondaryCta: { label: 'See how it works →', href: '/how-it-works' },
     ethos: ['Baseline the site.', 'Prioritise the fixes.', 'You do the work.', 'Verify the change.'],
     preview: {
@@ -157,7 +157,7 @@ export const publicContent = {
     eyebrow: 'Ottimo Performance Verification',
     metaTitle: 'How it works',
     heading: 'Independent verification for your clients\' sites.',
-    intro: 'A regular, done-for-you service for small agencies: we baseline your client\'s site, prioritise the fixes, and support verifying the result after your work, within your audit allowance. Live audits measure performance, search visibility, accessibility, AI readiness and technical quality; experience is planned and is not included in live results yet.',
+    intro: 'A regular, done-for-you service for agencies: we baseline your client\'s site, prioritise the fixes, and support verifying the result after your work, within your audit allowance. Live audits measure performance, search visibility, accessibility, AI readiness and technical quality; experience is planned and is not included in live results yet.',
     coverageSection: {
       eyebrow: 'What we verify',
       heading: 'Five lenses, measured on every audit.',

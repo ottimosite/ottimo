@@ -42,6 +42,7 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
   const [issueId, setIssueId] = useState(() => requestedIssueId && candidates.some(issue => issue.id === requestedIssueId) ? requestedIssueId : (candidates[0]?.id ?? ''))
   const [analysis, setAnalysis] = useState<AIAnalysis>()
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
+  const [source, setSource] = useState<'live-ai' | 'standard-guidance'>('standard-guidance')
   const optionLabels = useMemo(() => findingOptionLabels(candidates), [candidates])
   const selectedIssue = candidates.find(issue => issue.id === issueId)
   const analysisEvidence = useMemo(() => {
@@ -60,15 +61,16 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
     // Live guidance via the ai-explain function when configured; until the
     // OpenRouter key exists (or on any failure) this is exactly the
     // previous canned guidance.
-    const result = await analyseWithSafeguards(new RemoteAIProvider(), context)
-      ?? await analyseWithSafeguards(new MockAIProvider(), context)
+    const live = await analyseWithSafeguards(new RemoteAIProvider(), context)
+    const result = live ?? await analyseWithSafeguards(new MockAIProvider(), context)
+    setSource(live ? 'live-ai' : 'standard-guidance')
     if (!result) { setState('unavailable'); return }
     setAnalysis(result)
     setState('ready')
   }
 
   return <Card className="ai-decision-panel" id="ai-decision" aria-labelledby="ai-decision-heading">
-    <div className="section-head"><div><span className="eyebrow">Evidence-grounded AI</span><h2 id="ai-decision-heading">Understand the next step</h2></div><span className="standard-tag">Bounded guidance</span></div>
+    <div className="section-head"><div>{source === 'live-ai' && state === 'ready' ? <span className="eyebrow">Evidence-grounded AI</span> : <span className="eyebrow">Evidence-based guidance</span>}<h2 id="ai-decision-heading">Understand the next step</h2></div><span className="standard-tag">Bounded guidance</span></div>
     <p className="performance-intro">Ottimo can explain an existing finding using supplied audit evidence. Guidance is a proposal, not a new measurement or acquisition claim.</p>
     {candidates.length ? <div className="ai-decision-controls">
       <label htmlFor="ai-finding">Finding to explain</label>
@@ -80,7 +82,8 @@ export function AIDecisionPanel({ audit }: { audit: Audit }) {
     {selectedIssue && <p className="ai-decision-context"><strong>Selected finding:</strong> {selectedIssue.title}</p>}
     {state === 'unavailable' && <p className="ai-decision-status" role="status">AI guidance is unavailable for this evidence set. The audit itself remains fully usable.</p>}
     {analysis && state === 'ready' && <div className="ai-decision-result" aria-live="polite">
-      <div className="ai-decision-block"><span className="ai-decision-label">Evidence-backed explanation</span><p>{analysis.explanation.text}</p><small>{analysis.explanation.evidenceIds.length} evidence reference{analysis.explanation.evidenceIds.length === 1 ? '' : 's'} supplied</small>
+      {source === 'standard-guidance' && <p className="ai-decision-status" role="status">Live AI guidance is unavailable right now, so this is Ottimo's standard guidance from the supplied evidence — not AI-generated.</p>}
+      <div className="ai-decision-block"><span className="ai-decision-label">{source === 'live-ai' ? 'Evidence-backed AI explanation' : 'Standard guidance (not AI-generated)'}</span><p>{analysis.explanation.text}</p><small>{analysis.explanation.evidenceIds.length} evidence reference{analysis.explanation.evidenceIds.length === 1 ? '' : 's'} supplied</small>
         {analysisEvidence.length > 0 && <details className="ai-evidence-details"><summary>Inspect supplied evidence</summary><div className="ai-evidence-list">{analysisEvidence.map(item => <div key={item.id}><strong>{item.sourceId}</strong><span>{item.status}{item.value !== undefined ? ` · ${item.value}${item.unit ? ` ${item.unit}` : ''}` : ''}</span><small>{item.source ?? 'Audit evidence'}{item.observedAt ? ` · ${item.observedAt}` : ''}</small></div>)}</div></details>}
       </div>
       <div className="ai-decision-block ai-decision-proposal"><span className="ai-decision-label">Proposal</span><p>{analysis.nextStep.text}</p><small>Proposal only · verify against the audit evidence before implementation.</small></div>

@@ -21,7 +21,7 @@ describe('AIDecisionPanel', () => {
     const user = userEvent.setup()
     render(<MemoryRouter><AIDecisionPanel audit={audit} /></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: /explain with evidence/i }))
-    expect(await screen.findByText(/evidence-backed explanation/i)).toBeInTheDocument()
+    expect(await screen.findByText(/standard guidance \(not AI-generated\)/i)).toBeInTheDocument()
     expect(screen.getByText('Proposal', { exact: true })).toBeInTheDocument()
     expect(screen.getByText(/evidence reference supplied/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /explain with evidence/i })).toBeInTheDocument()
@@ -58,6 +58,7 @@ describe('AIDecisionPanel live guidance and distinct rows', () => {
     render(<MemoryRouter><AIDecisionPanel audit={audit} /></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: /explain with evidence/i }))
     expect(await screen.findByText(/Observed LCP is 2800 ms on the measured page/)).toBeInTheDocument()
+    expect(screen.getByText(/evidence-backed AI explanation/i)).toBeInTheDocument()
   })
 
   it('keeps the previous canned guidance when no key is configured (503)', async () => {
@@ -66,6 +67,7 @@ describe('AIDecisionPanel live guidance and distinct rows', () => {
     render(<MemoryRouter><AIDecisionPanel audit={audit} /></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: /explain with evidence/i }))
     expect(await screen.findByText(/based on evidence supplied by Ottimo/i)).toBeInTheDocument()
+    expect(screen.getByText(/Live AI guidance is unavailable/i)).toBeInTheDocument()
   })
 
   it('distinguishes identical finding titles in the dropdown by affected resource', () => {
