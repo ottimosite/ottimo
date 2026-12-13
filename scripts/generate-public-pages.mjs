@@ -114,7 +114,7 @@ function localSetupBody() {
 
 function pricingBody() {
   const planSections = plans.map(plan => sectionHtml({
-    heading: plan.name + ' — ' + (plan.priceUsdMonthly === 0 ? 'Free' : '$' + plan.priceUsdMonthly + ' per month'),
+    heading: plan.name + ' — ' + plan.billingLabel,
     body: plan.tagline,
     inner: '<ul>' + plan.inclusions.map(inclusion => '<li>' + esc(inclusion) + '</li>').join('') + '</ul>',
   })).join('')
