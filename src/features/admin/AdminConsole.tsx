@@ -69,8 +69,8 @@ export function AdminConsole() {
         return
       }
       if (!response.ok) throw new Error('ADMIN_USERS_UNAVAILABLE')
-      const payload = await response.json() as { users: AccountSummary[] }
-      setUsers(payload.users ?? [])
+      const payload = await response.json() as { users?: unknown }
+      setUsers(Array.isArray(payload.users) ? payload.users as AccountSummary[] : [])
     } catch {
       setError('We could not load the account list.')
     } finally {
