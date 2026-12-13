@@ -34,7 +34,7 @@ describe('app', () => {
   it.each([
     ['/how-it-works', /independent verification for your clients' sites/i, /evidence has a state/i],
     ['/local-setup', /audit your live site from your own machine/i, /why run it locally/i],
-    ['/pricing', /verification for one client site, or across your client list/i, /explore/i],
+    ['/pricing', /start free\. bring a client site for a human-led audit/i, /free hosted experience/i],
     ['/terms', /the terms for using ottimo/i, /an audit is a measurement, not a guarantee/i],
     ['/privacy', /what we collect, and why/i, /no analytics, no tracking cookies/i],
     ['/contact', /get help/i, /send us a message/i],

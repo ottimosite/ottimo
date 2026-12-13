@@ -56,6 +56,14 @@ jobs:
           path: ottimo-split/components
           fetch-depth: 0
 
+      - name: Checkout admin console
+        uses: actions/checkout@v5
+        with:
+          repository: ottimosite/admin-console
+          ref: ${{ steps.pins.outputs.admin_console }}
+          path: ottimo-split/admin-console
+          fetch-depth: 0
+
       - name: Place sibling checkouts
         run: |
           mkdir -p ..
@@ -63,6 +71,7 @@ jobs:
           mv ottimo-split/contracts ../ottimo-split/contracts
           mv ottimo-split/engine ../ottimo-split/engine
           mv ottimo-split/components ../ottimo-split/components
+          mv ottimo-split/admin-console ../ottimo-split/admin-console
           rmdir ottimo-split
 
       - name: Setup Node.js
@@ -86,6 +95,10 @@ jobs:
           npm run build --prefix ../ottimo-split/engine
           npm ci --prefix ../ottimo-split/components
           npm run build --prefix ../ottimo-split/components
+          npm ci --prefix ../ottimo-split/admin-console
+          npm run build --prefix ../ottimo-split/admin-console
+          mkdir -p node_modules/@ottimo
+          ln -s "$(realpath ../ottimo-split/admin-console)" node_modules/@ottimo/admin-console
 
       - name: Check public clones need no token
         run: |
@@ -140,4 +153,4 @@ jobs:
         run: NETLIFY=true OTTIMO_SPLIT_DIR=/tmp/ottimo-split npm run build
 
       - name: Check assembled function count
-        run: test "$(find .netlify/functions -maxdepth 1 -name '*.mjs' | wc -l)" -eq 31
+        run: test "$(find .netlify/functions -maxdepth 1 -name '*.mjs' | wc -l)" -eq 32

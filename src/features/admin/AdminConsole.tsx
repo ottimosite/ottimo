@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { AdminAuditInbox } from '@ottimo/admin-console'
+import '@ottimo/admin-console/style.css'
 import { useAuth } from '../auth/AuthBoundary'
 import type { AccountSummary } from '../../services/supabase-accounts'
 import './AdminConsole.css'
@@ -161,6 +163,7 @@ export function AdminConsole() {
       </div>
 
       {users.length === 0 && <p>No accounts yet.</p>}
+      <AdminAuditInbox />
     </main>
   )
 }

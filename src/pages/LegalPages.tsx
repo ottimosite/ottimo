@@ -7,10 +7,9 @@ import type { PublicLegalPage, PublicSection, PublicSegment } from './public-con
 /**
  * Terms, Privacy and Contact pages.
  *
- * Keep every claim on these pages true of the product as it is now: paid
- * plans are monthly subscriptions (Improve $199/month, Partner $299/month,
- * US dollars, UK pays the equivalent in pounds), cancellation takes effect
- * at the end of the paid period, no teams, no analytics. The copy itself
+ * Keep every claim on these pages true of the product as it is now: the
+ * pilot is a £200 one-time service and ongoing service is £500/month for up
+ * to three sites. The copy itself
  * lives in public-content.mjs, shared with the static shell generator
  * (scripts/generate-public-pages.mjs), so the pre-rendered HTML and the
  * mounted app carry the same text by construction (S5).

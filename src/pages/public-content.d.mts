@@ -117,6 +117,8 @@ export interface PublicContent {
     id: 'free' | 'improve' | 'partner'
     name: string
     priceUsdMonthly: number
+    priceGbp: number
+    billingLabel: string
     tagline: string
     inclusions: string[]
   }[]

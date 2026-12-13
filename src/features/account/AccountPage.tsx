@@ -24,7 +24,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
 interface BillingStatus {
   plan: PlanId
   configured: boolean
-  limits: { auditsPerMonth: number; maxWebsitesPerWorkspace: number; maxPagesPerAudit: number }
+  limits: { auditsPerMonth: number | null; maxWebsitesPerWorkspace: number; maxPagesPerAudit: number }
   subscription: { status: string; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean } | null
   auditsUsedThisMonth: number
 }
@@ -264,9 +264,9 @@ export function AccountPage() {
       {billingSuccess && <p role="status">Thanks — your subscription is being set up. It can take a moment for the plan to show here; refresh the page if it still shows the free plan.</p>}
       {billingError ? <p role="alert">{billingError}</p> : !billing ? <p className="muted">Loading your plan…</p> : <>
         <dl>
-          <div><dt>Plan</dt><dd>{planDetailsFor(billing.plan).name}{billing.plan === 'free' ? ' (free)' : ` — $${planDetailsFor(billing.plan).priceUsdMonthly} per month`}</dd></div>
+          <div><dt>Plan</dt><dd>{planDetailsFor(billing.plan).name}{billing.plan === 'free' ? ' (free)' : ` — ${planDetailsFor(billing.plan).billingLabel}`}</dd></div>
           <div><dt>Websites</dt><dd>Up to {billing.limits.maxWebsitesPerWorkspace} {billing.limits.maxWebsitesPerWorkspace === 1 ? 'website' : 'websites'}</dd></div>
-          <div><dt>Audits this month</dt><dd>{billing.auditsUsedThisMonth} of {billing.limits.auditsPerMonth} used</dd></div>
+          <div><dt>Audits this month</dt><dd>{billing.auditsUsedThisMonth} run · no monthly cap</dd></div>
           {billing.subscription && <div><dt>Subscription</dt><dd>{billing.subscription.status === 'past_due'
             ? 'Payment failed — update your payment method in Manage billing.'
             : billing.subscription.cancelAtPeriodEnd

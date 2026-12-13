@@ -22,8 +22,8 @@ for (const line of readFileSync('shared-rev.txt', 'utf8').split('\n')) {
   shared[name] = sha
 }
 
-for (const name of ['contracts', 'engine', 'components']) {
+for (const name of ['contracts', 'engine', 'components', 'admin-console']) {
   if (!shared[name]) throw new Error(`shared-rev.txt is missing ${name}`)
-  console.log(`${name}=${shared[name]}`)
+  console.log(`${name.replaceAll('-', '_')}=${shared[name]}`)
 }
 console.log(`api=${api}`)

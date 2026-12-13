@@ -6,7 +6,7 @@ const routes = [
   { path: '/', title: 'Prove the work worked. Performance verification for agencies. — Ottimo', heading: 'Prove the work worked. For your clients, with evidence.' },
   { path: '/how-it-works/', title: 'How it works — Ottimo', heading: 'Independent verification for your clients\' sites.' },
   { path: '/local-setup/', title: 'Run Ottimo locally — Ottimo', heading: 'Audit your live site from your own machine.' },
-  { path: '/pricing/', title: 'Pricing — Ottimo', heading: 'Verification for one client site, or across your client list.' },
+  { path: '/pricing/', title: 'Pricing — Ottimo', heading: 'Start free. Bring a client site for a human-led audit.' },
   { path: '/contact/', title: 'Contact — Ottimo', heading: 'Get help.' },
 ]
 

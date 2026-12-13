@@ -343,15 +343,14 @@ describe('NewAudit', () => {
     expect(providerMocks.startAudit).not.toHaveBeenCalled()
   })
 
-  it('offers Plans instead of a retry when the monthly allowance is used up', async () => {
-    providerMocks.startAudit.mockRejectedValueOnce(new Error("You've used all 10 audits for this month. Your allowance renews on 1 January."))
+  it('offers a retry when the audit worker is unavailable', async () => {
+    providerMocks.startAudit.mockRejectedValueOnce(new Error('The audit worker could not be started.'))
     renderRunPage()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100)
     })
-    expect(screen.getByText(/used all 10 audits for this month/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /See plans/ })).toHaveAttribute('href', '/pricing')
-    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/audit worker could not be started/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Contact us/ })).toHaveAttribute('href', '/contact')
   })
 
