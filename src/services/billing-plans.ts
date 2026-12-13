@@ -34,7 +34,7 @@ import { publicContent } from '../pages/public-content.mjs'
 export type PlanId = 'free' | 'improve' | 'partner'
 
 export interface PlanLimits {
-  auditsPerMonth: number
+  auditsPerMonth: number | null
   maxWebsitesPerWorkspace: number
   maxPagesPerAudit: number
 }
@@ -57,6 +57,8 @@ export interface PlanDetails {
   id: PlanId
   name: string
   priceUsdMonthly: number
+  priceGbp: number
+  billingLabel: string
   tagline: string
   inclusions: string[]
 }

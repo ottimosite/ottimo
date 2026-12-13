@@ -14,7 +14,7 @@
  * commit, not a moving branch.
  */
 import { build } from 'esbuild'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -27,29 +27,55 @@ const apiDir = path.resolve(
 )
 const pinnedRev = readFileSync(path.join(repoRoot, 'api-rev.txt'), 'utf8').trim()
 function readGitHead(repoDir) {
-  const headPath = path.join(repoDir, '.git', 'HEAD')
+  const dotGit = path.join(repoDir, '.git')
+  let gitDir
+  try {
+    if (statSync(dotGit).isDirectory()) {
+      gitDir = dotGit
+    } else {
+      const pointer = readFileSync(dotGit, 'utf8').trim().match(/^gitdir:\s*(.+)$/i)
+      if (!pointer) throw new Error('invalid .git pointer')
+      gitDir = path.resolve(repoDir, pointer[1])
+    }
+  } catch {
+    throw new Error(`${repoDir} is not a git checkout (missing .git metadata). Point OTTIMO_API_DIR at a git checkout of @ottimo/api.`)
+  }
+
   let head
   try {
-    head = readFileSync(headPath, 'utf8').trim()
+    head = readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim()
   } catch {
-    throw new Error(`${repoDir} is not a git checkout (missing .git/HEAD). Point OTTIMO_API_DIR at a git checkout of @ottimo/api.`)
+    throw new Error(`${repoDir} is not a git checkout (missing HEAD). Point OTTIMO_API_DIR at a git checkout of @ottimo/api.`)
   }
   if (!head.startsWith('ref:')) return head
   const ref = head.replace(/^ref:\s*/, '')
-  try {
-    return readFileSync(path.join(repoDir, '.git', ref), 'utf8').trim()
-  } catch {
-    const packed = path.join(repoDir, '.git', 'packed-refs')
+
+  let commonDir = gitDir
+  const commonDirFile = path.join(gitDir, 'commondir')
+  if (existsSync(commonDirFile)) {
+    commonDir = path.resolve(gitDir, readFileSync(commonDirFile, 'utf8').trim())
+  }
+
+  for (const refsDir of new Set([commonDir, gitDir])) {
+    try {
+      return readFileSync(path.join(refsDir, ref), 'utf8').trim()
+    } catch {
+      // The reference may be packed or stored in the worktree's common dir.
+    }
+  }
+
+  for (const refsDir of new Set([commonDir, gitDir])) {
+    const packed = path.join(refsDir, 'packed-refs')
     try {
       const line = readFileSync(packed, 'utf8')
         .split('\n')
         .find((entry) => entry.trim().endsWith(` ${ref}`))
       if (line) return line.trim().split(/\s+/)[0]
     } catch {
-      // Fall through to the error below.
+      // Try the other Git directory before reporting the unresolved ref.
     }
-    throw new Error(`Could not resolve ${ref} in ${repoDir}.`)
   }
+  throw new Error(`Could not resolve ${ref} in ${repoDir}.`)
 }
 const apiHead = readGitHead(apiDir)
 if (apiHead !== pinnedRev) {

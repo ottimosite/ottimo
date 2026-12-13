@@ -152,12 +152,10 @@ export const AUDIT_POLL_TIMEOUT_MS = 10 * 60 * 1000
  * describeAuditError uses) and falls back to retryable, so an unknown
  * failure is never hidden behind a wrong explanation.
  */
-type AuditErrorKind = 'retryable' | 'not-retryable' | 'timeout' | 'limit'
+type AuditErrorKind = 'retryable' | 'not-retryable' | 'timeout'
 
 function classifyAuditError(message: string, pollTimedOut: boolean): AuditErrorKind {
   if (pollTimedOut) return 'timeout'
-  // Monthly allowance (M6): "You've used all 10 audits for this month. ..."
-  if (/used all \d+ audits for this month/i.test(message)) return 'limit'
   if (message === 'The requested website is not part of your workspace.') return 'not-retryable'
   return 'retryable'
 }
@@ -315,8 +313,8 @@ export function NewAudit() {
   return <div className="audit-loading">
     <div className="audit-loading-copy">
       <span className="eyebrow">Ottimo audit</span>
-      <h1>{status === 'error' ? (errorKind === 'timeout' ? 'The audit is taking longer than expected.' : errorKind === 'limit' ? 'You’ve used this month’s audits.' : 'We could not complete the audit.') : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
-      <p>{status === 'error' ? (errorKind === 'timeout' ? <>It may still be running — you don’t need to keep this page open. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : errorKind === 'limit' ? 'Your free allowance is used up for this month. Upgrade for more audits, or wait until it renews.' : errorKind === 'not-retryable' ? 'This website isn’t part of your workspace yet. Add it first, then run the audit.' : 'Something went wrong while running the audit. You can try again without starting over.') : isLocalDev ? <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open, but keep this terminal running — the audit runs on this machine and stops if local dev stops or the laptop sleeps. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
+      <h1>{status === 'error' ? (errorKind === 'timeout' ? 'The audit is taking longer than expected.' : 'We could not complete the audit.') : status === 'complete' ? 'Your report is ready.' : 'Your report is being built.'}</h1>
+      <p>{status === 'error' ? (errorKind === 'timeout' ? <>It may still be running — you don’t need to keep this page open. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : errorKind === 'not-retryable' ? 'This website isn’t part of your workspace yet. Add it first, then run the audit.' : 'Something went wrong while running the audit. You can try again without starting over.') : isLocalDev ? <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open, but keep this terminal running — the audit runs on this machine and stops if local dev stops or the laptop sleeps. Your audit stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</> : <>We are rendering the site, collecting evidence and turning it into a useful report. You don&rsquo;t need to keep this page open — your audit keeps running and stays listed in <Link to="/app/audits">Audits</Link> until it finishes.</>}</p>
     </div>
     <Card className="audit-loading-card">
       <div className="audit-loading-site">
@@ -326,11 +324,9 @@ export function NewAudit() {
       {error ? <div className="audit-loading-error" role="alert"><p>{error}</p>
         {errorKind === 'timeout'
           ? <Link className="btn btn-primary" to="/app/audits">View Audits</Link>
-          : errorKind === 'limit'
-            ? <Link className="btn btn-primary" to="/pricing">See plans</Link>
-            : errorKind === 'not-retryable'
-              ? <Link className="btn btn-primary" to="/app/websites">Go to Websites</Link>
-              : <Button onClick={retryAudit}>Try again</Button>}
+          : errorKind === 'not-retryable'
+            ? <Link className="btn btn-primary" to="/app/websites">Go to Websites</Link>
+            : <Button onClick={retryAudit}>Try again</Button>}
         <p className="muted">Still stuck? <Link to="/contact">Contact us</Link> and we’ll take a look.</p>
       </div> : <>
         <div className="audit-loading-steps" aria-live="polite">

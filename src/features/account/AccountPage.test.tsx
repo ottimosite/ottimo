@@ -21,7 +21,7 @@ function billingStatus(overrides: Record<string, unknown> = {}) {
   return {
     plan: 'free',
     configured: true,
-    limits: { auditsPerMonth: 10, maxWebsitesPerWorkspace: 1, maxPagesPerAudit: 10 },
+    limits: { auditsPerMonth: null, maxWebsitesPerWorkspace: 1, maxPagesPerAudit: 3 },
     subscription: null,
     auditsUsedThisMonth: 2,
     ...overrides,
@@ -99,8 +99,8 @@ describe('Account page billing section (M5)', () => {
     mockAccountApis(billingStatus())
     renderAccount()
 
-    await waitFor(() => expect(screen.getByText('Explore (free)')).toBeInTheDocument())
-    expect(screen.getByText('2 of 10 used')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Free (free)')).toBeInTheDocument())
+    expect(screen.getByText('2 run · no monthly cap')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/pricing')
     expect(screen.queryByRole('button', { name: /manage billing/i })).not.toBeInTheDocument()
   })
@@ -108,12 +108,12 @@ describe('Account page billing section (M5)', () => {
   it('shows the paid plan, renewal date and Manage billing', async () => {
     const fetchMock = mockAccountApis(billingStatus({
       plan: 'partner',
-      limits: { auditsPerMonth: 10, maxWebsitesPerWorkspace: 3, maxPagesPerAudit: 10 },
+      limits: { auditsPerMonth: null, maxWebsitesPerWorkspace: 3, maxPagesPerAudit: 3 },
       subscription: { status: 'active', currentPeriodEnd: '2026-09-21T14:13:20.000Z', cancelAtPeriodEnd: false },
     }))
     renderAccount()
 
-    await waitFor(() => expect(screen.getByText('Partner — $299 per month')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ongoing service — £500 per month')).toBeInTheDocument())
     expect(screen.getByText('Up to 3 websites')).toBeInTheDocument()
     expect(screen.getByText('Renews on 21/09/2026')).toBeInTheDocument()
 
@@ -128,7 +128,7 @@ describe('Account page billing section (M5)', () => {
   it('cancels at period end after a confirm step', async () => {
     mockAccountApis(billingStatus({
       plan: 'partner',
-      limits: { auditsPerMonth: 10, maxWebsitesPerWorkspace: 3, maxPagesPerAudit: 10 },
+      limits: { auditsPerMonth: null, maxWebsitesPerWorkspace: 3, maxPagesPerAudit: 3 },
       subscription: { status: 'active', currentPeriodEnd: '2026-09-21T14:13:20.000Z', cancelAtPeriodEnd: false },
     }))
     renderAccount()

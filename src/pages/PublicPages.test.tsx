@@ -50,11 +50,11 @@ describe('Pricing page billing (M5)', () => {
     render(<MemoryRouter initialEntries={['/pricing']}><App /></MemoryRouter>)
 
     expect(screen.getByText('Free')).toBeInTheDocument()
-    expect(screen.getByText('$199 per month')).toBeInTheDocument()
-    expect(screen.getByText('$299 per month')).toBeInTheDocument()
-    expect(screen.getByText(/Prices in US dollars. If you’re in the UK, you’ll pay the equivalent in pounds./)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /choose improve/i })).toHaveAttribute('href', '/start')
-    expect(screen.getByRole('link', { name: /choose partner/i })).toHaveAttribute('href', '/start')
+    expect(screen.getByText('£200 one-time')).toBeInTheDocument()
+    expect(screen.getByText('£500 per month')).toBeInTheDocument()
+    expect(screen.getByText(/The £200 pilot is a one-time service for one website/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /choose audit pilot/i })).toHaveAttribute('href', '/start')
+    expect(screen.getByRole('link', { name: /choose ongoing service/i })).toHaveAttribute('href', '/start')
     // No cached session: no billing-status request at all.
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -63,7 +63,7 @@ describe('Pricing page billing (M5)', () => {
     render(<MemoryRouter initialEntries={['/pricing']}><App /></MemoryRouter>)
 
     expect(document.title).toBe('Pricing — Ottimo')
-    expect(screen.getByRole('heading', { name: 'Verification for one client site, or across your client list.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Start free. Bring a client site for a human-led audit.' })).toBeInTheDocument()
   })
 
   it('marks the signed-in workspace’s current plan and starts checkout for another', async () => {
@@ -74,7 +74,8 @@ describe('Pricing page billing (M5)', () => {
         return new Response(JSON.stringify({
           plan: 'free',
           configured: true,
-          limits: { auditsPerMonth: 10, maxWebsitesPerWorkspace: 1, maxPagesPerAudit: 10 },
+          pilotAvailable: true,
+          limits: { auditsPerMonth: null, maxWebsitesPerWorkspace: 1, maxPagesPerAudit: 3 },
           subscription: null,
           auditsUsedThisMonth: 2,
         }), { status: 200 })
@@ -88,13 +89,14 @@ describe('Pricing page billing (M5)', () => {
     render(<MemoryRouter initialEntries={['/pricing']}><App /></MemoryRouter>)
 
     await waitFor(() => expect(screen.getAllByText('Current plan')).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: /choose improve/i }))
+    fireEvent.change(screen.getByLabelText('Website URL for the one-time audit pilot'), { target: { value: 'https://example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: /choose audit pilot/i }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/.netlify/functions/billing-checkout',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ plan: 'improve' }),
+        body: JSON.stringify({ offer: 'pilot', websiteUrl: 'https://example.com' }),
       }),
     ))
     expect(redirectedTo).toBe('https://checkout.stripe.com/pay/cs_test')

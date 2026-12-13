@@ -2,9 +2,10 @@
  * Prepare the split repositories for a Netlify build.
  *
  * Netlify checks out only this app repository. The app consumes the public
- * `@ottimo/contracts`, `@ottimo/engine`, `@ottimo/components` and `@ottimo/api`
+ * `@ottimo/contracts`, `@ottimo/engine`, `@ottimo/components`,
+ * `@ottimo/admin-console` and `@ottimo/api`
  * packages from sibling checkouts, so a clean Netlify build has to fetch and
- * build them at the pinned revisions before the app build runs. All four
+ * build them at the pinned revisions before the app build runs. These
  * repositories are public, so no repository token is required.
  *
  * Locally, the sibling checkouts already exist and this script is a no-op.
@@ -85,14 +86,15 @@ function ensureRepo(name, repo, sha) {
 
 function installAndBuild(dir, buildScript = 'build') {
   if (!existsSync(path.join(dir, 'node_modules'))) {
-    run(dir, npm, ['ci', '--no-audit', '--no-fund'])
+    const hasLock = existsSync(path.join(dir, 'package-lock.json'))
+    run(dir, npm, [hasLock ? 'ci' : 'install', '--no-audit', '--no-fund'])
   }
   run(dir, npm, ['run', buildScript])
 }
 
 function repointSharedPackages() {
   const modulesDir = path.join(repoRoot, 'node_modules', '@ottimo')
-  for (const name of ['contracts', 'engine', 'components']) {
+  for (const name of ['contracts', 'engine', 'components', 'admin-console']) {
     const target = path.join(splitRoot, name)
     if (!existsSync(target)) continue
     const link = path.join(modulesDir, name)
@@ -125,6 +127,7 @@ for (const { name, sha } of shared) {
     contracts: 'ottimosite/contracts',
     engine: 'ottimosite/engine',
     components: 'ottimosite/components',
+    'admin-console': 'ottimosite/admin-console',
   }[name]
   if (!repo) throw new Error(`Unknown shared repo ${name} in shared-rev.txt`)
 

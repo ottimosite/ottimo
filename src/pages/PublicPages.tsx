@@ -240,8 +240,10 @@ function PlansPage() {
   const [searchParams] = useSearchParams()
   const [currentPlan, setCurrentPlan] = useState<PlanId | null>(null)
   const [billingConfigured, setBillingConfigured] = useState(true)
+  const [pilotAvailable, setPilotAvailable] = useState(false)
   const [checkoutPlan, setCheckoutPlan] = useState<PlanId | null>(null)
   const [checkoutError, setCheckoutError] = useState('')
+  const [pilotWebsiteUrl, setPilotWebsiteUrl] = useState('')
 
   useEffect(() => {
     // Only a workspace with a known session can have a plan: a visitor
@@ -254,10 +256,11 @@ function PlansPage() {
     void fetch('/.netlify/functions/billing-status', { credentials: 'include', headers: { accept: 'application/json' } })
       .then(async response => {
         if (!response.ok) return
-        const result = await response.json() as { plan: PlanId; configured: boolean }
+        const result = await response.json() as { plan: PlanId; configured: boolean; pilotAvailable?: boolean }
         if (cancelled) return
         setCurrentPlan(result.plan)
         setBillingConfigured(result.configured)
+        setPilotAvailable(result.pilotAvailable === true)
       })
       .catch(() => { /* Signed out or unreachable: stay on the visitor view. */ })
     return () => { cancelled = true }
@@ -278,13 +281,16 @@ function PlansPage() {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({
+          offer: plan === 'improve' ? 'pilot' : 'ongoing',
+          ...(plan === 'improve' ? { websiteUrl: pilotWebsiteUrl } : {}),
+        }),
       })
       const body = await response.json().catch(() => ({})) as { url?: string; error?: { code?: string; message?: string } }
       if (!response.ok) {
         if (response.status === 401) throw new Error('Your session expired — sign in and try again.')
         if (response.status === 409) throw new Error(body.error?.message ?? 'This workspace already has a subscription.')
-        if (response.status === 503) throw new Error('Billing is not set up yet. Please try again later.')
+        if (response.status === 503) throw new Error(body.error?.message ?? 'Billing is not set up yet. Please try again later.')
         throw new Error(body.error?.message ?? 'Checkout could not be started.')
       }
       if (!body.url) throw new Error('Checkout could not be started.')
@@ -319,13 +325,19 @@ function PlansPage() {
         {PLANS.map((plan, index) => <article key={plan.id}>
           <span>{`0${index + 1} · ${plan.name}`}</span>
           <h3>{plan.tagline}</h3>
-          <p>{plan.priceUsdMonthly === 0 ? 'Free' : `$${plan.priceUsdMonthly} per month`}</p>
+          <p>{plan.billingLabel}</p>
           <ul>{plan.inclusions.map(inclusion => <li key={inclusion}>{inclusion}</li>)}</ul>
+          {plan.id === 'improve' && currentPlan !== null && pilotAvailable && <label className="pilot-site-field">
+            Website URL for the one-time audit pilot
+            <input type="url" inputMode="url" autoComplete="url" placeholder="https://example.com" value={pilotWebsiteUrl} onChange={event => setPilotWebsiteUrl(event.target.value)} />
+          </label>}
           {plan.id === 'free'
             ? currentPlan === 'free'
               ? <strong>Current plan</strong>
               : <Link className="btn btn-secondary" to="/start">Start free</Link>
-            : currentPlan === plan.id
+            : plan.id === 'improve' && currentPlan !== null && !pilotAvailable
+              ? <p className="muted">The paid audit pilot is not accepting orders yet.</p>
+            : currentPlan === plan.id && plan.id === 'partner'
               ? <strong>Current plan</strong>
               : currentPlan !== null && !billingConfigured
                 ? <p className="muted">Billing is being set up — check back soon.</p>
