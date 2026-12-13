@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AdminAuditInbox } from '@ottimo/admin-console'
 import '@ottimo/admin-console/style.css'
@@ -14,9 +14,21 @@ function formatDate(value: string | null): string {
 }
 
 export function AdminGate({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth()
+  const { session, loading, refresh } = useAuth()
+  // The cached last-known session can predate an admin grant (role
+  // client/absent), and background revalidation failures keep that stale
+  // session. Re-check once on mount before declaring the account a
+  // non-administrator, so a newly granted admin is not locked out by
+  // their own cache.
+  const [rechecked, setRechecked] = useState(false)
+  const recheckStarted = useRef(false)
+  useEffect(() => {
+    if (session.role === 'admin' || recheckStarted.current) return
+    recheckStarted.current = true
+    void refresh().finally(() => setRechecked(true))
+  }, [session.role, refresh])
 
-  if (loading) {
+  if (loading || (session.role !== 'admin' && !rechecked)) {
     return <main className="page"><span className="eyebrow">Administrator access</span><h1>Checking your session…</h1></main>
   }
 
@@ -49,6 +61,7 @@ export function AdminConsole() {
       const response = await fetch('/.netlify/functions/admin-users', {
         credentials: 'include',
         headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(10_000),
       })
       if (response.status === 401 || response.status === 403) {
         setError('Administrator access required.')
@@ -56,8 +69,8 @@ export function AdminConsole() {
         return
       }
       if (!response.ok) throw new Error('ADMIN_USERS_UNAVAILABLE')
-      const payload = await response.json() as { users: AccountSummary[] }
-      setUsers(payload.users ?? [])
+      const payload = await response.json() as { users?: unknown }
+      setUsers(Array.isArray(payload.users) ? payload.users as AccountSummary[] : [])
     } catch {
       setError('We could not load the account list.')
     } finally {
@@ -91,10 +104,6 @@ export function AdminConsole() {
     } finally {
       setBusyUserId(undefined)
     }
-  }
-
-  if (loading) {
-    return <main className="page"><span className="eyebrow">Platform administration</span><h1>Accounts</h1><p>Loading accounts…</p></main>
   }
 
   return (
@@ -162,7 +171,7 @@ export function AdminConsole() {
         </table>
       </div>
 
-      {users.length === 0 && <p>No accounts yet.</p>}
+      {loading ? <p role="status">Loading accounts…</p> : users.length === 0 && !error && <p>No accounts yet.</p>}
       <AdminAuditInbox />
     </main>
   )
